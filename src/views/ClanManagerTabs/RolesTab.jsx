@@ -1,7 +1,8 @@
-import React, { useContext, useMemo } from 'react';
+import React, { useContext, useMemo, useState } from 'react';
 import { ClanManagerContext } from '../ClanManagerContext';
+import PermissionsTab from './PermissionsTab';
 import {
-  Users, RotateCcw, RefreshCw, ArrowUp, Plus, Check, Trash2
+  Users, RotateCcw, RefreshCw, ArrowUp, Plus, Check, Trash2, Shield, Hash
 } from 'lucide-react';
 
 // Memoized Standard Role Row
@@ -266,12 +267,61 @@ export default function RolesTab() {
     return discordInfo?.roles || [];
   }, [discordInfo?.roles]);
 
+  const [activeSubTab, setActiveSubTab] = useState('list');
   const isDiscordLoaded = Boolean(discordInfo);
   const isAnyCreating = creatingRoleKey !== null;
 
   return (
     <div className="w-full space-y-6">
-      {/* Roles Header */}
+      {/* Top Segmented Switcher */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="inline-flex bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700/80">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('list')}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              activeSubTab === 'list'
+                ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>{t('clan_roles_subtab_list', 'Список ролей')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('role_perms')}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              activeSubTab === 'role_perms'
+                ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <Shield className="w-3.5 h-3.5" />
+            <span>{t('clan_perms_mode_roles', 'Права ролей')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('channel_perms')}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              activeSubTab === 'channel_perms'
+                ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <Hash className="w-3.5 h-3.5" />
+            <span>{t('clan_perms_mode_channels', 'Права на каналы')}</span>
+          </button>
+        </div>
+      </div>
+
+      {activeSubTab === 'role_perms' ? (
+        <PermissionsTab initialMode="roles" hideModeSwitcher={true} />
+      ) : activeSubTab === 'channel_perms' ? (
+        <PermissionsTab initialMode="channels" hideModeSwitcher={true} />
+      ) : (
+        <>
+          {/* Roles Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
           <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -437,6 +487,8 @@ export default function RolesTab() {
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

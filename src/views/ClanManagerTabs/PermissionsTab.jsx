@@ -1,6 +1,99 @@
 import React, { useContext, useEffect, useState, useMemo, useCallback } from 'react';
 import { ClanManagerContext } from '../ClanManagerContext';
-import { Check, X, Slash, Shield, Lock } from 'lucide-react';
+import {
+  Check, X, Slash, Shield, Lock, Search, AlertTriangle, RotateCcw, Hash, ShieldAlert
+} from 'lucide-react';
+
+const ADMIN_BIT = 1n << 3n;
+
+const ROLE_PERMISSION_CATEGORIES = [
+  {
+    id: 'general',
+    title: 'Основные права сервера',
+    permissions: [
+      { id: 'ViewChannel', label: 'Просматривать каналы', desc: 'Позволяет участникам просматривать каналы по умолчанию (за исключением приватных).', bit: 1n << 10n },
+      { id: 'ManageChannels', label: 'Управлять каналами', desc: 'Позволяет создавать, редактировать и удалять каналы.', bit: 1n << 4n },
+      { id: 'ManageRoles', label: 'Управлять ролями', desc: 'Позволяет создавать, редактировать и выдавать роли ниже своей.', bit: 1n << 28n },
+      { id: 'CreateGuildExpressions', label: 'Создавать выражения', desc: 'Позволяет добавлять эмодзи, стикеры и звуки на сервер.', bit: 1n << 43n },
+      { id: 'ManageGuildExpressions', label: 'Управлять выражениями', desc: 'Позволяет редактировать и удалять эмодзи, стикеры и звуки сервера.', bit: 1n << 30n },
+      { id: 'ViewAuditLog', label: 'Просматривать журнал аудита', desc: 'Позволяет просматривать историю действий на сервере.', bit: 1n << 7n },
+      { id: 'ManageWebhooks', label: 'Управлять вебхуками', desc: 'Позволяет создавать, редактировать и удалять вебхуки.', bit: 1n << 29n },
+      { id: 'ManageGuild', label: 'Управлять сервером', desc: 'Позволяет изменять название сервера, регион и другие общие настройки.', bit: 1n << 5n },
+    ],
+  },
+  {
+    id: 'membership',
+    title: 'Права участников',
+    permissions: [
+      { id: 'CreateInstantInvite', label: 'Создание приглашения', desc: 'Позволяет приглашать новых пользователей на сервер.', bit: 1n << 0n },
+      { id: 'ChangeNickname', label: 'Изменять никнейм', desc: 'Позволяет участникам менять собственный никнейм на сервере.', bit: 1n << 26n },
+      { id: 'ManageNicknames', label: 'Управлять никнеймами', desc: 'Позволяет изменять никнеймы других участников.', bit: 1n << 27n },
+      { id: 'KickMembers', label: 'Выгонять участников', desc: 'Позволяет исключать других участников с сервера.', bit: 1n << 1n },
+      { id: 'BanMembers', label: 'Банить участников', desc: 'Позволяет навсегда блокировать участников на сервере.', bit: 1n << 2n },
+      { id: 'ModerateMembers', label: 'Отправлять участников подумать о своём поведении', desc: 'Позволяет выдавать тайм-аут участникам (запрет общения).', bit: 1n << 40n },
+    ],
+  },
+  {
+    id: 'text',
+    title: 'Права текстовых каналов',
+    permissions: [
+      { id: 'SendMessages', label: 'Отправлять сообщения', desc: 'Позволяет отправлять сообщения в текстовых каналах.', bit: 1n << 11n },
+      { id: 'SendMessagesInThreads', label: 'Отправлять сообщения в ветках', desc: 'Позволяет отправлять сообщения в ветках и постах форума.', bit: 1n << 38n },
+      { id: 'CreatePublicThreads', label: 'Создавать публичные ветки', desc: 'Позволяет создавать ветки, видимые всем участникам канала.', bit: 1n << 35n },
+      { id: 'CreatePrivateThreads', label: 'Создавать приватные ветки', desc: 'Позволяет создавать ветки только для приглашённых участников.', bit: 1n << 36n },
+      { id: 'EmbedLinks', label: 'Встраивать ссылки', desc: 'Позволяет отображать предпросмотр ссылок в сообщениях.', bit: 1n << 14n },
+      { id: 'AttachFiles', label: 'Прикреплять файлы', desc: 'Позволяет загружать изображения и файлы в чат.', bit: 1n << 15n },
+      { id: 'AddReactions', label: 'Добавлять реакции', desc: 'Позволяет добавлять новые эмодзи-реакции к сообщениям.', bit: 1n << 6n },
+      { id: 'UseExternalEmojis', label: 'Использовать внешние эмодзи', desc: 'Позволяет использовать эмодзи с других серверов.', bit: 1n << 18n },
+      { id: 'UseExternalStickers', label: 'Использовать внешние стикеры', desc: 'Позволяет использовать стикеры с других серверов.', bit: 1n << 37n },
+      { id: 'MentionEveryone', label: 'Упоминать @everyone, @here и все роли', desc: 'Позволяет уведомлять всех участников канала или сервера.', bit: 1n << 17n },
+      { id: 'ManageMessages', label: 'Управлять сообщениями', desc: 'Позволяет удалять чужие сообщения и закреплять любые сообщения.', bit: 1n << 13n },
+      { id: 'ManageThreads', label: 'Управлять ветками', desc: 'Позволяет переименовывать, архивировать, удалять и просматривать приватные ветки.', bit: 1n << 34n },
+      { id: 'ReadMessageHistory', label: 'Читать историю сообщений', desc: 'Позволяет читать ранее отправленные сообщения в каналах.', bit: 1n << 16n },
+      { id: 'SendTTSMessages', label: 'Отправлять сообщения TTS', desc: 'Позволяет отправлять сообщения с озвучиванием текста.', bit: 1n << 12n },
+      { id: 'SendVoiceMessages', label: 'Отправлять голосовые сообщения', desc: 'Позволяет записывать и отправлять голосовые сообщения.', bit: 1n << 46n },
+      { id: 'SendPolls', label: 'Создавать опросы', desc: 'Позволяет создавать интерактивные опросы в текстовых каналах.', bit: 1n << 49n },
+    ],
+  },
+  {
+    id: 'voice',
+    title: 'Права голосовых каналов',
+    permissions: [
+      { id: 'Connect', label: 'Подключаться', desc: 'Позволяет подключаться к голосовым каналам и слушать участников.', bit: 1n << 20n },
+      { id: 'Speak', label: 'Говорить', desc: 'Позволяет разговаривать в голосовых каналах.', bit: 1n << 21n },
+      { id: 'Stream', label: 'Видео', desc: 'Позволяет включать камеру и демонстрировать экран.', bit: 1n << 9n },
+      { id: 'UseSoundboard', label: 'Использовать звуковую панель', desc: 'Позволяет воспроизводить звуки из звуковой панели сервера.', bit: 1n << 42n },
+      { id: 'UseExternalSounds', label: 'Использовать внешние звуки', desc: 'Позволяет воспроизводить звуки с других серверов.', bit: 1n << 45n },
+      { id: 'UseVAD', label: 'Использовать активацию по голосу', desc: 'Позволяет говорить без нажатия клавиши Push-to-Talk.', bit: 1n << 25n },
+      { id: 'PrioritySpeaker', label: 'Приоритетный режим', desc: 'Позволяет говорить громче остальных при активации режима.', bit: 1n << 8n },
+      { id: 'MuteMembers', label: 'Отключать участникам микрофон', desc: 'Позволяет отключать микрофон другим участникам в голосовом канале.', bit: 1n << 22n },
+      { id: 'DeafenMembers', label: 'Отключать участникам звук', desc: 'Позволяет отключать звук другим участникам в голосовом канале.', bit: 1n << 23n },
+      { id: 'MoveMembers', label: 'Перемещать участников', desc: 'Позволяет перемещать участников между голосовыми каналами или отключать их.', bit: 1n << 24n },
+    ],
+  },
+  {
+    id: 'apps_events',
+    title: 'Приложения и события',
+    permissions: [
+      { id: 'UseApplicationCommands', label: 'Использовать команды приложений', desc: 'Позволяет использовать слэш-команды и контекстные меню ботов.', bit: 1n << 31n },
+      { id: 'CreateEvents', label: 'Создавать события', desc: 'Позволяет создавать запланированные мероприятия на сервере.', bit: 1n << 44n },
+      { id: 'ManageEvents', label: 'Управлять событиями', desc: 'Позволяет редактировать и отменять мероприятия сервера.', bit: 1n << 33n },
+    ],
+  },
+  {
+    id: 'advanced',
+    title: 'Расширенные права',
+    permissions: [
+      {
+        id: 'Administrator',
+        label: 'Администратор',
+        desc: 'Даёт все права и обходит ограничения каналов. Выдавайте с осторожностью.',
+        bit: ADMIN_BIT,
+        dangerous: true,
+      },
+    ],
+  },
+];
 
 const PERMISSIONS_LIST = [
   { id: 'ViewChannel', label: 'Просматривать канал', bit: 1024n },
@@ -77,19 +170,102 @@ const PermissionRow = React.memo(function PermissionRow({
   );
 });
 
-export default function PermissionsTab() {
+const RolePermissionRow = React.memo(function RolePermissionRow({
+  perm,
+  enabled,
+  disabled,
+  onToggle
+}) {
+  return (
+    <div
+      className={`flex items-center justify-between gap-4 py-3.5 px-4 rounded-xl transition-colors ${
+        perm.dangerous
+          ? 'bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/50'
+          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
+      }`}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span
+            className={`text-sm font-semibold ${
+              perm.dangerous
+                ? 'text-rose-700 dark:text-rose-400'
+                : 'text-slate-800 dark:text-slate-200'
+            }`}
+          >
+            {perm.label}
+          </span>
+          {perm.dangerous && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300">
+              <ShieldAlert className="w-3 h-3" />
+              Опасно
+            </span>
+          )}
+        </div>
+        <p
+          className={`text-xs mt-0.5 leading-relaxed ${
+            perm.dangerous
+              ? 'text-rose-600/90 dark:text-rose-300/80'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          {perm.desc}
+        </p>
+      </div>
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        disabled={disabled}
+        onClick={() => onToggle(perm.bit, !enabled)}
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
+          disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+        } ${
+          enabled
+            ? perm.dangerous
+              ? 'bg-rose-500'
+              : 'bg-emerald-500'
+            : 'bg-slate-300 dark:bg-slate-700'
+        }`}
+      >
+        <span
+          className={`inline-flex h-4.5 w-4.5 transform items-center justify-center rounded-full bg-white shadow-sm transition-transform duration-200 ${
+            enabled ? 'translate-x-5.5' : 'translate-x-1'
+          }`}
+        >
+          {enabled ? (
+            <Check className={`w-2.5 h-2.5 ${perm.dangerous ? 'text-rose-600' : 'text-emerald-600'}`} strokeWidth={3} />
+          ) : (
+            <X className="w-2.5 h-2.5 text-slate-400" strokeWidth={3} />
+          )}
+        </span>
+      </button>
+    </div>
+  );
+});
+
+export default function PermissionsTab({ initialMode = 'channels', hideModeSwitcher = false }) {
   const { config, discordInfo, fetchDiscordInfo, sendProxyAction, t } = useContext(ClanManagerContext);
+  const [mode, setMode] = useState(initialMode);
   const [selectedRole, setSelectedRole] = useState(null);
   const [selectedChannel, setSelectedChannel] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [showAllRoles, setShowAllRoles] = useState(false);
+  const [permSearch, setPermSearch] = useState('');
+  const [roleError, setRoleError] = useState(null);
 
-  // Fetch latest overwrites on mount
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
+
+  // Fetch latest overwrites & role permissions on mount
   useEffect(() => {
     if (typeof fetchDiscordInfo === 'function') fetchDiscordInfo();
   }, [fetchDiscordInfo]);
 
   const roles = useMemo(() => discordInfo?.roles || [], [discordInfo?.roles]);
-  
+
   // Collect all configured roles
   const availableRoles = useMemo(() => {
     const roleKeys = [
@@ -113,12 +289,101 @@ export default function PermissionsTab() {
       .sort((a, b) => b.position - a.position);
   }, [config, roles]);
 
+  const allServerRoles = useMemo(() => {
+    return [...roles].sort((a, b) => b.position - a.position);
+  }, [roles]);
+
+  const displayedRoleEditorRoles = useMemo(() => {
+    return showAllRoles ? allServerRoles : availableRoles;
+  }, [showAllRoles, allServerRoles, availableRoles]);
+
   // Select first role by default
   useEffect(() => {
-    if (!selectedRole && availableRoles.length > 0) {
-      setSelectedRole(availableRoles[0].id);
+    const activeList = mode === 'roles' ? displayedRoleEditorRoles : availableRoles;
+    if (activeList.length > 0 && (!selectedRole || !activeList.some(r => r.id === selectedRole))) {
+      setSelectedRole(activeList[0].id);
     }
-  }, [availableRoles, selectedRole]);
+  }, [mode, displayedRoleEditorRoles, availableRoles, selectedRole]);
+
+  const selectedRoleObj = useMemo(() => {
+    return roles.find(r => r.id === selectedRole) || null;
+  }, [roles, selectedRole]);
+
+  const selectedRoleBitfield = useMemo(() => {
+    try {
+      return BigInt(selectedRoleObj?.permissions || '0');
+    } catch {
+      return 0n;
+    }
+  }, [selectedRoleObj?.permissions]);
+
+  // Clear role error when switching roles or modes
+  useEffect(() => {
+    setRoleError(null);
+  }, [selectedRole, mode]);
+
+  const filteredRoleCategories = useMemo(() => {
+    const q = permSearch.trim().toLowerCase();
+    if (!q) return ROLE_PERMISSION_CATEGORIES;
+    return ROLE_PERMISSION_CATEGORIES
+      .map(cat => ({
+        ...cat,
+        permissions: cat.permissions.filter(
+          p =>
+            p.label.toLowerCase().includes(q) ||
+            p.desc.toLowerCase().includes(q) ||
+            p.id.toLowerCase().includes(q)
+        ),
+      }))
+      .filter(cat => cat.permissions.length > 0);
+  }, [permSearch]);
+
+  const handleToggleRolePermission = useCallback(async (bit, enabled) => {
+    if (!selectedRole || selectedRoleObj?.editable === false) return;
+    setRoleError(null);
+    setLoading(true);
+    try {
+      const nextBitfield = enabled ? (selectedRoleBitfield | bit) : (selectedRoleBitfield & ~bit);
+      const res = await sendProxyAction('update_role_permissions', {
+        roleId: selectedRole,
+        permissions: nextBitfield.toString(),
+      });
+      if (res && res.success) {
+        if (typeof fetchDiscordInfo === 'function') {
+          await fetchDiscordInfo();
+        }
+      } else {
+        setRoleError(res?.error || 'Не удалось обновить права роли. Проверьте иерархию ролей бота в Discord.');
+      }
+    } catch (err) {
+      setRoleError(err?.message || 'Ошибка при обновлении прав роли.');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedRole, selectedRoleObj?.editable, selectedRoleBitfield, sendProxyAction, fetchDiscordInfo]);
+
+  const handleResetRolePermissions = useCallback(async () => {
+    if (!selectedRole || selectedRoleObj?.editable === false) return;
+    setRoleError(null);
+    setLoading(true);
+    try {
+      const res = await sendProxyAction('update_role_permissions', {
+        roleId: selectedRole,
+        permissions: '0',
+      });
+      if (res && res.success) {
+        if (typeof fetchDiscordInfo === 'function') {
+          await fetchDiscordInfo();
+        }
+      } else {
+        setRoleError(res?.error || 'Не удалось сбросить права роли.');
+      }
+    } catch (err) {
+      setRoleError(err?.message || 'Ошибка при сбросе прав роли.');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedRole, selectedRoleObj?.editable, sendProxyAction, fetchDiscordInfo]);
 
   // Collect all configured channels
   const availableChannels = useMemo(() => {
@@ -196,110 +461,345 @@ export default function PermissionsTab() {
 
   return (
     <div className="w-full space-y-6">
-      <div className="flex justify-between items-start mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-2">
         <div>
           <h3 className="text-xl font-semibold text-slate-800 dark:text-white flex items-center">
             <Shield className="w-5 h-5 mr-2 text-blue-500" />
-            {t('clan_auto_21', 'Настройка прав доступа')}
+            {mode === 'roles'
+              ? t('clan_perms_roles_title', 'Права ролей')
+              : t('clan_auto_21', 'Настройка прав доступа')}
           </h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-3xl">
-            {t('clan_perms_desc', 'Точная настройка прав ролей в каналах Discord. Изменения применяются моментально.')}
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-3xl">
+            {mode === 'roles'
+              ? t('clan_perms_roles_desc', 'Глобальные права ролей на сервере Discord. Изменения применяются моментально.')
+              : t('clan_perms_desc', 'Точная настройка прав ролей в каналах Discord. Изменения применяются моментально.')}
           </p>
         </div>
+
+        {!hideModeSwitcher && (
+          <div className="inline-flex bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700/80 shrink-0 self-start sm:self-center">
+            <button
+              type="button"
+              onClick={() => setMode('channels')}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                mode === 'channels'
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Hash className="w-3.5 h-3.5" />
+              <span>{t('clan_perms_mode_channels', 'Права на каналы')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('roles')}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                mode === 'roles'
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>{t('clan_perms_mode_roles', 'Права ролей')}</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-6">
-        {/* Left Column: Selectors */}
-        <div className="w-full lg:w-1/3 space-y-6">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-5">
-            <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-4">{t('clan_perms_step_role', '1. Выберите роль')}</h4>
-            <div className="space-y-1.5 max-h-64 overflow-y-auto pr-2 custom-scrollbar">
-              {availableRoles.map(r => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => setSelectedRole(r.id)}
-                  className={`w-full text-left px-4 py-2.5 rounded-xl text-sm transition-colors flex items-center justify-between cursor-pointer ${selectedRole === r.id ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 font-medium' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'}`}
-                >
-                  <span className="flex items-center gap-2 truncate">
-                    <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: r.color ? `#${r.color.toString(16).padStart(6, '0')}` : '#999' }}></div>
-                    <span className="truncate">{r.name}</span>
-                  </span>
-                </button>
-              ))}
-              {availableRoles.length === 0 && (
-                <div className="text-sm text-slate-500 text-center py-4">{t('clan_perms_no_roles', 'Роли не настроены. Сначала выберите роли во вкладке "Роли".')}</div>
-              )}
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-5">
-            <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-4">{t('clan_perms_step_channel', '2. Выберите канал')}</h4>
-            <div className="space-y-1.5 max-h-64 overflow-y-auto pr-2 custom-scrollbar">
-              {availableChannels.map(c => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setSelectedChannel(c.id)}
-                  className={`w-full text-left px-4 py-2.5 rounded-xl text-sm transition-colors flex items-center justify-between cursor-pointer ${selectedChannel === c.id ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 font-medium' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'}`}
-                >
-                  <span className="flex items-center gap-2 truncate">
-                    <span className="text-slate-400">#</span>
-                    <span className="truncate">{c.name}</span>
-                  </span>
-                </button>
-              ))}
-              {availableChannels.length === 0 && (
-                <div className="text-sm text-slate-500 text-center py-4">{t('clan_perms_no_channels', 'Каналы не настроены. Сначала привяжите их во вкладке "Каналы".')}</div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Permissions */}
-        <div className="w-full lg:w-2/3">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 relative">
-            {loading && (
-              <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 rounded-2xl z-10 flex items-center justify-center">
-                <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-              </div>
-            )}
-            
-            <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <h4 className="text-lg font-semibold text-slate-800 dark:text-white">{t('clan_perms_channel_perms', 'Права канала')}</h4>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  {selectedRole && selectedChannel 
-                    ? t('clan_perms_configuring_role_channel', 'Настройка прав для роли {{role}} в канале #{{channel}}', {
-                        role: availableRoles.find(r => r.id === selectedRole)?.name,
-                        channel: availableChannels.find(c => c.id === selectedChannel)?.name
-                      })
-                    : t('clan_perms_select_hint', 'Выберите роль и канал для настройки')}
-                </p>
-              </div>
-            </div>
-
-            {(!selectedRole || !selectedChannel) ? (
-              <div className="text-center py-12 text-slate-500">
-                <Lock className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                {t('clan_perms_select_both', 'Выберите роль и канал слева')}
-              </div>
-            ) : (
-              <div className="space-y-1">
-                {PERMISSIONS_LIST.map((perm) => (
-                  <PermissionRow
-                    key={perm.id}
-                    perm={perm}
-                    state={getPermissionState(perm.bit)}
-                    onToggle={handleTogglePermission}
-                    t={t}
+      {mode === 'roles' ? (
+        <div className="flex flex-col lg:flex-row gap-6">
+          {/* Left Column: Role List */}
+          <div className="w-full lg:w-1/3 space-y-4">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-5">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                  {t('clan_perms_select_role', 'Выберите роль')} ({displayedRoleEditorRoles.length})
+                </h4>
+                <label className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={showAllRoles}
+                    onChange={e => setShowAllRoles(e.target.checked)}
+                    className="rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
-                ))}
+                  <span>Все роли</span>
+                </label>
               </div>
-            )}
+
+              <div className="space-y-1.5 max-h-[600px] overflow-y-auto pr-1 custom-scrollbar">
+                {displayedRoleEditorRoles.map(r => {
+                  let isAdmin = false;
+                  try {
+                    isAdmin = (BigInt(r.permissions || '0') & ADMIN_BIT) !== 0n;
+                  } catch {}
+                  const isUneditable = r.editable === false;
+
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setSelectedRole(r.id)}
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                        selectedRole === r.id
+                          ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 font-medium'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
+                          style={{ backgroundColor: r.color ? `#${r.color.toString(16).padStart(6, '0')}` : '#999' }}
+                        />
+                        <span className="truncate">{r.name}</span>
+                      </span>
+
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {isAdmin && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/60">
+                            Админ
+                          </span>
+                        )}
+                        {isUneditable && (
+                          <span
+                            title="Роль бота ниже этой роли в иерархии Discord — редактирование недоступно"
+                            className="text-amber-500 dark:text-amber-400"
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+                {displayedRoleEditorRoles.length === 0 && (
+                  <div className="text-sm text-slate-500 text-center py-6">
+                    {showAllRoles
+                      ? 'Роли сервера не найдены.'
+                      : t('clan_perms_no_roles', 'Роли не настроены. Сначала выберите роли во вкладке "Роли" или включите «Все роли».')}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Discord-style Role Permissions Editor */}
+          <div className="w-full lg:w-2/3">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 relative">
+              {loading && (
+                <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 rounded-2xl z-10 flex items-center justify-center backdrop-blur-[1px]">
+                  <div className="flex items-center gap-2.5 px-4 py-2 bg-white dark:bg-slate-800 rounded-xl shadow-md border border-slate-200 dark:border-slate-700">
+                    <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Сохранение...</span>
+                  </div>
+                </div>
+              )}
+
+              {!selectedRoleObj ? (
+                <div className="text-center py-16 text-slate-500">
+                  <Shield className="w-12 h-12 mx-auto mb-3 opacity-20" />
+                  Выберите роль слева для настройки прав
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {/* Header: Role info + Search + Reset */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/10"
+                        style={{
+                          backgroundColor: selectedRoleObj.color
+                            ? `#${selectedRoleObj.color.toString(16).padStart(6, '0')}`
+                            : '#999',
+                        }}
+                      />
+                      <h4 className="text-lg font-semibold text-slate-800 dark:text-white truncate">
+                        {selectedRoleObj.name}
+                      </h4>
+                      {(selectedRoleBitfield & ADMIN_BIT) !== 0n && (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/60 shrink-0">
+                          Админ
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                      <div className="relative flex-1 sm:w-56">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={permSearch}
+                          onChange={e => setPermSearch(e.target.value)}
+                          placeholder="Поиск прав..."
+                          className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleResetRolePermissions}
+                        disabled={loading || selectedRoleObj.editable === false || selectedRoleBitfield === 0n}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800 text-slate-600 dark:text-slate-300 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                        title="Снять все права с этой роли"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Сбросить права</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Uneditable role warning banner */}
+                  {selectedRoleObj.editable === false && (
+                    <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs leading-relaxed">
+                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                      <div>
+                        <span className="font-semibold">Редактирование недоступно.</span> Роль бота должна находиться выше роли «{selectedRoleObj.name}» в настройках ролей Discord, чтобы изменять её права.
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Error banner */}
+                  {roleError && (
+                    <div className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs">
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                        <span>{roleError}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setRoleError(null)}
+                        className="text-rose-500 hover:text-rose-700 dark:hover:text-rose-200 cursor-pointer shrink-0"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Categorized Permissions */}
+                  {filteredRoleCategories.length === 0 ? (
+                    <div className="text-center py-10 text-sm text-slate-500">
+                      Права по запросу «{permSearch}» не найдены.
+                    </div>
+                  ) : (
+                    <div className="space-y-6">
+                      {filteredRoleCategories.map(category => (
+                        <div key={category.id} className="space-y-1">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-4 pb-1.5 border-b border-slate-100 dark:border-slate-800/80">
+                            {category.title}
+                          </div>
+                          <div className="divide-y divide-slate-100/80 dark:divide-slate-800/60">
+                            {category.permissions.map(perm => (
+                              <RolePermissionRow
+                                key={perm.id}
+                                perm={perm}
+                                enabled={(selectedRoleBitfield & perm.bit) === perm.bit}
+                                disabled={loading || selectedRoleObj.editable === false}
+                                onToggle={handleToggleRolePermission}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-col lg:flex-row gap-6">
+          {/* Left Column: Selectors */}
+          <div className="w-full lg:w-1/3 space-y-6">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-5">
+              <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-4">{t('clan_perms_step_role', '1. Выберите роль')}</h4>
+              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-2 custom-scrollbar">
+                {availableRoles.map(r => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setSelectedRole(r.id)}
+                    className={`w-full text-left px-4 py-2.5 rounded-xl text-sm transition-colors flex items-center justify-between cursor-pointer ${selectedRole === r.id ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 font-medium' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'}`}
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: r.color ? `#${r.color.toString(16).padStart(6, '0')}` : '#999' }}></div>
+                      <span className="truncate">{r.name}</span>
+                    </span>
+                  </button>
+                ))}
+                {availableRoles.length === 0 && (
+                  <div className="text-sm text-slate-500 text-center py-4">{t('clan_perms_no_roles', 'Роли не настроены. Сначала выберите роли во вкладке "Роли".')}</div>
+                )}
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-5">
+              <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-4">{t('clan_perms_step_channel', '2. Выберите канал')}</h4>
+              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-2 custom-scrollbar">
+                {availableChannels.map(c => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedChannel(c.id)}
+                    className={`w-full text-left px-4 py-2.5 rounded-xl text-sm transition-colors flex items-center justify-between cursor-pointer ${selectedChannel === c.id ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 font-medium' : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'}`}
+                  >
+                    <span className="flex items-center gap-2 truncate">
+                      <span className="text-slate-400">#</span>
+                      <span className="truncate">{c.name}</span>
+                    </span>
+                  </button>
+                ))}
+                {availableChannels.length === 0 && (
+                  <div className="text-sm text-slate-500 text-center py-4">{t('clan_perms_no_channels', 'Каналы не настроены. Сначала привяжите их во вкладке "Каналы".')}</div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Permissions */}
+          <div className="w-full lg:w-2/3">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 relative">
+              {loading && (
+                <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 rounded-2xl z-10 flex items-center justify-center">
+                  <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+                </div>
+              )}
+              
+              <div className="flex items-center justify-between mb-6 pb-4 border-b border-slate-100 dark:border-slate-800">
+                <div>
+                  <h4 className="text-lg font-semibold text-slate-800 dark:text-white">{t('clan_perms_channel_perms', 'Права канала')}</h4>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    {selectedRole && selectedChannel 
+                      ? t('clan_perms_configuring_role_channel', 'Настройка прав для роли {{role}} в канале #{{channel}}', {
+                          role: availableRoles.find(r => r.id === selectedRole)?.name,
+                          channel: availableChannels.find(c => c.id === selectedChannel)?.name
+                        })
+                      : t('clan_perms_select_hint', 'Выберите роль и канал для настройки')}
+                  </p>
+                </div>
+              </div>
+
+              {(!selectedRole || !selectedChannel) ? (
+                <div className="text-center py-12 text-slate-500">
+                  <Lock className="w-12 h-12 mx-auto mb-3 opacity-20" />
+                  {t('clan_perms_select_both', 'Выберите роль и канал слева')}
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {PERMISSIONS_LIST.map((perm) => (
+                    <PermissionRow
+                      key={perm.id}
+                      perm={perm}
+                      state={getPermissionState(perm.bit)}
+                      onToggle={handleTogglePermission}
+                      t={t}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
