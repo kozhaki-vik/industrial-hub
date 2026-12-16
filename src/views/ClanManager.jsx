@@ -2,6 +2,7 @@ import { ClanManagerContext } from './ClanManagerContext';
 import { DEFAULT_ADS_BANNER } from '../utils/urlHelper';
 import GeneralTab from './ClanManagerTabs/GeneralTab';
 import RolesTab from './ClanManagerTabs/RolesTab';
+import MemberRolesTab from './ClanManagerTabs/MemberRolesTab';
 import ChannelsTab from './ClanManagerTabs/ChannelsTab';
 import PermissionsTab from './ClanManagerTabs/PermissionsTab';
 import VoiceTab from './ClanManagerTabs/VoiceTab';
@@ -3491,6 +3492,7 @@ export default function ClanManager() {
       tabs: [
         { id: 'general', label: t('clan_tab_general', 'Основное'), icon: Settings },
         { id: 'roles', label: t('clan_tab_roles', 'Роли'), icon: Users },
+        { id: 'member_roles', label: t('clan_tab_member_roles', 'Роли игроков'), icon: UserCheck },
         { id: 'channels', label: t('clan_tab_channels', 'Каналы'), icon: Hash },
         { id: 'permissions', label: t('clan_tab_permissions', 'Права Доступа'), icon: ShieldCheck },
       ]
@@ -5491,6 +5493,8 @@ const contextValue = {
             {activeTab === 'general' && <GeneralTab />}
 
             {activeTab === 'roles' && <RolesTab />}
+
+            {activeTab === 'member_roles' && <MemberRolesTab />}
 
             {activeTab === 'channels' && <ChannelsTab />}
 
