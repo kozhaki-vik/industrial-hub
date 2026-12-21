@@ -15,6 +15,7 @@ const BETWEEN_NOTIFICATIONS_GAP_MS = 180;
 
 const VALID_TYPES = new Set(['power_outage', 'battery', 'info', 'warning', 'critical']);
 const VALID_POSITIONS = new Set(['top-center', 'top-right']);
+const VALID_ICONS = new Set(['mouse', 'keyboard', 'headset', 'microphone', 'battery', 'other']);
 
 export class OverlayNotificationManager {
   constructor({ store = null, logger = null, iconPath = null } = {}) {
@@ -64,10 +65,12 @@ export class OverlayNotificationManager {
     const storedPos = this.store ? this.store.get('overlayPosition') : null;
     const requestedPos = input.position || storedPos || 'top-center';
     const position = VALID_POSITIONS.has(requestedPos) ? requestedPos : 'top-center';
+    const icon = VALID_ICONS.has(input.icon) ? input.icon : null;
 
     return {
       id: ++this.seq,
       type,
+      icon,
       title,
       subtitle,
       duration,
@@ -289,6 +292,10 @@ export class OverlayNotificationManager {
     this.queue.push(item);
     this._processQueue();
     return { success: true, id: item.id, queued: this.queue.length };
+  }
+
+  showNotification(payload) {
+    return this.show(payload);
   }
 
   test(options = {}) {

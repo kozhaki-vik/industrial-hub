@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../contexts/ThemeContext';
 import { useNetwork } from '../contexts/NetworkContext';
 import { useNotification } from '../contexts/NotificationContext';
-import { Globe, Moon, Sun, Code2, Users, Heart, Gamepad2, Sparkles, FolderOpen, Power, ChevronDown, Palette, Bell, Activity } from 'lucide-react';
+import { Globe, Moon, Sun, Code2, Users, Heart, Gamepad2, Sparkles, FolderOpen, Power, ChevronDown, ChevronRight, Palette, Bell, Activity, BatteryCharging } from 'lucide-react';
 import ThemeSelector from '../components/ThemeSelector';
 import UaFlag from '../components/UaFlag';
 import { openLogFolder } from '../services/diagnostics';
@@ -98,6 +98,26 @@ export default function Settings() {
     if (typeof hidden === 'boolean') return !hidden;
     return localStorage.getItem('industrial-hub-hide-power-outages') !== 'true';
   });
+  const [batterySettings, setBatterySettings] = React.useState({
+    showTrayIcons: true,
+    lowBatteryNotify: true
+  });
+
+  const handleToggleBatterySetting = async (key, checked) => {
+    setBatterySettings((prev) => ({ ...prev, [key]: checked }));
+    if (window.electronAPI?.battery?.updateSettings) {
+      try {
+        const res = await window.electronAPI.battery.updateSettings({ [key]: checked });
+        if (res?.success && res.settings) {
+          setBatterySettings((prev) => ({
+            ...prev,
+            showTrayIcons: res.settings.showTrayIcons !== false,
+            lowBatteryNotify: res.settings.lowBatteryNotify !== false
+          }));
+        }
+      } catch {}
+    }
+  };
 
   const handleTogglePowerOutagesTab = (checked) => {
     setShowPowerOutagesTab(checked);
@@ -127,11 +147,33 @@ export default function Settings() {
         }
       }).catch(() => {});
     }
-    return subscribeConfig((cfg) => {
+    if (window.electronAPI?.battery?.getSettings) {
+      window.electronAPI.battery.getSettings().then((cfg) => {
+        if (cfg && typeof cfg === 'object') {
+          setBatterySettings({
+            showTrayIcons: cfg.showTrayIcons !== false,
+            lowBatteryNotify: cfg.lowBatteryNotify !== false
+          });
+        }
+      }).catch(() => {});
+    }
+    const unsubBattery = window.electronAPI?.battery?.onUpdate?.((payload) => {
+      if (payload?.settings && typeof payload.settings === 'object') {
+        setBatterySettings({
+          showTrayIcons: payload.settings.showTrayIcons !== false,
+          lowBatteryNotify: payload.settings.lowBatteryNotify !== false
+        });
+      }
+    });
+    const unsubConfig = subscribeConfig((cfg) => {
       if (typeof cfg?.hidePowerOutagesTab === 'boolean') {
         setShowPowerOutagesTab(!cfg.hidePowerOutagesTab);
       }
     });
+    return () => {
+      if (typeof unsubConfig === 'function') unsubConfig();
+      if (typeof unsubBattery === 'function') unsubBattery();
+    };
   }, []);
 
   const handleToggleAutoStart = async (val) => {
@@ -323,6 +365,67 @@ export default function Settings() {
                 />
                 <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
               </label>
+            </div>
+          </div>
+
+          <div className="border-t border-slate-100 dark:border-slate-800"></div>
+
+          {/* Wireless Devices Quick Toggles */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <BatteryCharging className="w-5 h-5 text-orange-500" />
+                  <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                    {t('settings_devices_title', 'Заряд устройств')}
+                  </h3>
+                </div>
+                <p className="text-sm text-slate-500">
+                  {t('settings_devices_desc', 'Быстрые переключатели иконок в трее и оверлей-уведомлений о низком заряде')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/devices')}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-orange-500 dark:hover:text-orange-400 text-xs font-semibold transition-colors shrink-0 cursor-pointer"
+              >
+                <span>{t('settings_devices_open', 'Подробнее')}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                  {t('settings_devices_tray_toggle', 'Иконки заряда в трее Windows')}
+                </span>
+                <label className="relative inline-flex items-center cursor-pointer select-none shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(batterySettings.showTrayIcons)}
+                    onChange={(e) => handleToggleBatterySetting('showTrayIcons', e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
+                </label>
+              </div>
+
+              <div className="border-t border-slate-200/60 dark:border-slate-800/80"></div>
+
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                  {t('settings_devices_notify_toggle', 'Оверлей-уведомления о низком заряде')}
+                </span>
+                <label className="relative inline-flex items-center cursor-pointer select-none shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(batterySettings.lowBatteryNotify)}
+                    onChange={(e) => handleToggleBatterySetting('lowBatteryNotify', e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
+                </label>
+              </div>
             </div>
           </div>
 

@@ -92,6 +92,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     refresh: () => ipcRenderer.invoke('battery:refresh'),
     getSettings: () => ipcRenderer.invoke('battery:getSettings'),
     updateSettings: (patch) => ipcRenderer.invoke('battery:updateSettings', patch),
+    testOverlay: (options) => ipcRenderer.invoke('battery:testOverlay', options),
     onUpdate: (callback) => {
       const wrapped = (_event, data) => callback(data);
       ipcRenderer.on('battery:update', wrapped);
@@ -126,7 +127,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
             'overlay:showNotification', 'overlay:test',
             'powerOutages:getConfig', 'powerOutages:updateConfig',
             'powerOutages:getStatus', 'powerOutages:checkNow', 'powerOutages:testOverlay',
-            'battery:getDevices', 'battery:refresh', 'battery:getSettings', 'battery:updateSettings'
+            'battery:getDevices', 'battery:refresh', 'battery:getSettings', 'battery:updateSettings', 'battery:testOverlay'
         ];
         if (!ALLOWED_CHANNELS.includes(channel)) {
             console.error(`Blocked IPC invoke to unauthorized channel: ${channel}`);

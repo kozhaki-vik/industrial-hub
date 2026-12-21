@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { HashRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import Header from './components/Header';
 import Dashboard from './views/Dashboard';
 import Settings from './views/Settings';
@@ -23,6 +23,7 @@ import ClanManager from './views/ClanManager';
 import Electricity from './views/Electricity';
 import Cleaner from './views/Cleaner';
 import PowerOutages from './views/PowerOutages';
+import Devices from './views/Devices';
 import { GammaProvider } from './contexts/GammaContext';
 import { initAnalytics } from './services/analytics';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -32,6 +33,7 @@ import { NetworkProvider, useNetwork } from './contexts/NetworkContext';
 
 function RouteTracker() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { sendTelemetry } = useNetwork();
   
   useEffect(() => {
@@ -45,6 +47,13 @@ function RouteTracker() {
       addVisitedTab(location.pathname);
     });
   }, [location.pathname, sendTelemetry]);
+
+  useEffect(() => {
+    if (!window.electronAPI?.battery?.onOpenTab) return;
+    return window.electronAPI.battery.onOpenTab((data) => {
+      navigate('/devices', { state: { highlightDeviceId: data?.deviceId || null } });
+    });
+  }, [navigate]);
   
   return null;
 }
@@ -71,6 +80,7 @@ function AppMain() {
           <Route path="/clan" element={<ClanManager />} />
           <Route path="/cleaner" element={<Cleaner />} />
           <Route path="/power-outages" element={<PowerOutages />} />
+          <Route path="/devices" element={<Devices />} />
         </Routes>
       </main>
     </div>

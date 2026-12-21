@@ -238,6 +238,15 @@
       critical: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
     };
 
+    const DEVICE_ICONS = {
+      mouse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/></svg>',
+      keyboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01"/><path d="M10 8h.01"/><path d="M14 8h.01"/><path d="M18 8h.01"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/><path d="M7 16h10"/></svg>',
+      headset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>',
+      microphone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>',
+      battery: ICONS.battery,
+      other: ICONS.battery
+    };
+
     const stageEl = document.getElementById('stage');
     const bannerEl = document.getElementById('banner');
     const iconEl = document.getElementById('iconBadge');
@@ -339,7 +348,7 @@
 
       stageEl.className = payload.position === 'top-right' ? 'stage pos-top-right' : 'stage';
       bannerEl.className = `banner type-${type}`;
-      iconEl.innerHTML = ICONS[type];
+      iconEl.innerHTML = (payload.icon && DEVICE_ICONS[payload.icon]) ? DEVICE_ICONS[payload.icon] : ICONS[type];
       titleEl.textContent = payload.title || 'Industrial Hub';
       subtitleEl.textContent = payload.subtitle || '';
 

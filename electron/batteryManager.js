@@ -6,15 +6,26 @@ import { createBatteryTrayImage } from './batteryTrayIcon.js';
 const INITIAL_POLL_DELAY_MS = 2500;
 const HELPER_TIMEOUT_MS = 12000;
 const MAX_TOOLTIP_LEN = 120;
+const RESET_HYSTERESIS_PCT = 5;
+
+export const BATTERY_THRESHOLDS = [15, 10, 5, 3];
 
 export const DEFAULT_BATTERY_SETTINGS = {
   enabled: true,
   showTrayIcons: true,
   pollIntervalSec: 60,
   deviceTrayVisibility: {},
+  deviceNotifyEnabled: {},
   customNames: {},
-  lowBatteryThreshold: 20,
-  lowBatteryNotify: true
+  lowBatteryThreshold: 15,
+  lowBatteryNotify: true,
+  lowBatteryThresholds: {
+    '15': true,
+    '10': true,
+    '5': true,
+    '3': true
+  },
+  overlaySound: true
 };
 
 function normalizeLang(raw) {
@@ -99,6 +110,27 @@ function sanitizeSettings(raw) {
     }
   }
 
+  const deviceNotifyEnabled = {};
+  if (src.deviceNotifyEnabled && typeof src.deviceNotifyEnabled === 'object') {
+    for (const [k, v] of Object.entries(src.deviceNotifyEnabled)) {
+      if (k && typeof v === 'boolean') {
+        deviceNotifyEnabled[k] = v;
+      }
+    }
+  }
+
+  const rawThresholds = src.lowBatteryThresholds && typeof src.lowBatteryThresholds === 'object'
+    ? src.lowBatteryThresholds
+    : {};
+  const lowBatteryThresholds = {};
+  for (const th of BATTERY_THRESHOLDS) {
+    const key = String(th);
+    const val = Object.prototype.hasOwnProperty.call(rawThresholds, key)
+      ? rawThresholds[key]
+      : rawThresholds[th];
+    lowBatteryThresholds[key] = val !== false;
+  }
+
   const customNames = {};
   if (src.customNames && typeof src.customNames === 'object') {
     for (const [k, v] of Object.entries(src.customNames)) {
@@ -114,16 +146,20 @@ function sanitizeSettings(raw) {
     showTrayIcons: src.showTrayIcons !== false,
     pollIntervalSec,
     deviceTrayVisibility,
+    deviceNotifyEnabled,
     customNames,
     lowBatteryThreshold,
-    lowBatteryNotify: src.lowBatteryNotify !== false
+    lowBatteryNotify: src.lowBatteryNotify !== false,
+    lowBatteryThresholds,
+    overlaySound: src.overlaySound !== false
   };
 }
 
 export class BatteryManager {
-  constructor({ store = null, logger = null, getMainWindow = null, getHelperPath = null, openBatteryTab = null } = {}) {
+  constructor({ store = null, logger = null, overlayManager = null, getMainWindow = null, getHelperPath = null, openBatteryTab = null } = {}) {
     this.store = store;
     this.logger = logger;
+    this.overlayManager = overlayManager;
     this.getMainWindow = getMainWindow;
     this.getHelperPath = getHelperPath;
     this.openBatteryTab = openBatteryTab;
@@ -138,6 +174,7 @@ export class BatteryManager {
     this.pollTimer = null;
     this.trays = new Map(); // deviceId -> { tray, iconKey, tooltip }
     this.iconCache = new Map(); // `${level}:${charging}` -> nativeImage
+    this.notifiedThresholdsByDevice = new Map(); // deviceId -> Set<number>
     this.warnedMissingHelper = false;
     this.destroyed = false;
   }
@@ -162,6 +199,8 @@ export class BatteryManager {
     const displayName = customName || raw.name || 'Wireless Device';
     const deviceAllowed = this.settings.deviceTrayVisibility[raw.deviceId] !== false;
     const trayVisible = Boolean(this.settings.showTrayIcons && deviceAllowed);
+    const notifyEnabledForDevice = this.settings.deviceNotifyEnabled[raw.deviceId] !== false;
+    const notifyEffective = Boolean(this.settings.enabled && this.settings.lowBatteryNotify && notifyEnabledForDevice);
 
     return {
       deviceId: String(raw.deviceId),
@@ -176,7 +215,9 @@ export class BatteryManager {
       vid: raw.vid || undefined,
       pid: raw.pid || undefined,
       trayEnabledForDevice: deviceAllowed,
-      trayVisible
+      trayVisible,
+      notifyEnabledForDevice,
+      notifyEffective
     };
   }
 
@@ -247,7 +288,9 @@ export class BatteryManager {
     return {
       ...this.settings,
       deviceTrayVisibility: { ...this.settings.deviceTrayVisibility },
-      customNames: { ...this.settings.customNames }
+      deviceNotifyEnabled: { ...this.settings.deviceNotifyEnabled },
+      customNames: { ...this.settings.customNames },
+      lowBatteryThresholds: { ...this.settings.lowBatteryThresholds }
     };
   }
 
@@ -262,9 +305,17 @@ export class BatteryManager {
         ...this.settings.deviceTrayVisibility,
         ...(input.deviceTrayVisibility && typeof input.deviceTrayVisibility === 'object' ? input.deviceTrayVisibility : {})
       },
+      deviceNotifyEnabled: {
+        ...this.settings.deviceNotifyEnabled,
+        ...(input.deviceNotifyEnabled && typeof input.deviceNotifyEnabled === 'object' ? input.deviceNotifyEnabled : {})
+      },
       customNames: {
         ...this.settings.customNames,
         ...(input.customNames && typeof input.customNames === 'object' ? input.customNames : {})
+      },
+      lowBatteryThresholds: {
+        ...this.settings.lowBatteryThresholds,
+        ...(input.lowBatteryThresholds && typeof input.lowBatteryThresholds === 'object' ? input.lowBatteryThresholds : {})
       }
     };
 
@@ -375,6 +426,7 @@ export class BatteryManager {
       this.devices = list.filter((d) => d && d.deviceId && Number.isFinite(Number(d.batteryLevel)));
       this.lastUpdatedAt = parsed?.scannedAt || new Date().toISOString();
       this.lastError = null;
+      this._evaluateLowBatteryAlerts(this._getEnrichedDevices());
     } catch (parseErr) {
       this.lastError = `Invalid JSON from battery helper: ${parseErr.message}`;
       this._log('warn', this.lastError);
@@ -383,6 +435,137 @@ export class BatteryManager {
     this.syncTrays();
     this._broadcastUpdate();
     return this.getDevices();
+  }
+
+  _buildOverlayMessage(device, threshold, lang, isTest = false) {
+    const typeLabel = getTypeLabel(device.type, lang);
+    const level = Math.max(0, Math.min(100, Math.round(Number(device.batteryLevel) || 0)));
+    const isCritical = threshold <= 5 || level <= 5;
+    const title = `${device.displayName} — ${level}%`;
+
+    let subtitle;
+    if (lang === 'ua') {
+      subtitle = isCritical
+        ? `Критичний заряд (${typeLabel})! Підключіть зарядку зараз.`
+        : `Низький заряд (${typeLabel}) — залишилось ${level}%. Рекомендуємо підзарядити.`;
+      if (isTest) subtitle += ' (Тест)';
+    } else if (lang === 'en') {
+      subtitle = isCritical
+        ? `Critical battery (${typeLabel})! Plug in charger now.`
+        : `Low battery (${typeLabel}) — ${level}% remaining. Consider charging soon.`;
+      if (isTest) subtitle += ' (Test)';
+    } else {
+      subtitle = isCritical
+        ? `Критический заряд (${typeLabel})! Подключите зарядку сейчас.`
+        : `Низкий заряд (${typeLabel}) — осталось ${level}%. Рекомендуем подзарядить.`;
+      if (isTest) subtitle += ' (Тест)';
+    }
+
+    return { title, subtitle, isCritical };
+  }
+
+  _showBatteryOverlay(device, threshold, { isTest = false } = {}) {
+    if (!this.overlayManager) {
+      return { success: false, error: 'OverlayManager is not initialized' };
+    }
+    const lang = this._getLang();
+    const { title, subtitle, isCritical } = this._buildOverlayMessage(device, threshold, lang, isTest);
+    const showFn = typeof this.overlayManager.showNotification === 'function'
+      ? this.overlayManager.showNotification.bind(this.overlayManager)
+      : this.overlayManager.show.bind(this.overlayManager);
+
+    return showFn({
+      type: isCritical ? 'critical' : 'warning',
+      icon: device.type || 'battery',
+      title,
+      subtitle,
+      duration: isCritical ? 5000 : 4000,
+      sound: this.settings.overlaySound !== false
+    });
+  }
+
+  _evaluateLowBatteryAlerts(enrichedDevices) {
+    if (!Array.isArray(enrichedDevices) || enrichedDevices.length === 0) return;
+
+    const enabledThresholds = BATTERY_THRESHOLDS.filter(
+      (th) => this.settings.lowBatteryThresholds[String(th)] !== false
+    );
+
+    for (const device of enrichedDevices) {
+      const deviceId = device.deviceId;
+      let notifiedSet = this.notifiedThresholdsByDevice.get(deviceId);
+
+      // Anti-spam hysteresis reset: clear a threshold once battery rises by +5% or more above it
+      if (notifiedSet && notifiedSet.size > 0) {
+        for (const th of Array.from(notifiedSet)) {
+          if (device.batteryLevel >= th + RESET_HYSTERESIS_PCT) {
+            notifiedSet.delete(th);
+          }
+        }
+        if (notifiedSet.size === 0) {
+          this.notifiedThresholdsByDevice.delete(deviceId);
+          notifiedSet = undefined;
+        }
+      }
+
+      // Never alert while device is actively charging
+      if (device.isCharging) continue;
+
+      // Respect global and per-device notification settings
+      if (!this.settings.enabled || !this.settings.lowBatteryNotify || !device.notifyEnabledForDevice) {
+        continue;
+      }
+
+      if (enabledThresholds.length === 0) continue;
+
+      const crossed = enabledThresholds.filter(
+        (th) => device.batteryLevel <= th && !(notifiedSet && notifiedSet.has(th))
+      );
+      if (crossed.length === 0) continue;
+
+      // Pick the most urgent (lowest) crossed threshold to avoid multi-toast bursts
+      const targetThreshold = Math.min(...crossed);
+      if (!notifiedSet) {
+        notifiedSet = new Set();
+        this.notifiedThresholdsByDevice.set(deviceId, notifiedSet);
+      }
+      for (const th of BATTERY_THRESHOLDS) {
+        if (th >= targetThreshold) {
+          notifiedSet.add(th);
+        }
+      }
+
+      this._showBatteryOverlay(device, targetThreshold, { isTest: false });
+    }
+  }
+
+  testOverlay(options = {}) {
+    const lang = this._getLang();
+    const enriched = this._getEnrichedDevices();
+    const firstDevice = enriched[0] || null;
+
+    const fallbackName = lang === 'ua'
+      ? 'Бездротова миша'
+      : lang === 'en'
+        ? 'Wireless Mouse'
+        : 'Беспроводная мышь';
+
+    const enabledThresholds = BATTERY_THRESHOLDS.filter(
+      (th) => this.settings.lowBatteryThresholds[String(th)] !== false
+    );
+    const defaultLevel = enabledThresholds.length > 0 ? Math.min(...enabledThresholds) : 5;
+    const requestedLevel = Number(options?.level);
+    const level = Number.isFinite(requestedLevel)
+      ? Math.max(1, Math.min(100, Math.round(requestedLevel)))
+      : defaultLevel;
+
+    const sampleDevice = {
+      displayName: options?.name || firstDevice?.displayName || fallbackName,
+      type: options?.type || firstDevice?.type || 'mouse',
+      batteryLevel: level
+    };
+
+    return this._showBatteryOverlay(sampleDevice, level, { isTest: true });
   }
 
   _getCachedIcon(level, isCharging) {
@@ -541,5 +724,6 @@ export class BatteryManager {
     }
     this._destroyAllTrays();
     this.iconCache.clear();
+    this.notifiedThresholdsByDevice.clear();
   }
 }

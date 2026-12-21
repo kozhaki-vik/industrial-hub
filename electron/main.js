@@ -1232,7 +1232,12 @@ instanceLockPromise.then(() => {
 
   
   ipcMain.handle('store:get', (event, key) => store.get(key));
-  ipcMain.handle('store:set', (event, key, val) => store.set(key, val));
+  ipcMain.handle('store:set', (event, key, val) => {
+    store.set(key, val);
+    if (key === 'language') {
+      batteryManager?.syncTrays();
+    }
+  });
   ipcMain.handle('store:clear', () => store.clear());
   ipcMain.handle('store:getAll', () => store.store);
 
@@ -2586,6 +2591,7 @@ instanceLockPromise.then(() => {
   batteryManager = new BatteryManager({
     store,
     logger,
+    overlayManager,
     getMainWindow: () => mainWindow,
     getHelperPath: getBatteryHelperPath,
     openBatteryTab: (deviceId) => {
@@ -2624,6 +2630,18 @@ instanceLockPromise.then(() => {
     } catch (err) {
       logger.error('[Battery] updateSettings error:', err?.message || err);
       return { success: false, error: err?.message || 'Failed to update battery settings' };
+    }
+  });
+
+  ipcMain.handle('battery:testOverlay', (_event, options) => {
+    try {
+      if (!batteryManager) {
+        return { success: false, error: 'BatteryManager is not initialized' };
+      }
+      return batteryManager.testOverlay(options || {});
+    } catch (err) {
+      logger.error('[Battery] testOverlay error:', err?.message || err);
+      return { success: false, error: err?.message || 'Failed to show test battery overlay' };
     }
   });
 

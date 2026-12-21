@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { LayoutDashboard, Map, Monitor, MonitorPlay, Keyboard, Users, Zap, HardDrive, PlugZap } from 'lucide-react';
+import { LayoutDashboard, Map, Monitor, MonitorPlay, Keyboard, Users, Zap, HardDrive, PlugZap, BatteryCharging } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import Card from '../components/Card';
@@ -105,6 +105,12 @@ export default function Dashboard() {
             onClick={() => navigate('/power-outages')}
           />
         )}
+        <Card
+          title={t('devices_title')}
+          description={t('devices_card_desc')}
+          icon={BatteryCharging}
+          onClick={() => navigate('/devices')}
+        />
         <Card 
           title={t('monuments_title')}
           description={t('monuments_desc')}
