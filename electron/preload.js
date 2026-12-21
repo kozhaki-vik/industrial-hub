@@ -104,6 +104,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
       return () => ipcRenderer.removeListener('battery:openTab', wrapped);
     }
   },
+  seasonal: {
+    getSettings: () => ipcRenderer.invoke('seasonal:getSettings'),
+    updateSettings: (patch) => ipcRenderer.invoke('seasonal:updateSettings', patch),
+    getStatus: () => ipcRenderer.invoke('seasonal:getStatus'),
+    clearSnowdrifts: () => ipcRenderer.invoke('seasonal:clearSnowdrifts'),
+    testFireworks: () => ipcRenderer.invoke('seasonal:testFireworks'),
+    stopFireworks: () => ipcRenderer.invoke('seasonal:stopFireworks'),
+    startPreview: (effect) => ipcRenderer.invoke('seasonal:startPreview', effect),
+    stopPreview: () => ipcRenderer.invoke('seasonal:stopPreview'),
+    onStatus: (callback) => {
+      const wrapped = (_event, data) => callback(data);
+      ipcRenderer.on('seasonal:status', wrapped);
+      return () => ipcRenderer.removeListener('seasonal:status', wrapped);
+    }
+  },
   ipcRenderer: {
     invoke: (channel, ...args) => {
         const ALLOWED_CHANNELS = [
@@ -127,7 +142,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
             'overlay:showNotification', 'overlay:test',
             'powerOutages:getConfig', 'powerOutages:updateConfig',
             'powerOutages:getStatus', 'powerOutages:checkNow', 'powerOutages:testOverlay',
-            'battery:getDevices', 'battery:refresh', 'battery:getSettings', 'battery:updateSettings', 'battery:testOverlay'
+            'battery:getDevices', 'battery:refresh', 'battery:getSettings', 'battery:updateSettings', 'battery:testOverlay',
+            'seasonal:getSettings', 'seasonal:updateSettings', 'seasonal:getStatus', 'seasonal:clearSnowdrifts',
+            'seasonal:testFireworks', 'seasonal:stopFireworks', 'seasonal:startPreview', 'seasonal:stopPreview'
         ];
         if (!ALLOWED_CHANNELS.includes(channel)) {
             console.error(`Blocked IPC invoke to unauthorized channel: ${channel}`);

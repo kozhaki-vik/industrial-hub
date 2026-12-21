@@ -18,11 +18,20 @@
 // 3. Windows Recycle Bin Utilities:
 //    Uses standard Win32 Shell API (SHQueryRecycleBinW, SHEmptyRecycleBinW in shell32.dll)
 //    to query Recycle Bin size/item count and empty it when explicitly requested by the user.
+//
+// 4. Read-Only Top-Level Window Geometry Tracker:
+//    Uses standard Win32/DWM read-only APIs (EnumWindows, IsWindowVisible, IsIconic,
+//    DwmGetWindowAttribute, GetWindowRect, GetClassName) to report visible top-level window
+//    bounds in screen pixels for the Seasonal Effects overlay. Zero hooks, zero injection.
 // =========================================================================================
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 
 public class GammaController {
@@ -143,6 +152,343 @@ public class RecycleBinController {
     }
 }
 
+public class WindowTrackerController {
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    private const int GWL_EXSTYLE = -20;
+    private const int WS_EX_TRANSPARENT = 0x00000020;
+    private const int WS_EX_TOOLWINDOW = 0x00000080;
+    private const int WS_EX_LAYERED = 0x00080000;
+    private const uint LWA_ALPHA = 0x00000002;
+    private const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+    private const int DWMWA_CLOAKED = 14;
+    private const int PROCESS_PER_MONITOR_DPI_AWARE = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetLayeredWindowAttributes(IntPtr hWnd, out uint crKey, out byte bAlpha, out uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextLength(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetShellWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDesktopWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetProcessDPIAware();
+
+    [DllImport("shcore.dll")]
+    private static extern int SetProcessDpiAwareness(int awareness);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
+
+    private static readonly HashSet<string> IgnoredClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+        "Progman",
+        "WorkerW",
+        "Shell_TrayWnd",
+        "Shell_SecondaryTrayWnd",
+        "Shell_InputSwitchTopLevelWindow",
+        "NotifyIconOverflowWindow",
+        "TaskListThumbnailWnd",
+        "ApplicationManager_ImmersiveShellWindow",
+        "ForegroundStaging",
+        "MultitaskingViewFrame",
+        "XamlExplorerHostIslandWindow",
+        "TopLevelWindowForOverflowXamlIsland",
+        "EdgeUiInputTopWndClass",
+        "NativeHWNDHost",
+        "Windows.UI.Composition.DesktopWindowContentBridge"
+    };
+
+    private static void EnablePerMonitorDpiAwareness() {
+        try {
+            // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+            if (SetProcessDpiAwarenessContext(new IntPtr(-4))) {
+                return;
+            }
+        } catch {
+            // Fall through to Windows 8.1 / Vista APIs
+        }
+
+        try {
+            if (SetProcessDpiAwareness(PROCESS_PER_MONITOR_DPI_AWARE) == 0) {
+                return;
+            }
+        } catch {
+            // Fall through to Vista API
+        }
+
+        try {
+            SetProcessDPIAware();
+        } catch {
+            // Ignore
+        }
+    }
+
+    public static HashSet<long> ParseExcludeCsv(string csv) {
+        var result = new HashSet<long>();
+        if (string.IsNullOrEmpty(csv)) return result;
+        string[] parts = csv.Split(new char[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < parts.Length; i++) {
+            long val;
+            if (long.TryParse(parts[i].Trim(), out val) && val != 0) {
+                result.Add(val);
+            }
+        }
+        return result;
+    }
+
+    public static string SnapshotJson(HashSet<long> excludedHwnds) {
+        IntPtr shellHwnd = GetShellWindow();
+        IntPtr desktopHwnd = GetDesktopWindow();
+        var sb = new StringBuilder(2048);
+        sb.Append('[');
+        int zIndex = 0;
+        var classBuf = new StringBuilder(256);
+        int rectSize = Marshal.SizeOf(typeof(RECT));
+
+        EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+            if (hWnd == IntPtr.Zero || hWnd == shellHwnd || hWnd == desktopHwnd) {
+                return true;
+            }
+
+            long hwndLong = hWnd.ToInt64();
+            if (excludedHwnds != null && excludedHwnds.Contains(hwndLong)) {
+                return true;
+            }
+
+            if (!IsWindowVisible(hWnd) || IsIconic(hWnd)) {
+                return true;
+            }
+
+            int exStyle = GetWindowLong(hWnd, GWL_EXSTYLE);
+            if ((exStyle & WS_EX_TOOLWINDOW) != 0) {
+                return true;
+            }
+            if ((exStyle & WS_EX_LAYERED) != 0 && (exStyle & WS_EX_TRANSPARENT) != 0) {
+                return true;
+            }
+
+            if ((exStyle & WS_EX_LAYERED) != 0) {
+                uint crKey;
+                byte alpha;
+                uint flags;
+                if (GetLayeredWindowAttributes(hWnd, out crKey, out alpha, out flags)) {
+                    if ((flags & LWA_ALPHA) != 0 && alpha == 0) {
+                        return true;
+                    }
+                }
+            }
+
+            int cloaked;
+            if (DwmGetWindowAttribute(hWnd, DWMWA_CLOAKED, out cloaked, sizeof(int)) == 0 && cloaked != 0) {
+                return true;
+            }
+
+            classBuf.Length = 0;
+            int classLen = GetClassName(hWnd, classBuf, classBuf.Capacity);
+            if (classLen > 0) {
+                string cls = classBuf.ToString();
+                if (IgnoredClasses.Contains(cls)) {
+                    return true;
+                }
+                if (string.Equals(cls, "Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase)) {
+                    if (GetWindowTextLength(hWnd) == 0) {
+                        return true;
+                    }
+                }
+            }
+
+            RECT rect;
+            if (DwmGetWindowAttribute(hWnd, DWMWA_EXTENDED_FRAME_BOUNDS, out rect, rectSize) != 0) {
+                if (!GetWindowRect(hWnd, out rect)) {
+                    return true;
+                }
+            }
+
+            int width = rect.Right - rect.Left;
+            int height = rect.Bottom - rect.Top;
+            if (width < 80 || height < 50) {
+                return true;
+            }
+
+            if (zIndex > 0) {
+                sb.Append(',');
+            }
+            sb.Append("{\"hwnd\":\"");
+            sb.Append(hwndLong);
+            sb.Append("\",\"left\":");
+            sb.Append(rect.Left);
+            sb.Append(",\"top\":");
+            sb.Append(rect.Top);
+            sb.Append(",\"right\":");
+            sb.Append(rect.Right);
+            sb.Append(",\"bottom\":");
+            sb.Append(rect.Bottom);
+            sb.Append(",\"zIndex\":");
+            sb.Append(zIndex);
+            sb.Append('}');
+
+            zIndex++;
+            return true;
+        }, IntPtr.Zero);
+
+        sb.Append(']');
+        return sb.ToString();
+    }
+
+    public static void RunOnce(string excludeCsv) {
+        EnablePerMonitorDpiAwareness();
+        var excluded = ParseExcludeCsv(excludeCsv);
+        Console.WriteLine(SnapshotJson(excluded));
+        Console.Out.Flush();
+    }
+
+    public static void WatchLoop(string[] args) {
+        EnablePerMonitorDpiAwareness();
+
+        int parentPid = 0;
+        var excluded = new HashSet<long>();
+        for (int i = 1; i < args.Length; i++) {
+            if (args[i] == "--parent-pid" && i + 1 < args.Length) {
+                int parsedPid;
+                if (int.TryParse(args[i + 1], out parsedPid) && parsedPid > 0) {
+                    parentPid = parsedPid;
+                }
+                i++;
+            } else if (args[i] == "--exclude" && i + 1 < args.Length) {
+                excluded = ParseExcludeCsv(args[i + 1]);
+                i++;
+            }
+        }
+
+        object syncLock = new object();
+        int stopFlag = 0;
+        bool forceEmit = true;
+
+        Thread stdinThread = new Thread(delegate() {
+            try {
+                while (Thread.VolatileRead(ref stopFlag) == 0) {
+                    string line = Console.In.ReadLine();
+                    if (line == null) {
+                        Interlocked.Exchange(ref stopFlag, 1);
+                        break;
+                    }
+                    string trimmed = line.Trim();
+                    if (trimmed.Length == 0) continue;
+                    if (string.Equals(trimmed, "quit", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(trimmed, "exit", StringComparison.OrdinalIgnoreCase)) {
+                        Interlocked.Exchange(ref stopFlag, 1);
+                        break;
+                    }
+                    if (string.Equals(trimmed, "ping", StringComparison.OrdinalIgnoreCase)) {
+                        lock (syncLock) {
+                            forceEmit = true;
+                        }
+                        continue;
+                    }
+                    if (trimmed.StartsWith("exclude ", StringComparison.OrdinalIgnoreCase)) {
+                        string csv = trimmed.Substring(8).Trim();
+                        var nextExcluded = ParseExcludeCsv(csv);
+                        lock (syncLock) {
+                            excluded = nextExcluded;
+                            forceEmit = true;
+                        }
+                    }
+                }
+            } catch {
+                Interlocked.Exchange(ref stopFlag, 1);
+            }
+        });
+        stdinThread.IsBackground = true;
+        stdinThread.Start();
+
+        var sw = Stopwatch.StartNew();
+        long lastChangeMs = sw.ElapsedMilliseconds;
+        long lastParentCheckMs = sw.ElapsedMilliseconds;
+        string lastJson = null;
+
+        while (Thread.VolatileRead(ref stopFlag) == 0) {
+            long nowMs = sw.ElapsedMilliseconds;
+
+            if (parentPid > 0 && (nowMs - lastParentCheckMs) >= 1000) {
+                lastParentCheckMs = nowMs;
+                try {
+                    using (var parentProc = Process.GetProcessById(parentPid)) {
+                        if (parentProc.HasExited) {
+                            Interlocked.Exchange(ref stopFlag, 1);
+                            break;
+                        }
+                    }
+                } catch {
+                    Interlocked.Exchange(ref stopFlag, 1);
+                    break;
+                }
+            }
+
+            HashSet<long> currentExcluded;
+            bool shouldForce;
+            lock (syncLock) {
+                currentExcluded = new HashSet<long>(excluded);
+                shouldForce = forceEmit;
+                forceEmit = false;
+            }
+
+            string json = SnapshotJson(currentExcluded);
+            if (shouldForce || !string.Equals(json, lastJson, StringComparison.Ordinal)) {
+                lastJson = json;
+                lastChangeMs = nowMs;
+                try {
+                    Console.Out.WriteLine(json);
+                    Console.Out.Flush();
+                } catch {
+                    Interlocked.Exchange(ref stopFlag, 1);
+                    break;
+                }
+            }
+
+            // Adaptive polling: ~30 Hz (33ms) while windows are moving/changing, ~8 Hz (120ms) when idle
+            int sleepMs = (nowMs - lastChangeMs) < 1200 ? 33 : 120;
+            Thread.Sleep(sleepMs);
+        }
+    }
+}
+
 public class Program {
     public static void Main(string[] args) {
         if (args.Length == 0) return;
@@ -200,6 +546,11 @@ public class Program {
                 } else {
                     Console.WriteLine("ERROR: 0x" + hr.ToString("X8"));
                 }
+            } else if (command == "windows") {
+                string excludeCsv = args.Length >= 2 ? args[1] : null;
+                WindowTrackerController.RunOnce(excludeCsv);
+            } else if (command == "watch-windows") {
+                WindowTrackerController.WatchLoop(args);
             } else if (command == "shortcut" || command == "listen" || command == "hook") {
                 // Deprecated in favor of native OS RegisterHotKey in main app process
                 Console.WriteLine("OK");

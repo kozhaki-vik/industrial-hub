@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, Cpu, HardDrive, Wifi, ShieldCheck, PlayCircle, BarChart3, Clock, AlertTriangle, ArrowLeft, RefreshCw, FolderOpen, Flame, Check, Copy, Key, Eye, EyeOff, Server, Lock, Trash2, DownloadCloud, Wrench, Terminal, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react';
+import { Activity, Cpu, HardDrive, Wifi, ShieldCheck, PlayCircle, BarChart3, Clock, AlertTriangle, ArrowLeft, RefreshCw, FolderOpen, Flame, Check, Copy, Key, Eye, EyeOff, Server, Lock, Trash2, DownloadCloud, Wrench, Terminal, ChevronDown, ChevronUp, ExternalLink, Sparkles, Snowflake, Leaf, Square } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { pingUrl, getHardwareInfo, checkAppIntegrity, getAppPath, getAppVersionInfo, checkRustIntegrity, getAppDataPath, openLogFolder, getRecentLogs } from '../services/diagnostics';
 import { getButtonStats } from '../services/analytics';
@@ -44,6 +44,20 @@ export default function Developer() {
   const [hasSavedKey, setHasSavedKey] = useState(false);
   const [adminModeEnabled, setAdminModeEnabled] = useState(getConfigKey('devAdminModeEnabled') ?? false);
   const [keyStatusMsg, setKeyStatusMsg] = useState({ text: '', type: 'info' });
+  const [seasonalStatus, setSeasonalStatus] = useState({ fireworksActive: false, fireworksRemainingSec: 0, previewMode: null });
+
+  useEffect(() => {
+    if (!window.electronAPI?.seasonal) return;
+    window.electronAPI.seasonal.getStatus().then((st) => {
+      if (st) setSeasonalStatus(st);
+    }).catch(() => {});
+    const unsub = window.electronAPI.seasonal.onStatus?.((st) => {
+      if (st) setSeasonalStatus(st);
+    });
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, []);
 
   useEffect(() => {
     if (window.electronAPI?.dev) {
@@ -767,6 +781,86 @@ export default function Developer() {
               <RefreshCw className="w-4 h-4" />
               <span>{t('dev_factory_reset_btn', 'Сброс настроек (Reset)')}</span>
             </button>
+          </div>
+
+          {/* Seasonal Effects Quick Dev Tests */}
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2.5 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-fuchsia-500" />
+              <span>{t('seasonal_dev_title', 'Тестирование сезонных эффектов')}</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!window.electronAPI?.seasonal) return;
+                  if (seasonalStatus.fireworksActive) {
+                    const res = await window.electronAPI.seasonal.stopFireworks();
+                    if (res?.status) setSeasonalStatus(res.status);
+                  } else {
+                    const res = await window.electronAPI.seasonal.testFireworks();
+                    if (res?.status) setSeasonalStatus(res.status);
+                  }
+                }}
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  seasonalStatus.fireworksActive
+                    ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm shadow-rose-600/20'
+                    : 'bg-gradient-to-r from-fuchsia-600 to-indigo-600 hover:from-fuchsia-500 hover:to-indigo-500 text-white shadow-sm shadow-fuchsia-600/20'
+                }`}
+              >
+                {seasonalStatus.fireworksActive ? (
+                  <>
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                    <span>
+                      {t('seasonal_fireworks_stop_btn', 'Остановить фейерверк')} ({Math.floor((seasonalStatus.fireworksRemainingSec || 0) / 60)}:{String((seasonalStatus.fireworksRemainingSec || 0) % 60).padStart(2, '0')})
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>{t('seasonal_dev_test_fireworks', 'Проверить новогодний фейерверк (тест)')}</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!window.electronAPI?.seasonal) return;
+                  const res = seasonalStatus.previewMode === 'snow'
+                    ? await window.electronAPI.seasonal.stopPreview()
+                    : await window.electronAPI.seasonal.startPreview('snow');
+                  if (res?.status) setSeasonalStatus(res.status);
+                }}
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer border ${
+                  seasonalStatus.previewMode === 'snow'
+                    ? 'bg-sky-500 text-white border-sky-500'
+                    : 'bg-sky-50 dark:bg-sky-950/30 hover:bg-sky-100 dark:hover:bg-sky-900/40 text-sky-700 dark:text-sky-300 border-sky-200/80 dark:border-sky-800/50'
+                }`}
+              >
+                <Snowflake className="w-4 h-4" />
+                <span>{t('seasonal_dev_test_snow', 'Быстрый тест: Снег')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!window.electronAPI?.seasonal) return;
+                  const res = seasonalStatus.previewMode === 'leaves'
+                    ? await window.electronAPI.seasonal.stopPreview()
+                    : await window.electronAPI.seasonal.startPreview('leaves');
+                  if (res?.status) setSeasonalStatus(res.status);
+                }}
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer border ${
+                  seasonalStatus.previewMode === 'leaves'
+                    ? 'bg-orange-500 text-white border-orange-500'
+                    : 'bg-orange-50 dark:bg-orange-950/30 hover:bg-orange-100 dark:hover:bg-orange-900/40 text-orange-700 dark:text-orange-300 border-orange-200/80 dark:border-orange-800/50'
+                }`}
+              >
+                <Leaf className="w-4 h-4" />
+                <span>{t('seasonal_dev_test_leaves', 'Быстрый тест: Листья')}</span>
+              </button>
+            </div>
           </div>
 
           {showLogsConsole && updateLogs && updateLogs.length > 0 && (

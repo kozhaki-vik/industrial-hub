@@ -14,6 +14,7 @@ import { logger } from './logger.js';
 import { OverlayNotificationManager } from './overlayManager.js';
 import { PowerOutageMonitor } from './powerOutageMonitor.js';
 import { BatteryManager } from './batteryManager.js';
+import { SeasonalOverlayManager } from './seasonalOverlay.js';
 import {
   isAnySteamGameRunning,
   scanStorage,
@@ -24,6 +25,9 @@ import {
   validateSteamGamePath,
   validateSteamAppId
 } from './cleaner.js';
+
+// Allow Web Audio API playback in non-focusable seasonal overlay without user gesture
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -56,6 +60,7 @@ let mainWindow = null;
 let overlayManager = null;
 let powerOutageMonitor = null;
 let batteryManager = null;
+let seasonalOverlayManager = null;
 let tray = null;
 let isQuitting = false;
 
@@ -387,6 +392,7 @@ async function bootstrapSingleInstance() {
     if (isUpdateReplacement) {
       try { resetDisplayGamma(); } catch {}
       try { batteryManager?.destroy(); } catch {}
+      try { seasonalOverlayManager?.destroy(); } catch {}
       try { powerOutageMonitor?.destroy(); } catch {}
       try { overlayManager?.destroy(); } catch {}
       try {
@@ -2402,6 +2408,7 @@ instanceLockPromise.then(() => {
       child.unref();
 
       try { batteryManager?.destroy(); } catch {}
+      try { seasonalOverlayManager?.destroy(); } catch {}
       resetDisplayGamma();
       app.exit(0);
 
@@ -2441,6 +2448,7 @@ instanceLockPromise.then(() => {
       child.unref();
       
       try { batteryManager?.destroy(); } catch {}
+      try { seasonalOverlayManager?.destroy(); } catch {}
       resetDisplayGamma();
       app.exit(0);
       return true;
@@ -2645,6 +2653,79 @@ instanceLockPromise.then(() => {
     }
   });
 
+  // --- Seasonal Effects Overlay Manager (Snow, Autumn Leaves, New Year Fireworks) ---
+  seasonalOverlayManager = new SeasonalOverlayManager({
+    store,
+    logger,
+    getNativeHelperPath,
+    checkGameRunning: () => isAnySteamGameRunning(resolveEffectiveRustPath()),
+    getMainWindow: () => mainWindow
+  });
+  seasonalOverlayManager.start();
+
+  ipcMain.handle('seasonal:getSettings', () => {
+    return seasonalOverlayManager ? seasonalOverlayManager.getSettings() : null;
+  });
+
+  ipcMain.handle('seasonal:updateSettings', (_event, patch) => {
+    try {
+      if (!seasonalOverlayManager) {
+        return { success: false, error: 'SeasonalOverlayManager is not initialized' };
+      }
+      const settings = seasonalOverlayManager.updateSettings(patch || {});
+      return { success: true, settings, status: seasonalOverlayManager.getStatus() };
+    } catch (err) {
+      logger.error('[Seasonal] updateSettings error:', err?.message || err);
+      return { success: false, error: err?.message || 'Failed to update seasonal settings' };
+    }
+  });
+
+  ipcMain.handle('seasonal:getStatus', () => {
+    return seasonalOverlayManager ? seasonalOverlayManager.getStatus() : null;
+  });
+
+  ipcMain.handle('seasonal:clearSnowdrifts', () => {
+    return seasonalOverlayManager
+      ? seasonalOverlayManager.clearSnowdrifts()
+      : { success: false, error: 'SeasonalOverlayManager is not initialized' };
+  });
+
+  ipcMain.handle('seasonal:testFireworks', async () => {
+    try {
+      if (!seasonalOverlayManager) {
+        return { success: false, error: 'SeasonalOverlayManager is not initialized' };
+      }
+      return await seasonalOverlayManager.testFireworks();
+    } catch (err) {
+      logger.error('[Seasonal] testFireworks error:', err?.message || err);
+      return { success: false, error: err?.message || 'Failed to start fireworks test' };
+    }
+  });
+
+  ipcMain.handle('seasonal:stopFireworks', () => {
+    return seasonalOverlayManager
+      ? seasonalOverlayManager.stopFireworks()
+      : { success: false, error: 'SeasonalOverlayManager is not initialized' };
+  });
+
+  ipcMain.handle('seasonal:startPreview', async (_event, effect) => {
+    try {
+      if (!seasonalOverlayManager) {
+        return { success: false, error: 'SeasonalOverlayManager is not initialized' };
+      }
+      return await seasonalOverlayManager.startPreview(effect);
+    } catch (err) {
+      logger.error('[Seasonal] startPreview error:', err?.message || err);
+      return { success: false, error: err?.message || 'Failed to start seasonal preview' };
+    }
+  });
+
+  ipcMain.handle('seasonal:stopPreview', () => {
+    return seasonalOverlayManager
+      ? seasonalOverlayManager.stopPreview()
+      : { success: false, error: 'SeasonalOverlayManager is not initialized' };
+  });
+
   createWindow();
 
   app.on('activate', function () {
@@ -2655,12 +2736,14 @@ instanceLockPromise.then(() => {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  seasonalOverlayManager?.destroy();
   batteryManager?.destroy();
   powerOutageMonitor?.destroy();
   overlayManager?.destroy();
 });
 
 app.on('window-all-closed', function () {
+  seasonalOverlayManager?.destroy();
   batteryManager?.destroy();
   powerOutageMonitor?.destroy();
   overlayManager?.destroy();
