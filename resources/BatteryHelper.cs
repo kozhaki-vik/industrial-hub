@@ -308,6 +308,9 @@ namespace IndustrialHubBattery {
         public static extern bool HidD_GetInputReport(IntPtr HidDeviceObject, byte[] ReportBuffer, uint ReportBufferLength);
 
         [DllImport("hid.dll", SetLastError = true)]
+        public static extern bool HidD_SetOutputReport(IntPtr HidDeviceObject, byte[] ReportBuffer, uint ReportBufferLength);
+
+        [DllImport("hid.dll", SetLastError = true)]
         public static extern bool HidD_FlushQueue(IntPtr HidDeviceObject);
 
         [DllImport("hid.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -1381,7 +1384,14 @@ namespace IndustrialHubBattery {
         private readonly HidInventory _inv;
         private const ushort VID_STEELSERIES = 0x1038;
 
-        private enum SsProto { Arctis7, Arctis1Or7X, NovaOr7Plus, WirelessMouse }
+        private enum SsProto {
+            Arctis7,
+            Arctis1Or7X,
+            NovaOr7Plus,
+            MouseQuantumWireless,
+            MouseQuantumWired,
+            MouseLegacyAA
+        }
 
         private struct SsModel {
             public string Name;
@@ -1391,6 +1401,7 @@ namespace IndustrialHubBattery {
         }
 
         private static readonly Dictionary<ushort, SsModel> KnownModels = new Dictionary<ushort, SsModel>() {
+            // Headsets
             { 0x1260, new SsModel("SteelSeries Arctis 7", "headset", SsProto.Arctis7) },
             { 0x12AD, new SsModel("SteelSeries Arctis 7 (2019)", "headset", SsProto.Arctis7) },
             { 0x12C2, new SsModel("SteelSeries Arctis 9", "headset", SsProto.Arctis7) },
@@ -1404,34 +1415,137 @@ namespace IndustrialHubBattery {
             { 0x12E0, new SsModel("SteelSeries Arctis Nova Pro Wireless", "headset", SsProto.NovaOr7Plus) },
             { 0x12E5, new SsModel("SteelSeries Arctis Nova Pro Wireless", "headset", SsProto.NovaOr7Plus) },
             { 0x2258, new SsModel("SteelSeries Arctis Nova 7P", "headset", SsProto.NovaOr7Plus) },
-            { 0x1830, new SsModel("SteelSeries Rival 3 Wireless", "mouse", SsProto.WirelessMouse) },
-            { 0x1836, new SsModel("SteelSeries Aerox 3 Wireless", "mouse", SsProto.WirelessMouse) },
-            { 0x1838, new SsModel("SteelSeries Aerox 3 Wireless", "mouse", SsProto.WirelessMouse) },
-            { 0x183A, new SsModel("SteelSeries Aerox 3 Wireless (2022)", "mouse", SsProto.WirelessMouse) },
-            { 0x1840, new SsModel("SteelSeries Prime Wireless", "mouse", SsProto.WirelessMouse) },
-            { 0x1842, new SsModel("SteelSeries Prime Mini Wireless", "mouse", SsProto.WirelessMouse) },
-            { 0x1850, new SsModel("SteelSeries Aerox 5 Wireless", "mouse", SsProto.WirelessMouse) },
-            { 0x1852, new SsModel("SteelSeries Aerox 5 Wireless", "mouse", SsProto.WirelessMouse) },
-            { 0x1854, new SsModel("SteelSeries Aerox 9 Wireless", "mouse", SsProto.WirelessMouse) },
-            { 0x172B, new SsModel("SteelSeries Rival 650 Wireless", "mouse", SsProto.WirelessMouse) }
+
+            // Aerox 3 Wireless (2.4 GHz dongle = 0xD2, wired/charging = 0x92)
+            { 0x1838, new SsModel("SteelSeries Aerox 3 Wireless", "mouse", SsProto.MouseQuantumWireless) },
+            { 0x183A, new SsModel("SteelSeries Aerox 3 Wireless", "mouse", SsProto.MouseQuantumWired) },
+            { 0x1878, new SsModel("SteelSeries Aerox 3 Wireless CS2 Edition", "mouse", SsProto.MouseQuantumWireless) },
+            { 0x187A, new SsModel("SteelSeries Aerox 3 Wireless CS2 Edition", "mouse", SsProto.MouseQuantumWired) },
+            { 0x1890, new SsModel("SteelSeries Aerox 3 Wireless Gen 2", "mouse", SsProto.MouseQuantumWireless) },
+            { 0x1892, new SsModel("SteelSeries Aerox 3 Wireless Gen 2", "mouse", SsProto.MouseQuantumWired) },
+            { 0x1836, new SsModel("SteelSeries Aerox 3 Wireless", "mouse", SsProto.MouseQuantumWireless) },
+
+            // Aerox 5 Wireless
+            { 0x1852, new SsModel("SteelSeries Aerox 5 Wireless", "mouse", SsProto.MouseQuantumWireless) },
+            { 0x1854, new SsModel("SteelSeries Aerox 5 Wireless", "mouse", SsProto.MouseQuantumWired) },
+            { 0x185C, new SsModel("SteelSeries Aerox 5 Wireless Destiny 2", "mouse", SsProto.MouseQuantumWireless) },
+            { 0x185E, new SsModel("SteelSeries Aerox 5 Wireless Destiny 2", "mouse", SsProto.MouseQuantumWired) },
+            { 0x1860, new SsModel("SteelSeries Aerox 5 Wireless Diablo IV", "mouse", SsProto.MouseQuantumWireless) },
+            { 0x1862, new SsModel("SteelSeries Aerox 5 Wireless Diablo IV", "mouse", SsProto.MouseQuantumWired) },
+
+            // Aerox 9 Wireless
+            { 0x1858, new SsModel("SteelSeries Aerox 9 Wireless", "mouse", SsProto.MouseQuantumWireless) },
+            { 0x185A, new SsModel("SteelSeries Aerox 9 Wireless", "mouse", SsProto.MouseQuantumWired) },
+            { 0x1874, new SsModel("SteelSeries Aerox 9 Wireless WoW Edition", "mouse", SsProto.MouseQuantumWireless) },
+            { 0x1876, new SsModel("SteelSeries Aerox 9 Wireless WoW Edition", "mouse", SsProto.MouseQuantumWired) },
+
+            // Prime / Prime Mini Wireless
+            { 0x1840, new SsModel("SteelSeries Prime Wireless", "mouse", SsProto.MouseQuantumWireless) },
+            { 0x1842, new SsModel("SteelSeries Prime Wireless", "mouse", SsProto.MouseQuantumWired) },
+            { 0x1848, new SsModel("SteelSeries Prime Mini Wireless", "mouse", SsProto.MouseQuantumWireless) },
+            { 0x184A, new SsModel("SteelSeries Prime Mini Wireless", "mouse", SsProto.MouseQuantumWired) },
+
+            // Rival 3 / 650 Wireless (legacy [0xAA, 0x01] battery query)
+            { 0x1830, new SsModel("SteelSeries Rival 3 Wireless", "mouse", SsProto.MouseLegacyAA) },
+            { 0x1872, new SsModel("SteelSeries Rival 3 Wireless Gen 2", "mouse", SsProto.MouseLegacyAA) },
+            { 0x1726, new SsModel("SteelSeries Rival 650 Wireless", "mouse", SsProto.MouseLegacyAA) },
+            { 0x172B, new SsModel("SteelSeries Rival 650 Wireless", "mouse", SsProto.MouseLegacyAA) }
         };
 
         public SteelSeriesHidProvider(HidInventory inv) { _inv = inv; }
         public string Name { get { return "steelseries"; } }
-        public int TimeoutMs { get { return 1500; } }
+        public int TimeoutMs { get { return 2500; } }
+
+        private static bool IsMi03Path(string path) {
+            return !string.IsNullOrEmpty(path) && path.IndexOf("mi_03", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool WriteHidReport(IntPtr h, byte[] tx, int timeoutMs) {
+            if (NativeWin32.OverlappedWrite(h, tx, timeoutMs)) return true;
+            return NativeWin32.HidD_SetOutputReport(h, tx, (uint)tx.Length);
+        }
+
+        private static bool QueryQuantumMouse(IntPtr h, int outLen, int inLen, byte primaryCmd, byte fallbackCmd, out int pct, out bool charging) {
+            pct = -1;
+            charging = false;
+
+            byte[] cmds = new byte[] { primaryCmd, fallbackCmd };
+            byte[] tx = new byte[outLen];
+            byte[] rx = new byte[inLen];
+
+            for (int c = 0; c < cmds.Length; c++) {
+                byte cmd = cmds[c];
+                Array.Clear(tx, 0, tx.Length);
+                tx[0] = 0x00;
+                tx[1] = cmd;
+
+                NativeWin32.HidD_FlushQueue(h);
+                if (!WriteHidReport(h, tx, 200)) continue;
+
+                Stopwatch sw = Stopwatch.StartNew();
+                for (int attempt = 0; attempt < 4 && sw.ElapsedMilliseconds < 450; attempt++) {
+                    Array.Clear(rx, 0, rx.Length);
+                    int n = NativeWin32.OverlappedRead(h, rx, 200);
+                    if (n < 3) break;
+
+                    int raw = -1;
+                    if (rx[1] == cmd && n >= 3) {
+                        raw = rx[2];
+                    } else if (rx[0] == cmd && n >= 2) {
+                        raw = rx[1];
+                    } else {
+                        continue;
+                    }
+
+                    bool isChg = (raw & 0x80) != 0;
+                    int val = raw & 0x7F;
+                    if (val == 0) {
+                        // Mouse is asleep or disconnected; do not report 0%
+                        break;
+                    }
+                    if (val >= 1 && val <= 21) {
+                        pct = (val - 1) * 5;
+                        charging = isChg;
+                        return true;
+                    }
+                    if (val > 21 && val <= 100) {
+                        pct = val;
+                        charging = isChg;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
 
         public List<BatteryDeviceInfo> Query() {
             List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
             HashSet<ushort> foundPids = new HashSet<ushort>();
+            List<HidDeviceEntry> candidates = new List<HidDeviceEntry>();
 
             for (int i = 0; i < _inv.Devices.Count; i++) {
                 HidDeviceEntry dev = _inv.Devices[i];
                 if (dev.VendorId != VID_STEELSERIES) continue;
-                SsModel model;
-                if (!KnownModels.TryGetValue(dev.ProductId, out model)) continue;
+                if (!KnownModels.ContainsKey(dev.ProductId)) continue;
+                // Never touch standard mouse/keyboard/consumer/system input collections
+                if (dev.UsagePage == 0x0001 && (dev.Usage == 0x0002 || dev.Usage == 0x0006 || dev.Usage == 0x0080)) continue;
+                if (dev.UsagePage == 0x000C) continue;
+                if (dev.UsagePage < 0xFF00 && !IsMi03Path(dev.Path)) continue;
+                if (dev.OutputReportLength < 2 || dev.InputReportLength < 3) continue;
+                candidates.Add(dev);
+            }
+
+            // Probe MI_03 (SteelSeries Quantum control interface) before other vendor collections
+            candidates.Sort(delegate(HidDeviceEntry a, HidDeviceEntry b) {
+                int am = IsMi03Path(a.Path) ? 0 : 1;
+                int bm = IsMi03Path(b.Path) ? 0 : 1;
+                return am.CompareTo(bm);
+            });
+
+            for (int i = 0; i < candidates.Count; i++) {
+                HidDeviceEntry dev = candidates[i];
                 if (foundPids.Contains(dev.ProductId)) continue;
-                if (dev.UsagePage < 0xFF00) continue;
-                if (dev.OutputReportLength == 0 || dev.InputReportLength == 0) continue;
+                SsModel model = KnownModels[dev.ProductId];
 
                 IntPtr h = NativeWin32.CreateFileW(
                     dev.Path,
@@ -1446,28 +1560,28 @@ namespace IndustrialHubBattery {
                 try {
                     int pct = -1;
                     bool charging = false;
-                    byte[] tx = new byte[Math.Max((int)dev.OutputReportLength, 32)];
-                    byte[] rx = new byte[Math.Max((int)dev.InputReportLength, 32)];
+                    byte[] tx = new byte[dev.OutputReportLength];
+                    byte[] rx = new byte[dev.InputReportLength];
 
                     if (model.Proto == SsProto.Arctis7) {
                         tx[0] = 0x06;
                         tx[1] = 0x18;
                         NativeWin32.HidD_FlushQueue(h);
-                        if (NativeWin32.OverlappedWrite(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 3) {
+                        if (WriteHidReport(h, tx, 200) && NativeWin32.OverlappedRead(h, rx, 200) >= 3) {
                             if (rx[2] <= 100) pct = rx[2];
                         }
                     } else if (model.Proto == SsProto.Arctis1Or7X) {
                         tx[0] = 0x06;
                         tx[1] = 0x12;
                         NativeWin32.HidD_FlushQueue(h);
-                        if (NativeWin32.OverlappedWrite(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 4) {
+                        if (WriteHidReport(h, tx, 200) && NativeWin32.OverlappedRead(h, rx, 200) >= 4) {
                             if (rx[2] == 0x03 && rx[3] <= 100) pct = rx[3];
                         }
                     } else if (model.Proto == SsProto.NovaOr7Plus) {
                         tx[0] = 0x00;
                         tx[1] = 0xB0;
                         NativeWin32.HidD_FlushQueue(h);
-                        if (NativeWin32.OverlappedWrite(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 4) {
+                        if (WriteHidReport(h, tx, 200) && NativeWin32.OverlappedRead(h, rx, 200) >= 4) {
                             byte status = rx[1];
                             if (status == 0x02 || status == 0x03) {
                                 charging = (status == 0x02);
@@ -1476,16 +1590,31 @@ namespace IndustrialHubBattery {
                                 else if (raw <= 100) pct = raw;
                             }
                         }
-                    } else if (model.Proto == SsProto.WirelessMouse) {
-                        tx[0] = 0x00;
-                        tx[1] = 0x92;
-                        NativeWin32.HidD_FlushQueue(h);
-                        if (NativeWin32.OverlappedWrite(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 3) {
-                            if (rx[0] == 0x92 || rx[1] == 0x92) {
-                                int raw = (rx[0] == 0x92) ? rx[1] : rx[2];
-                                charging = (raw & 0x80) != 0;
-                                int val = raw & 0x7F;
-                                if (val >= 0 && val <= 100) pct = val;
+                    } else if (model.Proto == SsProto.MouseQuantumWireless) {
+                        QueryQuantumMouse(h, dev.OutputReportLength, dev.InputReportLength, 0xD2, 0x92, out pct, out charging);
+                    } else if (model.Proto == SsProto.MouseQuantumWired) {
+                        QueryQuantumMouse(h, dev.OutputReportLength, dev.InputReportLength, 0x92, 0xD2, out pct, out charging);
+                    } else if (model.Proto == SsProto.MouseLegacyAA) {
+                        if (tx.Length >= 3) {
+                            tx[0] = 0x00;
+                            tx[1] = 0xAA;
+                            tx[2] = 0x01;
+                            NativeWin32.HidD_FlushQueue(h);
+                            if (WriteHidReport(h, tx, 200)) {
+                                for (int attempt = 0; attempt < 3; attempt++) {
+                                    Array.Clear(rx, 0, rx.Length);
+                                    int n = NativeWin32.OverlappedRead(h, rx, 200);
+                                    if (n < 3) break;
+                                    int level = (rx[0] == 0x00) ? rx[1] : rx[0];
+                                    bool isChg = (rx[0] == 0x00)
+                                        ? (n > 3 && rx[3] != 0)
+                                        : (n > 2 && rx[2] != 0);
+                                    if (level >= 1 && level <= 100) {
+                                        pct = level;
+                                        charging = isChg;
+                                        break;
+                                    }
+                                }
                             }
                         }
                     }
