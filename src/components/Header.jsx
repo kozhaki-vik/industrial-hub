@@ -1,15 +1,39 @@
 import React from 'react';
-import { LayoutDashboard, Settings, Server, Wrench, Users, Bell, Download } from 'lucide-react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { LayoutDashboard, Settings, Server, Wrench, Bell, Download, User, RefreshCw, ExternalLink, LogOut } from 'lucide-react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useNetwork } from '../contexts/NetworkContext';
+import { useAccount } from '../contexts/AccountContext';
 import TicketChatModal from './TicketChatModal';
 
 export default function Header() {
   const { t } = useTranslation();
   const location = useLocation();
+  const navigate = useNavigate();
   const { status, onlineCount, unreadAdminCount, updateProgress, deferredUpdatePayload } = useNetwork();
+  const {
+    user: accountUser,
+    isAuthenticated: isAccountLoggedIn,
+    syncStatus,
+    openAuthModal,
+    logout: logoutAccount,
+    syncNow,
+    openWebCabinet
+  } = useAccount();
   const [isChatOpen, setIsChatOpen] = React.useState(false);
+  const [isProfileOpen, setIsProfileOpen] = React.useState(false);
+  const profileRef = React.useRef(null);
+
+  React.useEffect(() => {
+    if (!isProfileOpen) return;
+    const handleClickOutside = (e) => {
+      if (profileRef.current && !profileRef.current.contains(e.target)) {
+        setIsProfileOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isProfileOpen]);
 
   const isDownloading = updateProgress?.status === 'downloading' || updateProgress?.status === 'extracting';
   const downloadPercent = updateProgress?.totalBytes 
@@ -117,6 +141,104 @@ export default function Header() {
               )}
             </button>
           )}
+
+          {/* Optional Website Account Profile Button */}
+          <div className="relative" ref={profileRef}>
+            {!isAccountLoggedIn ? (
+              <button
+                type="button"
+                onClick={() => openAuthModal('login')}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                title={t('account_header_login_tooltip', 'Войти в аккаунт сайта (необязательно)')}
+              >
+                <User className="w-4 h-4" />
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsProfileOpen((v) => !v)}
+                  className="relative flex items-center justify-center w-7 h-7 rounded-full border border-slate-200 dark:border-slate-700 hover:border-orange-500 transition-colors overflow-hidden cursor-pointer"
+                  title={accountUser?.displayName || accountUser?.username || t('account_settings_title', 'Аккаунт сайта')}
+                >
+                  {accountUser?.avatarUrl ? (
+                    <img src={accountUser.avatarUrl} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="w-full h-full bg-orange-500/15 text-orange-600 dark:text-orange-400 text-xs font-bold flex items-center justify-center">
+                      {(accountUser?.displayName || accountUser?.username || 'U').slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <span
+                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-slate-950 ${
+                      syncStatus === 'error' || syncStatus === 'conflict'
+                        ? 'bg-amber-500'
+                        : syncStatus === 'syncing'
+                          ? 'bg-orange-500'
+                          : 'bg-emerald-500'
+                    }`}
+                  />
+                </button>
+
+                {isProfileOpen && (
+                  <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl py-1.5 z-50 animate-main-fade-in">
+                    <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800">
+                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {accountUser?.displayName || accountUser?.username}
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {accountUser?.email || (accountUser?.username ? `@${accountUser.username}` : '')}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileOpen(false);
+                        syncNow();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 text-slate-400 ${syncStatus === 'syncing' ? 'animate-spin text-orange-500' : ''}`} />
+                      <span>{t('conv_sync_now', 'Синхронизировать сейчас')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileOpen(false);
+                        openWebCabinet();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{t('account_open_cabinet', 'Личный кабинет на сайте')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileOpen(false);
+                        navigate('/settings');
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      <Settings className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{t('nav_settings', 'Настройки')}</span>
+                    </button>
+                    <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileOpen(false);
+                        logoutAccount();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>{t('account_logout_btn', 'Выйти из аккаунта')}</span>
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
       <TicketChatModal isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} />

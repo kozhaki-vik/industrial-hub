@@ -1,0 +1,200 @@
+import { defaultConveyors, defaultCategories } from '../data/defaultConveyors.js';
+
+const defaultConveyorsById = new Map(defaultConveyors.map((d) => [d.id, d]));
+
+export function normalizeConveyorTemplates(rawTemplates) {
+  const list = Array.isArray(rawTemplates) ? rawTemplates : [];
+  return list.map((c) => {
+    const def = defaultConveyorsById.get(c.id);
+    if (def) {
+      if (!c.titleUa || c.titleEn === c.title || !c.titleEn || c.titleEn !== def.titleEn || c.titleUa !== def.titleUa) {
+        return {
+          ...c,
+          titleEn: def.titleEn,
+          titleUa: def.titleUa
+        };
+      }
+    }
+    return c;
+  });
+}
+
+export function normalizeConveyorCategories(rawCategories) {
+  const list = Array.isArray(rawCategories) ? rawCategories : [];
+  if (list.length === 0) {
+    return defaultCategories.map((c) => ({ ...c }));
+  }
+  return list;
+}
+
+function canonicalItem(item) {
+  if (!item || typeof item !== 'object') return null;
+  return {
+    itemShortname: String(item.itemShortname || ''),
+    min: Number(item.min) || 0,
+    max: Number(item.max) || 0,
+    buffer: Number(item.buffer) || 0
+  };
+}
+
+function templateContentSignature(tpl) {
+  if (!tpl || typeof tpl !== 'object') return '';
+  return JSON.stringify({
+    title: String(tpl.title || ''),
+    categoryId: String(tpl.categoryId || 'uncategorized'),
+    items: Array.isArray(tpl.items) ? tpl.items.map(canonicalItem).filter(Boolean) : []
+  });
+}
+
+function canonicalTemplate(tpl) {
+  if (!tpl || typeof tpl !== 'object') return null;
+  return {
+    id: String(tpl.id || ''),
+    title: String(tpl.title || ''),
+    titleEn: String(tpl.titleEn || ''),
+    titleUa: String(tpl.titleUa || ''),
+    categoryId: String(tpl.categoryId || 'uncategorized'),
+    isFavorite: Boolean(tpl.isFavorite),
+    sortOrder: Number(tpl.sortOrder) || 0,
+    items: Array.isArray(tpl.items) ? tpl.items.map(canonicalItem).filter(Boolean) : []
+  };
+}
+
+function canonicalCategory(cat) {
+  if (!cat || typeof cat !== 'object') return null;
+  return {
+    id: String(cat.id || ''),
+    label: String(cat.label || '')
+  };
+}
+
+export function isConveyorDataEqual(localTemplates, localCategories, cloudTemplates, cloudCategories) {
+  const normLocalT = normalizeConveyorTemplates(localTemplates)
+    .map(canonicalTemplate)
+    .filter(Boolean)
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const normCloudT = normalizeConveyorTemplates(cloudTemplates)
+    .map(canonicalTemplate)
+    .filter(Boolean)
+    .sort((a, b) => a.id.localeCompare(b.id));
+
+  if (JSON.stringify(normLocalT) !== JSON.stringify(normCloudT)) {
+    return false;
+  }
+
+  const normLocalC = (Array.isArray(localCategories) ? localCategories : [])
+    .map(canonicalCategory)
+    .filter(Boolean);
+  const normCloudC = (Array.isArray(cloudCategories) ? cloudCategories : [])
+    .map(canonicalCategory)
+    .filter(Boolean);
+
+  return JSON.stringify(normLocalC) === JSON.stringify(normCloudC);
+}
+
+export function hasMeaningfulConveyorData(templates) {
+  return Array.isArray(templates) && templates.length > 0;
+}
+
+export function countCustomTemplates(templates) {
+  if (!Array.isArray(templates)) return 0;
+  return templates.filter((t) => t && !defaultConveyorsById.has(t.id)).length;
+}
+
+export function mergeConveyorData(localTemplates, localCategories, cloudTemplates, cloudCategories) {
+  const safeLocalCats = Array.isArray(localCategories) ? localCategories.map((c) => ({ ...c })) : [];
+  const safeCloudCats = Array.isArray(cloudCategories) ? cloudCategories : [];
+
+  const mergedCategories = [...safeLocalCats];
+  const existingCatIds = new Set(mergedCategories.map((c) => c.id));
+  for (const cCat of safeCloudCats) {
+    if (!cCat || !cCat.id) continue;
+    if (!existingCatIds.has(cCat.id)) {
+      mergedCategories.push({ ...cCat });
+      existingCatIds.add(cCat.id);
+    } else {
+      const idx = mergedCategories.findIndex((x) => x.id === cCat.id);
+      if (idx >= 0 && !mergedCategories[idx].label && cCat.label) {
+        mergedCategories[idx] = { ...mergedCategories[idx], label: cCat.label };
+      }
+    }
+  }
+
+  const safeLocalTpls = normalizeConveyorTemplates(localTemplates).map((t) => ({
+    ...t,
+    items: Array.isArray(t.items) ? t.items.map((i) => ({ ...i })) : []
+  }));
+  const safeCloudTpls = normalizeConveyorTemplates(cloudTemplates);
+
+  const mergedTemplates = [...safeLocalTpls];
+  const localIndexById = new Map(mergedTemplates.map((t, i) => [t.id, i]));
+
+  for (const cloudTpl of safeCloudTpls) {
+    if (!cloudTpl || !cloudTpl.id) continue;
+    const existingIdx = localIndexById.get(cloudTpl.id);
+
+    if (existingIdx === undefined) {
+      mergedTemplates.push({
+        ...cloudTpl,
+        items: Array.isArray(cloudTpl.items) ? cloudTpl.items.map((i) => ({ ...i })) : []
+      });
+      localIndexById.set(cloudTpl.id, mergedTemplates.length - 1);
+      continue;
+    }
+
+    const localTpl = mergedTemplates[existingIdx];
+    const localSig = templateContentSignature(localTpl);
+    const cloudSig = templateContentSignature(cloudTpl);
+
+    if (localSig === cloudSig) {
+      mergedTemplates[existingIdx] = {
+        ...localTpl,
+        isFavorite: Boolean(localTpl.isFavorite || cloudTpl.isFavorite),
+        copyCount: Math.max(Number(localTpl.copyCount) || 0, Number(cloudTpl.copyCount) || 0)
+      };
+      continue;
+    }
+
+    // If it is a default template and one side is unmodified from defaultConveyors, keep the modified side
+    const def = defaultConveyorsById.get(cloudTpl.id);
+    if (def) {
+      const defSig = templateContentSignature(def);
+      if (localSig === defSig && cloudSig !== defSig) {
+        mergedTemplates[existingIdx] = {
+          ...cloudTpl,
+          items: Array.isArray(cloudTpl.items) ? cloudTpl.items.map((i) => ({ ...i })) : [],
+          isFavorite: Boolean(localTpl.isFavorite || cloudTpl.isFavorite),
+          copyCount: Math.max(Number(localTpl.copyCount) || 0, Number(cloudTpl.copyCount) || 0)
+        };
+        continue;
+      }
+      if (cloudSig === defSig && localSig !== defSig) {
+        mergedTemplates[existingIdx] = {
+          ...localTpl,
+          isFavorite: Boolean(localTpl.isFavorite || cloudTpl.isFavorite),
+          copyCount: Math.max(Number(localTpl.copyCount) || 0, Number(cloudTpl.copyCount) || 0)
+        };
+        continue;
+      }
+    }
+
+    // Both sides were modified differently — preserve both without losing data
+    const uniqueId = `tpl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const baseTitle = cloudTpl.title || 'Template';
+    const webCopy = {
+      ...cloudTpl,
+      id: uniqueId,
+      title: baseTitle.endsWith(' (Web)') ? baseTitle : `${baseTitle} (Web)`,
+      titleEn: cloudTpl.titleEn ? (cloudTpl.titleEn.endsWith(' (Web)') ? cloudTpl.titleEn : `${cloudTpl.titleEn} (Web)`) : undefined,
+      titleUa: cloudTpl.titleUa ? (cloudTpl.titleUa.endsWith(' (Web)') ? cloudTpl.titleUa : `${cloudTpl.titleUa} (Web)`) : undefined,
+      items: Array.isArray(cloudTpl.items) ? cloudTpl.items.map((i) => ({ ...i })) : []
+    };
+    mergedTemplates.push(webCopy);
+    localIndexById.set(uniqueId, mergedTemplates.length - 1);
+  }
+
+  return {
+    templates: mergedTemplates,
+    categories: normalizeConveyorCategories(mergedCategories)
+  };
+}

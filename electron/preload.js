@@ -119,6 +119,28 @@ contextBridge.exposeInMainWorld('electronAPI', {
       return () => ipcRenderer.removeListener('seasonal:status', wrapped);
     }
   },
+  account: {
+    getSession: () => ipcRenderer.invoke('account:getSession'),
+    getProviders: () => ipcRenderer.invoke('account:getProviders'),
+    login: (payload) => ipcRenderer.invoke('account:login', payload),
+    register: (payload) => ipcRenderer.invoke('account:register', payload),
+    startOAuth: (provider) => ipcRenderer.invoke('account:startOAuth', provider),
+    cancelOAuth: () => ipcRenderer.invoke('account:cancelOAuth'),
+    logout: () => ipcRenderer.invoke('account:logout'),
+    getCloudConveyors: () => ipcRenderer.invoke('account:getCloudConveyors'),
+    saveCloudConveyors: (payload) => ipcRenderer.invoke('account:saveCloudConveyors', payload),
+    openWebCabinet: () => ipcRenderer.invoke('account:openWebCabinet'),
+    onOAuthResult: (callback) => {
+      const wrapped = (_event, data) => callback(data);
+      ipcRenderer.on('account:oauthResult', wrapped);
+      return () => ipcRenderer.removeListener('account:oauthResult', wrapped);
+    },
+    onSessionExpired: (callback) => {
+      const wrapped = (_event, data) => callback(data);
+      ipcRenderer.on('account:sessionExpired', wrapped);
+      return () => ipcRenderer.removeListener('account:sessionExpired', wrapped);
+    }
+  },
   ipcRenderer: {
     invoke: (channel, ...args) => {
         const ALLOWED_CHANNELS = [
@@ -144,7 +166,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
             'powerOutages:getStatus', 'powerOutages:checkNow', 'powerOutages:testOverlay',
             'battery:getDevices', 'battery:refresh', 'battery:getSettings', 'battery:updateSettings', 'battery:testOverlay',
             'seasonal:getSettings', 'seasonal:updateSettings', 'seasonal:getStatus', 'seasonal:clearSnowdrifts',
-            'seasonal:testFireworks', 'seasonal:stopFireworks', 'seasonal:startPreview', 'seasonal:stopPreview'
+            'seasonal:testFireworks', 'seasonal:stopFireworks', 'seasonal:startPreview', 'seasonal:stopPreview',
+            'account:getSession', 'account:getProviders', 'account:login', 'account:register',
+            'account:startOAuth', 'account:cancelOAuth', 'account:logout',
+            'account:getCloudConveyors', 'account:saveCloudConveyors', 'account:openWebCabinet'
         ];
         if (!ALLOWED_CHANNELS.includes(channel)) {
             console.error(`Blocked IPC invoke to unauthorized channel: ${channel}`);

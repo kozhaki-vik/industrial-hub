@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../contexts/ThemeContext';
 import { useNetwork } from '../contexts/NetworkContext';
 import { useNotification } from '../contexts/NotificationContext';
-import { Globe, Moon, Sun, Code2, Users, Heart, Gamepad2, Sparkles, FolderOpen, Power, ChevronDown, ChevronRight, Palette, Bell, Activity, BatteryCharging } from 'lucide-react';
+import { useAccount } from '../contexts/AccountContext';
+import { Globe, Moon, Sun, Code2, Users, Heart, Gamepad2, Sparkles, FolderOpen, Power, ChevronDown, ChevronRight, Palette, Bell, Activity, BatteryCharging, UserCircle, Cloud, RefreshCw, ExternalLink, LogOut, LogIn, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import ThemeSelector from '../components/ThemeSelector';
 import UaFlag from '../components/UaFlag';
 import { openLogFolder } from '../services/diagnostics';
@@ -72,6 +73,17 @@ export default function Settings() {
   const { theme, setTheme } = useTheme();
   const { createTicket, status } = useNetwork();
   const { addNotification } = useNotification();
+  const {
+    user: accountUser,
+    isAuthenticated: isAccountLoggedIn,
+    isOfflineSession,
+    syncStatus,
+    lastSyncedAt,
+    openAuthModal,
+    logout: logoutAccount,
+    syncNow,
+    openWebCabinet
+  } = useAccount();
   const navigate = useNavigate();
   
   // Sponsor Modal State
@@ -455,6 +467,139 @@ export default function Settings() {
                 <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
               </label>
             </div>
+          </div>
+
+          <div className="border-t border-slate-100 dark:border-slate-800"></div>
+
+          {/* Website Account & Cloud Sync (Optional) */}
+          <div>
+            {!isAccountLoggedIn ? (
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <UserCircle className="w-5 h-5 text-slate-500 dark:text-slate-400" />
+                    <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                      {t('account_settings_title', 'Аккаунт сайта')}
+                    </h3>
+                    <span className="px-2 py-0.5 text-[11px] font-medium rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                      {t('account_optional_badge', 'Необязательно')}
+                    </span>
+                  </div>
+                  <p className="text-sm text-slate-500">
+                    {t('account_settings_desc', 'Синхронизация шаблонов конвейеров с личным кабинетом industrial-hub.duckdns.org')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openAuthModal('login')}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-orange-50 dark:hover:bg-orange-950/30 border border-slate-200 dark:border-slate-700 hover:border-orange-400/60 text-slate-700 dark:text-slate-200 hover:text-orange-600 dark:hover:text-orange-400 text-sm font-medium transition-colors shrink-0 cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>{t('account_sign_in_btn', 'Войти в аккаунт')}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-2">
+                    <Cloud className="w-5 h-5 text-orange-500" />
+                    <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                      {t('account_settings_title', 'Аккаунт сайта')}
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs">
+                    {syncStatus === 'syncing' && (
+                      <span className="inline-flex items-center gap-1 text-orange-500 font-medium">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        {t('conv_sync_status_syncing', 'Синхронизация...')}
+                      </span>
+                    )}
+                    {syncStatus === 'synced' && (
+                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {t('conv_sync_status_synced', 'Синхронизировано')}
+                      </span>
+                    )}
+                    {(syncStatus === 'error' || syncStatus === 'conflict') && (
+                      <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
+                        <AlertCircle className="w-3.5 h-3.5" />
+                        {syncStatus === 'conflict'
+                          ? t('conv_sync_status_conflict', 'Требуется выбор')
+                          : t('conv_sync_status_error', 'Ошибка синхронизации')}
+                      </span>
+                    )}
+                    {isOfflineSession && syncStatus === 'idle' && (
+                      <span className="text-slate-400 font-medium">
+                        {t('account_offline_session', 'Офлайн-сессия')}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200/70 dark:border-slate-800 p-3.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {accountUser?.avatarUrl ? (
+                      <img
+                        src={accountUser.avatarUrl}
+                        alt={accountUser.displayName || 'Avatar'}
+                        className="w-11 h-11 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-full bg-orange-500/15 border border-orange-500/30 text-orange-600 dark:text-orange-400 font-bold text-base flex items-center justify-center shrink-0">
+                        {(accountUser?.displayName || accountUser?.username || 'U').slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
+                          {accountUser?.displayName || accountUser?.username}
+                        </span>
+                        {Array.isArray(accountUser?.providers) && accountUser.providers.map((p) => (
+                          <span
+                            key={p}
+                            className="px-1.5 py-0.5 text-[10px] font-semibold uppercase rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                          >
+                            {p}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {accountUser?.email || (accountUser?.username ? `@${accountUser.username}` : '')}
+                        {lastSyncedAt ? ` · ${t('conv_sync_last', 'Синхр.')}: ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <button
+                      type="button"
+                      disabled={syncStatus === 'syncing'}
+                      onClick={syncNow}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-orange-500 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin text-orange-500' : ''}`} />
+                      <span>{t('conv_sync_now', 'Синхронизировать сейчас')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openWebCabinet}
+                      title={t('account_open_cabinet', 'Личный кабинет на сайте')}
+                      className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={logoutAccount}
+                      title={t('account_logout_btn', 'Выйти из аккаунта')}
+                      className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-red-400 text-slate-500 hover:text-red-500 transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="border-t border-slate-100 dark:border-slate-800"></div>

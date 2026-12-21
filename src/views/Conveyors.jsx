@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '../contexts/NotificationContext';
-import { ArrowLeft, Copy, Trash2, Star, Plus, Settings, PlusCircle, Check, X, RefreshCw, Share2, DownloadCloud } from 'lucide-react';
+import { useAccount } from '../contexts/AccountContext';
+import { ArrowLeft, Copy, Trash2, Star, Plus, Settings, PlusCircle, Check, X, RefreshCw, Share2, DownloadCloud, Cloud, CloudOff, Loader2, AlertCircle } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { useNavigate } from 'react-router-dom';
-import { getConfigKey, setConfigKey } from '../services/store';
+import { getConfigKey, setConfigKey, subscribeConfig } from '../services/store';
 import ConveyorEditorModal from '../components/ConveyorEditorModal';
 import SupportTicketModal from '../components/SupportTicketModal';
 import { itemsDB } from '../data/itemsDB';
@@ -37,6 +38,15 @@ function getSystemCategories(t) {
 export default function Conveyors() {
   const { t, i18n } = useTranslation();
   const { addNotification } = useNotification();
+  const {
+    user: accountUser,
+    isAuthenticated: isAccountLoggedIn,
+    syncStatus,
+    lastSyncedAt,
+    openAuthModal,
+    syncNow,
+    scheduleCloudPush
+  } = useAccount();
   const navigate = useNavigate();
   const lang = i18n.language || 'ru';
 
@@ -140,9 +150,27 @@ export default function Conveyors() {
 
   useEffect(() => { loadData() }, [loadData]);
 
-  const saveCategories = (newCats) => {
+  // Keep UI in sync when AccountContext pulls or merges templates from the cloud
+  useEffect(() => {
+    const unsub = subscribeConfig((cfg, changed) => {
+      if (changed && (Object.prototype.hasOwnProperty.call(changed, 'conveyorTemplates') || Object.prototype.hasOwnProperty.call(changed, 'conveyorCategories'))) {
+        if (Array.isArray(cfg?.conveyorTemplates)) {
+          setConveyors(cfg.conveyorTemplates);
+        }
+        if (Array.isArray(cfg?.conveyorCategories)) {
+          setCustomCategories(cfg.conveyorCategories);
+        }
+      }
+    });
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, []);
+
+  const saveCategories = (newCats, templatesOverride = null) => {
     setCustomCategories(newCats);
     setConfigKey('conveyorCategories', newCats);
+    scheduleCloudPush(templatesOverride || conveyors, newCats);
   };
 
   const handleSaveConveyor = (conveyorData) => {
@@ -157,6 +185,7 @@ export default function Conveyors() {
     
     setConveyors(updatedConveyors);
     setConfigKey('conveyorTemplates', updatedConveyors);
+    scheduleCloudPush(updatedConveyors, customCategories);
     setIsEditing(false);
   };
 
@@ -164,6 +193,7 @@ export default function Conveyors() {
     const updated = conveyors.filter(c => c.id !== id);
     setConveyors(updated);
     setConfigKey('conveyorTemplates', updated);
+    scheduleCloudPush(updated, customCategories);
   };
 
   const handleToggleFavorite = (conveyor) => {
@@ -172,6 +202,7 @@ export default function Conveyors() {
     );
     setConveyors(updatedConveyors);
     setConfigKey('conveyorTemplates', updatedConveyors);
+    scheduleCloudPush(updatedConveyors, customCategories);
   };
 
   const handleReorderTemplates = (dragIdx, dropIdx) => {
@@ -188,6 +219,7 @@ export default function Conveyors() {
 
     setConveyors(updatedConveyors);
     setConfigKey('conveyorTemplates', updatedConveyors);
+    scheduleCloudPush(updatedConveyors, customCategories);
   };
 
   const handleCopy = async (conveyor) => {
@@ -215,6 +247,7 @@ export default function Conveyors() {
       );
       setConveyors(updatedConveyors);
       setConfigKey('conveyorTemplates', updatedConveyors);
+      scheduleCloudPush(updatedConveyors, customCategories);
     } catch (err) {
       console.error('Copy failed', err);
     }
@@ -279,12 +312,14 @@ export default function Conveyors() {
           setCustomCategories(mergedCats);
           setConfigKey('conveyorTemplates', mergedTpls);
           setConfigKey('conveyorCategories', mergedCats);
+          scheduleCloudPush(mergedTpls, mergedCats);
         } else {
           // Complete replacement
           setConveyors(importedTemplates);
           setCustomCategories(importedCategories);
           setConfigKey('conveyorTemplates', importedTemplates);
           setConfigKey('conveyorCategories', importedCategories);
+          scheduleCloudPush(importedTemplates, importedCategories);
         }
 
         setIsImportModalOpen(false);
@@ -383,21 +418,69 @@ export default function Conveyors() {
 
           <div className="w-px h-8 bg-slate-200 dark:bg-slate-800"></div>
 
-          <div className="flex gap-3">
+          <div className="flex gap-2.5 items-center">
             <button 
               onClick={() => setIsImportModalOpen(true)}
               title={t('convImport', 'Импорт по коду')}
-              className="flex items-center justify-center p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-green-500 dark:hover:text-green-500 rounded-lg transition-colors shadow-sm"
+              className="flex items-center justify-center p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-green-500 dark:hover:text-green-500 rounded-lg transition-colors shadow-sm cursor-pointer"
             >
               <DownloadCloud className="w-5 h-5" />
             </button>
             <button 
               onClick={handleShareTemplates}
               title={t('convShare', 'Поделиться шаблонами')}
-              className="flex items-center justify-center p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-500 dark:hover:text-blue-500 rounded-lg transition-colors shadow-sm"
+              className="flex items-center justify-center p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-blue-500 dark:hover:text-blue-500 rounded-lg transition-colors shadow-sm cursor-pointer"
             >
               <Share2 className="w-5 h-5" />
             </button>
+
+            {/* Optional Cloud Sync Button */}
+            {!isAccountLoggedIn ? (
+              <button
+                type="button"
+                onClick={() => openAuthModal('login')}
+                title={t('conv_sync_login_tooltip', 'Войти в аккаунт для синхронизации шаблонов с сайтом (необязательно)')}
+                className="flex items-center gap-1.5 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-orange-500 dark:hover:text-orange-400 hover:border-orange-400/50 rounded-lg transition-colors shadow-sm text-xs font-medium cursor-pointer"
+              >
+                <CloudOff className="w-4 h-4" />
+                <span className="hidden xl:inline">{t('conv_sync_cloud_btn', 'Облако')}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={syncStatus === 'syncing'}
+                onClick={syncNow}
+                title={
+                  `${accountUser?.displayName || accountUser?.username || ''}` +
+                  (lastSyncedAt ? ` · ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '') +
+                  ` — ${t('conv_sync_now', 'Синхронизировать сейчас')}`
+                }
+                className={`flex items-center gap-1.5 px-2.5 py-2 bg-white dark:bg-slate-900 border rounded-lg transition-colors shadow-sm text-xs font-medium disabled:opacity-60 cursor-pointer ${
+                  syncStatus === 'error' || syncStatus === 'conflict'
+                    ? 'border-amber-400/70 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30'
+                    : syncStatus === 'synced'
+                      ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/20'
+                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-orange-400/60 hover:text-orange-500'
+                }`}
+              >
+                {syncStatus === 'syncing' ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
+                ) : syncStatus === 'error' || syncStatus === 'conflict' ? (
+                  <AlertCircle className="w-4 h-4" />
+                ) : (
+                  <Cloud className="w-4 h-4" />
+                )}
+                <span className="hidden xl:inline">
+                  {syncStatus === 'syncing'
+                    ? t('conv_sync_status_syncing', 'Синхронизация...')
+                    : syncStatus === 'conflict'
+                      ? t('conv_sync_status_conflict', 'Выбрать')
+                      : syncStatus === 'error'
+                        ? t('conv_sync_retry', 'Повторить')
+                        : t('conv_sync_btn_short', 'Синхр.')}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -655,7 +738,6 @@ export default function Conveyors() {
                               title={t('convDeleteCat')}
                               onClick={() => {
                                 const newCats = customCategories.filter(c => c.id !== cat.id);
-                                saveCategories(newCats);
                                 if (activeCategory === cat.id) setActiveCategory('all');
                                 
                                 let updatedConveyors = [...conveyors];
@@ -670,6 +752,7 @@ export default function Conveyors() {
                                   setConveyors(updatedConveyors);
                                   setConfigKey('conveyorTemplates', updatedConveyors);
                                 }
+                                saveCategories(newCats, modified ? updatedConveyors : conveyors);
                               }}
                             >
                               <Trash2 size={16} />
@@ -746,6 +829,7 @@ export default function Conveyors() {
                   const updatedCats = [...missingCats, ...currentCats];
                   setCustomCategories(updatedCats);
                   setConfigKey('conveyorCategories', updatedCats);
+                  scheduleCloudPush(updated, updatedCats);
                   
                   setIsRestoreModalOpen(false);
                 }}
@@ -759,6 +843,7 @@ export default function Conveyors() {
                   setConfigKey('conveyorTemplates', defaultConveyors);
                   setCustomCategories(defaultCategories);
                   setConfigKey('conveyorCategories', defaultCategories);
+                  scheduleCloudPush(defaultConveyors, defaultCategories);
                   setIsRestoreModalOpen(false);
                 }}
               >

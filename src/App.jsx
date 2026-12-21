@@ -31,6 +31,9 @@ import ErrorBoundary from './components/ErrorBoundary';
 import FeedbackButton from './components/FeedbackButton';
 
 import { NetworkProvider, useNetwork } from './contexts/NetworkContext';
+import { AccountProvider } from './contexts/AccountContext';
+import AccountAuthModal from './components/AccountAuthModal';
+import ConveyorSyncModal from './components/ConveyorSyncModal';
 
 function RouteTracker() {
   const location = useLocation();
@@ -140,23 +143,27 @@ function App() {
         
         {!isStarting && (
           <NetworkProvider>
-            <GammaProvider>
-              <ErrorBoundary>
-                <HashRouter>
-                  <RouteTracker />
-                  <AppMain />
-                  <FeedbackButton />
-                  <InitialSetupModal 
-                    isOpen={showInitialSetupModal} 
-                    onComplete={handleInitialSetupComplete} 
-                  />
-                  <ReleaseNotesModal />
-                  <RustPathModal isOpen={showRustModal} onClose={() => setShowRustModal(false)} />
-                  <ToastContainer />
-                  <ConfirmModal />
-                </HashRouter>
-              </ErrorBoundary>
-            </GammaProvider>
+            <AccountProvider>
+              <GammaProvider>
+                <ErrorBoundary>
+                  <HashRouter>
+                    <RouteTracker />
+                    <AppMain />
+                    <FeedbackButton />
+                    <InitialSetupModal 
+                      isOpen={showInitialSetupModal} 
+                      onComplete={handleInitialSetupComplete} 
+                    />
+                    <ReleaseNotesModal />
+                    <RustPathModal isOpen={showRustModal} onClose={() => setShowRustModal(false)} />
+                    <AccountAuthModal />
+                    <ConveyorSyncModal />
+                    <ToastContainer />
+                    <ConfirmModal />
+                  </HashRouter>
+                </ErrorBoundary>
+              </GammaProvider>
+            </AccountProvider>
           </NetworkProvider>
         )}
       </NotificationProvider>

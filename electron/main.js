@@ -15,6 +15,7 @@ import { OverlayNotificationManager } from './overlayManager.js';
 import { PowerOutageMonitor } from './powerOutageMonitor.js';
 import { BatteryManager } from './batteryManager.js';
 import { SeasonalOverlayManager } from './seasonalOverlay.js';
+import { AccountManager } from './accountManager.js';
 import {
   isAnySteamGameRunning,
   scanStorage,
@@ -61,6 +62,7 @@ let overlayManager = null;
 let powerOutageMonitor = null;
 let batteryManager = null;
 let seasonalOverlayManager = null;
+let accountManager = null;
 let tray = null;
 let isQuitting = false;
 
@@ -1244,7 +1246,10 @@ instanceLockPromise.then(() => {
       batteryManager?.syncTrays();
     }
   });
-  ipcMain.handle('store:clear', () => store.clear());
+  ipcMain.handle('store:clear', () => {
+    accountManager?.clearStoredSession();
+    return store.clear();
+  });
   ipcMain.handle('store:getAll', () => store.store);
 
   ipcMain.handle('dev:saveKey', (event, rawKey) => {
@@ -2726,6 +2731,56 @@ instanceLockPromise.then(() => {
       : { success: false, error: 'SeasonalOverlayManager is not initialized' };
   });
 
+  // --- Optional Website Account & Cloud Sync ---
+  accountManager = new AccountManager({
+    app,
+    safeStorage,
+    shell,
+    logger,
+    getMainWindow: () => mainWindow,
+    restoreAndShowMainWindow
+  });
+
+  ipcMain.handle('account:getSession', async () => {
+    return accountManager ? await accountManager.getSession() : { success: true, authenticated: false, user: null };
+  });
+
+  ipcMain.handle('account:getProviders', async () => {
+    return accountManager ? await accountManager.getProviders() : { success: false, providers: { local: true, google: { enabled: false }, discord: { enabled: false } } };
+  });
+
+  ipcMain.handle('account:login', async (_event, payload) => {
+    return accountManager ? await accountManager.login(payload || {}) : { success: false, error: 'AccountManager not initialized' };
+  });
+
+  ipcMain.handle('account:register', async (_event, payload) => {
+    return accountManager ? await accountManager.register(payload || {}) : { success: false, error: 'AccountManager not initialized' };
+  });
+
+  ipcMain.handle('account:startOAuth', async (_event, provider) => {
+    return accountManager ? await accountManager.startOAuth(provider) : { success: false, error: 'AccountManager not initialized' };
+  });
+
+  ipcMain.handle('account:cancelOAuth', () => {
+    return accountManager ? accountManager.cancelOAuth() : { success: true };
+  });
+
+  ipcMain.handle('account:logout', async () => {
+    return accountManager ? await accountManager.logout() : { success: true };
+  });
+
+  ipcMain.handle('account:getCloudConveyors', async () => {
+    return accountManager ? await accountManager.getCloudConveyors() : { success: false, error: 'AccountManager not initialized' };
+  });
+
+  ipcMain.handle('account:saveCloudConveyors', async (_event, payload) => {
+    return accountManager ? await accountManager.saveCloudConveyors(payload || {}) : { success: false, error: 'AccountManager not initialized' };
+  });
+
+  ipcMain.handle('account:openWebCabinet', async () => {
+    return accountManager ? await accountManager.openWebCabinet() : { success: false, error: 'AccountManager not initialized' };
+  });
+
   createWindow();
 
   app.on('activate', function () {
@@ -2736,6 +2791,7 @@ instanceLockPromise.then(() => {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  accountManager?.destroy();
   seasonalOverlayManager?.destroy();
   batteryManager?.destroy();
   powerOutageMonitor?.destroy();
@@ -2743,6 +2799,7 @@ app.on('before-quit', () => {
 });
 
 app.on('window-all-closed', function () {
+  accountManager?.destroy();
   seasonalOverlayManager?.destroy();
   batteryManager?.destroy();
   powerOutageMonitor?.destroy();
