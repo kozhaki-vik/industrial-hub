@@ -13,6 +13,7 @@ import { AssetManager } from './assetManager.js';
 import { logger } from './logger.js';
 import { OverlayNotificationManager } from './overlayManager.js';
 import { PowerOutageMonitor } from './powerOutageMonitor.js';
+import { BatteryManager } from './batteryManager.js';
 import {
   isAnySteamGameRunning,
   scanStorage,
@@ -54,6 +55,7 @@ const isDev = process.env.NODE_ENV === 'development';
 let mainWindow = null;
 let overlayManager = null;
 let powerOutageMonitor = null;
+let batteryManager = null;
 let tray = null;
 let isQuitting = false;
 
@@ -384,6 +386,7 @@ async function bootstrapSingleInstance() {
     const isUpdateReplacement = Array.isArray(commandLine) && commandLine.some(arg => arg.includes('--cleanup-dir'));
     if (isUpdateReplacement) {
       try { resetDisplayGamma(); } catch {}
+      try { batteryManager?.destroy(); } catch {}
       try { powerOutageMonitor?.destroy(); } catch {}
       try { overlayManager?.destroy(); } catch {}
       try {
@@ -427,6 +430,31 @@ function getNativeHelperPath() {
     if (fs.existsSync(p)) return p;
   }
   return path.join(process.resourcesPath, 'resources', 'IndustrialHubDisplay.exe');
+}
+
+function getBatteryHelperPath() {
+  const possiblePaths = [
+    path.join(process.resourcesPath, 'resources', 'IndustrialHubBattery.exe'),
+    path.join(process.resourcesPath, 'IndustrialHubBattery.exe'),
+    path.join(getRealAppPath(), 'resources', 'IndustrialHubBattery.exe'),
+    path.join(__dirname, '..', 'resources', 'IndustrialHubBattery.exe'),
+    path.join(process.cwd(), 'resources', 'IndustrialHubBattery.exe')
+  ];
+  for (const p of possiblePaths) {
+    if (fs.existsSync(p)) return p;
+  }
+  return path.join(process.resourcesPath, 'resources', 'IndustrialHubBattery.exe');
+}
+
+function restoreAndShowMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (store.get('isWindowMaximized', false) && !mainWindow.isMaximized()) {
+    mainWindow.maximize();
+  } else if (mainWindow.isMinimized()) {
+    mainWindow.restore();
+  }
+  mainWindow.show();
+  mainWindow.focus();
 }
 
 function updateApplicationShortcuts(targetExe, workingDir) {
@@ -769,27 +797,16 @@ function createWindow() {
 
   if (!tray) {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon.png')));
-    const restoreAndShowWindow = () => {
-      if (!mainWindow) return;
-      if (store.get('isWindowMaximized', false) && !mainWindow.isMaximized()) {
-        mainWindow.maximize();
-      } else if (mainWindow.isMinimized()) {
-        mainWindow.restore();
-      }
-      mainWindow.show();
-      mainWindow.focus();
-    };
-
     const contextMenu = Menu.buildFromTemplate([
       { 
         label: 'Открыть', 
-        click: restoreAndShowWindow
+        click: restoreAndShowMainWindow
       },
       { label: 'Выход', click: () => { isQuitting = true; app.quit(); } }
     ]);
     tray.setToolTip('Industrial Hub');
     tray.setContextMenu(contextMenu);
-    tray.on('click', restoreAndShowWindow);
+    tray.on('click', restoreAndShowMainWindow);
   }
 
   if (isDev) {
@@ -2379,6 +2396,7 @@ instanceLockPromise.then(() => {
       });
       child.unref();
 
+      try { batteryManager?.destroy(); } catch {}
       resetDisplayGamma();
       app.exit(0);
 
@@ -2417,6 +2435,7 @@ instanceLockPromise.then(() => {
       });
       child.unref();
       
+      try { batteryManager?.destroy(); } catch {}
       resetDisplayGamma();
       app.exit(0);
       return true;
@@ -2563,6 +2582,51 @@ instanceLockPromise.then(() => {
     }
   });
 
+  // --- Wireless Device Battery Monitor & Per-Device Tray Icons ---
+  batteryManager = new BatteryManager({
+    store,
+    logger,
+    getMainWindow: () => mainWindow,
+    getHelperPath: getBatteryHelperPath,
+    openBatteryTab: (deviceId) => {
+      restoreAndShowMainWindow();
+      if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
+        mainWindow.webContents.send('battery:openTab', { deviceId: deviceId || null });
+      }
+    }
+  });
+  batteryManager.start();
+
+  ipcMain.handle('battery:getDevices', () => {
+    return batteryManager
+      ? batteryManager.getDevices()
+      : { devices: [], lastUpdatedAt: null, isScanning: false, lastError: null };
+  });
+
+  ipcMain.handle('battery:refresh', async () => {
+    if (!batteryManager) {
+      return { devices: [], lastUpdatedAt: null, isScanning: false, lastError: 'BatteryManager is not initialized' };
+    }
+    return await batteryManager.refresh();
+  });
+
+  ipcMain.handle('battery:getSettings', () => {
+    return batteryManager ? batteryManager.getSettings() : null;
+  });
+
+  ipcMain.handle('battery:updateSettings', (_event, patch) => {
+    try {
+      if (!batteryManager) {
+        return { success: false, error: 'BatteryManager is not initialized' };
+      }
+      const settings = batteryManager.updateSettings(patch || {});
+      return { success: true, settings };
+    } catch (err) {
+      logger.error('[Battery] updateSettings error:', err?.message || err);
+      return { success: false, error: err?.message || 'Failed to update battery settings' };
+    }
+  });
+
   createWindow();
 
   app.on('activate', function () {
@@ -2573,11 +2637,13 @@ instanceLockPromise.then(() => {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  batteryManager?.destroy();
   powerOutageMonitor?.destroy();
   overlayManager?.destroy();
 });
 
 app.on('window-all-closed', function () {
+  batteryManager?.destroy();
   powerOutageMonitor?.destroy();
   overlayManager?.destroy();
   resetDisplayGamma();

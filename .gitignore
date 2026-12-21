@@ -35,6 +35,7 @@ test.zip
 
 # Precompiled native binaries and local certificates
 resources/IndustrialHubDisplay.exe
+resources/IndustrialHubBattery.exe
 Installer.exe
 *.cer
 *.pfx

@@ -87,6 +87,22 @@ contextBridge.exposeInMainWorld('electronAPI', {
       return () => ipcRenderer.removeListener('powerOutages:updated', wrapped);
     }
   },
+  battery: {
+    getDevices: () => ipcRenderer.invoke('battery:getDevices'),
+    refresh: () => ipcRenderer.invoke('battery:refresh'),
+    getSettings: () => ipcRenderer.invoke('battery:getSettings'),
+    updateSettings: (patch) => ipcRenderer.invoke('battery:updateSettings', patch),
+    onUpdate: (callback) => {
+      const wrapped = (_event, data) => callback(data);
+      ipcRenderer.on('battery:update', wrapped);
+      return () => ipcRenderer.removeListener('battery:update', wrapped);
+    },
+    onOpenTab: (callback) => {
+      const wrapped = (_event, data) => callback(data);
+      ipcRenderer.on('battery:openTab', wrapped);
+      return () => ipcRenderer.removeListener('battery:openTab', wrapped);
+    }
+  },
   ipcRenderer: {
     invoke: (channel, ...args) => {
         const ALLOWED_CHANNELS = [
@@ -109,7 +125,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
             'cleaner:openGameFolder', 'cleaner:uninstallSteamApp',
             'overlay:showNotification', 'overlay:test',
             'powerOutages:getConfig', 'powerOutages:updateConfig',
-            'powerOutages:getStatus', 'powerOutages:checkNow', 'powerOutages:testOverlay'
+            'powerOutages:getStatus', 'powerOutages:checkNow', 'powerOutages:testOverlay',
+            'battery:getDevices', 'battery:refresh', 'battery:getSettings', 'battery:updateSettings'
         ];
         if (!ALLOWED_CHANNELS.includes(channel)) {
             console.error(`Blocked IPC invoke to unauthorized channel: ${channel}`);
