@@ -313,9 +313,9 @@ export default function InitialSetupModal({ isOpen, onComplete }) {
             target="_blank"
             rel="noreferrer"
             onClick={(e) => {
-              if (window.electronAPI?.app?.openExternal) {
+              if (window.electronAPI?.shell?.openExternal) {
                 e.preventDefault();
-                window.electronAPI.app.openExternal('https://github.com/kozhaki-vik/industrial-hub/blob/main/LICENSE');
+                window.electronAPI.shell.openExternal('https://github.com/kozhaki-vik/industrial-hub/blob/main/LICENSE');
               }
             }}
             className="text-orange-500 hover:underline font-medium"
@@ -328,9 +328,9 @@ export default function InitialSetupModal({ isOpen, onComplete }) {
             target="_blank"
             rel="noreferrer"
             onClick={(e) => {
-              if (window.electronAPI?.app?.openExternal) {
+              if (window.electronAPI?.shell?.openExternal) {
                 e.preventDefault();
-                window.electronAPI.app.openExternal('https://github.com/kozhaki-vik/industrial-hub/blob/main/PRIVACY.md');
+                window.electronAPI.shell.openExternal('https://github.com/kozhaki-vik/industrial-hub/blob/main/PRIVACY.md');
               }
             }}
             className="text-orange-500 hover:underline font-medium"

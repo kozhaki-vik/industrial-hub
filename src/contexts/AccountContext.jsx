@@ -19,6 +19,8 @@ const DEFAULT_PROVIDERS = {
   discord: { enabled: false }
 };
 
+const PROVIDERS_RETRY_COOLDOWN_MS = 5000;
+
 async function readStoreValue(key) {
   if (window.electronAPI?.store?.get) {
     try {
@@ -51,6 +53,10 @@ export function AccountProvider({ children }) {
   const pushTimerRef = useRef(null);
   const userRef = useRef(null);
   const pendingMergeRef = useRef(null);
+  const providersRef = useRef(DEFAULT_PROVIDERS);
+  const providersLoadedRef = useRef(false);
+  const providersLastFetchRef = useRef(0);
+  const providersInFlightRef = useRef(false);
 
   useEffect(() => {
     userRef.current = user;
@@ -89,17 +95,40 @@ export function AccountProvider({ children }) {
     setLastSyncedAt(null);
   }, []);
 
-  const loadProviders = useCallback(async () => {
-    if (providersLoaded || !window.electronAPI?.account?.getProviders) return;
+  const loadProviders = useCallback(async (force = false) => {
+    if (!window.electronAPI?.account?.getProviders) return;
+
+    const current = providersRef.current || DEFAULT_PROVIDERS;
+    const allOAuthEnabled = Boolean(current.google?.enabled && current.discord?.enabled);
+    if (!force && providersLoadedRef.current && allOAuthEnabled) return;
+
+    if (providersInFlightRef.current) return;
+    const now = Date.now();
+    if (!force && providersLastFetchRef.current > 0 && now - providersLastFetchRef.current < PROVIDERS_RETRY_COOLDOWN_MS) {
+      return;
+    }
+
+    providersInFlightRef.current = true;
+    providersLastFetchRef.current = now;
     try {
       const res = await window.electronAPI.account.getProviders();
-      if (res && res.providers) {
+      if (res && res.success !== false && res.providers && typeof res.providers === 'object') {
+        providersRef.current = res.providers;
+        providersLoadedRef.current = true;
         setProviders(res.providers);
+        setProvidersLoaded(true);
+      } else {
+        providersLoadedRef.current = false;
+        setProvidersLoaded(false);
       }
-    } catch {} finally {
-      setProvidersLoaded(true);
+    } catch {
+      providersLoadedRef.current = false;
+      setProvidersLoaded(false);
+    } finally {
+      providersLastFetchRef.current = Date.now();
+      providersInFlightRef.current = false;
     }
-  }, [providersLoaded]);
+  }, []);
 
   // Silent reconciliation on app startup (never opens popups!)
   const reconcileOnStartup = useCallback(async (loggedInUser) => {
@@ -668,6 +697,7 @@ export function AccountProvider({ children }) {
         loading,
         isOfflineSession,
         providers,
+        providersLoaded,
         loadProviders,
         authModalOpen,
         authModalTab,

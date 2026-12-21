@@ -4,11 +4,12 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Zap, Sun, Wind, Cpu } from 'lucide-react';
 import SolarPanelTab from '../components/electricity/SolarPanelTab';
 import WindTurbineTab from '../components/electricity/WindTurbineTab';
+import SchemesTab from '../components/electricity/SchemesTab';
 
 const TABS = [
   { id: 'solar', labelKey: 'elec_tab_solar', icon: Sun, disabled: false },
   { id: 'wind', labelKey: 'elec_tab_wind', icon: Wind, disabled: false },
-  { id: 'schemes', labelKey: 'elec_tab_schemes', icon: Cpu, disabled: true },
+  { id: 'schemes', labelKey: 'elec_tab_schemes', icon: Cpu, disabled: false },
 ];
 
 export default function Electricity() {
@@ -83,6 +84,7 @@ export default function Electricity() {
         {/* Active Subtab Content */}
         {activeTab === 'solar' && <SolarPanelTab />}
         {activeTab === 'wind' && <WindTurbineTab />}
+        {activeTab === 'schemes' && <SchemesTab />}
       </div>
     </div>
   );

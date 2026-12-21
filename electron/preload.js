@@ -93,6 +93,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getSettings: () => ipcRenderer.invoke('battery:getSettings'),
     updateSettings: (patch) => ipcRenderer.invoke('battery:updateSettings', patch),
     testOverlay: (options) => ipcRenderer.invoke('battery:testOverlay', options),
+    getDiagnostics: () => ipcRenderer.invoke('battery:getDiagnostics'),
     onUpdate: (callback) => {
       const wrapped = (_event, data) => callback(data);
       ipcRenderer.on('battery:update', wrapped);
@@ -164,7 +165,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
             'overlay:showNotification', 'overlay:test',
             'powerOutages:getConfig', 'powerOutages:updateConfig',
             'powerOutages:getStatus', 'powerOutages:checkNow', 'powerOutages:testOverlay',
-            'battery:getDevices', 'battery:refresh', 'battery:getSettings', 'battery:updateSettings', 'battery:testOverlay',
+            'battery:getDevices', 'battery:refresh', 'battery:getSettings', 'battery:updateSettings', 'battery:testOverlay', 'battery:getDiagnostics',
             'seasonal:getSettings', 'seasonal:updateSettings', 'seasonal:getStatus', 'seasonal:clearSnowdrifts',
             'seasonal:testFireworks', 'seasonal:stopFireworks', 'seasonal:startPreview', 'seasonal:stopPreview',
             'account:getSession', 'account:getProviders', 'account:login', 'account:register',

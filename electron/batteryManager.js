@@ -5,6 +5,7 @@ import { createBatteryTrayImage } from './batteryTrayIcon.js';
 
 const INITIAL_POLL_DELAY_MS = 2500;
 const HELPER_TIMEOUT_MS = 12000;
+const DIAG_TIMEOUT_MS = 5000;
 const MAX_TOOLTIP_LEN = 120;
 const RESET_HYSTERESIS_PCT = 5;
 
@@ -176,6 +177,7 @@ export class BatteryManager {
     this.iconCache = new Map(); // `${level}:${charging}` -> nativeImage
     this.notifiedThresholdsByDevice = new Map(); // deviceId -> Set<number>
     this.warnedMissingHelper = false;
+    this.activeChildren = new Set();
     this.destroyed = false;
   }
 
@@ -356,6 +358,57 @@ export class BatteryManager {
     return await this.pollNow();
   }
 
+  async getDiagnostics() {
+    if (this.destroyed) {
+      return { success: false, error: 'BatteryManager is destroyed' };
+    }
+    if (process.platform !== 'win32') {
+      return { success: false, error: 'Battery diagnostics are only available on Windows' };
+    }
+
+    const helperPath = typeof this.getHelperPath === 'function' ? this.getHelperPath() : null;
+    if (!helperPath || !fs.existsSync(helperPath)) {
+      return { success: false, error: 'Battery helper executable not found' };
+    }
+
+    const result = await new Promise((resolve) => {
+      const child = child_process.execFile(
+        helperPath,
+        ['--diag'],
+        {
+          windowsHide: true,
+          timeout: DIAG_TIMEOUT_MS,
+          maxBuffer: 2 * 1024 * 1024,
+          encoding: 'utf8'
+        },
+        (error, stdout, stderr) => {
+          this.activeChildren.delete(child);
+          resolve({ error, stdout: stdout || '', stderr: stderr || '' });
+        }
+      );
+      this.activeChildren.add(child);
+    });
+
+    const trimmed = String(result.stdout || '').trim();
+    if (!trimmed) {
+      const errMsg = result.error ? result.error.message : 'Empty output from battery diagnostics';
+      this._log('warn', 'Battery diagnostics returned empty output:', errMsg);
+      return { success: false, error: errMsg };
+    }
+
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (!parsed || typeof parsed !== 'object') {
+        return { success: false, error: 'Invalid diagnostics payload' };
+      }
+      return { success: true, diagnostics: parsed };
+    } catch (parseErr) {
+      const errMsg = `Invalid JSON from battery diagnostics: ${parseErr.message}`;
+      this._log('warn', errMsg);
+      return { success: false, error: errMsg };
+    }
+  }
+
   async pollNow() {
     if (this.destroyed) return this.getDevices();
     if (this.pollPromise) {
@@ -395,7 +448,7 @@ export class BatteryManager {
     }
 
     const result = await new Promise((resolve) => {
-      child_process.execFile(
+      const child = child_process.execFile(
         helperPath,
         [],
         {
@@ -405,9 +458,11 @@ export class BatteryManager {
           encoding: 'utf8'
         },
         (error, stdout, stderr) => {
+          this.activeChildren.delete(child);
           resolve({ error, stdout: stdout || '', stderr: stderr || '' });
         }
       );
+      this.activeChildren.add(child);
     });
 
     if (this.destroyed) return this.getDevices();
@@ -722,6 +777,12 @@ export class BatteryManager {
       clearInterval(this.pollTimer);
       this.pollTimer = null;
     }
+    for (const child of this.activeChildren) {
+      try {
+        if (child && !child.killed) child.kill();
+      } catch {}
+    }
+    this.activeChildren.clear();
     this._destroyAllTrays();
     this.iconCache.clear();
     this.notifiedThresholdsByDevice.clear();

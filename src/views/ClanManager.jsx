@@ -2677,8 +2677,8 @@ export default function ClanManager() {
 
   const openExternalUrl = (url) => {
     if (!url) return;
-    if (window.electronAPI && window.electronAPI.openExternal) {
-      window.electronAPI.openExternal(url);
+    if (window.electronAPI?.shell?.openExternal) {
+      window.electronAPI.shell.openExternal(url);
     } else {
       window.open(url, '_blank');
     }

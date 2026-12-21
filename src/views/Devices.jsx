@@ -20,7 +20,9 @@ import {
   Send,
   Info,
   AlertTriangle,
-  Clock
+  Clock,
+  ClipboardCopy,
+  Loader2
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -115,6 +117,7 @@ export default function Devices() {
   const [isScanning, setIsScanning] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [testingOverlay, setTestingOverlay] = useState(false);
+  const [copyingDiag, setCopyingDiag] = useState(false);
   const [highlightedId, setHighlightedId] = useState(location.state?.highlightDeviceId || null);
 
   const hasElectronBattery = Boolean(window.electronAPI?.battery);
@@ -253,6 +256,28 @@ export default function Devices() {
     }
   }, [addNotification, t]);
 
+  const handleCopyDiagnostics = useCallback(async () => {
+    if (!window.electronAPI?.battery?.getDiagnostics) {
+      addNotification(t('devices_diag_error', 'Не удалось получить диагностику устройств'), 'error');
+      return;
+    }
+    setCopyingDiag(true);
+    try {
+      const res = await window.electronAPI.battery.getDiagnostics();
+      if (!res?.success || !res.diagnostics) {
+        addNotification(res?.error || t('devices_diag_error', 'Не удалось получить диагностику устройств'), 'error');
+        return;
+      }
+      const formatted = JSON.stringify(res.diagnostics, null, 2);
+      await navigator.clipboard.writeText(formatted);
+      addNotification(t('devices_diag_copied', 'Диагностика устройств скопирована в буфер обмена'), 'success');
+    } catch (err) {
+      addNotification(err?.message || t('devices_diag_error', 'Не удалось получить диагностику устройств'), 'error');
+    } finally {
+      setCopyingDiag(false);
+    }
+  }, [addNotification, t]);
+
   const getTypeLabel = useCallback((type) => {
     switch (type) {
       case 'mouse':
@@ -329,13 +354,31 @@ export default function Devices() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           {formattedUpdatedAt && (
             <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-500 dark:text-slate-400">
               <Clock className="w-3.5 h-3.5 text-orange-500" />
               <span>{t('devices_updated_at', 'Обновлено')}: {formattedUpdatedAt}</span>
             </div>
           )}
+          <button
+            type="button"
+            onClick={handleCopyDiagnostics}
+            disabled={copyingDiag || !hasElectronBattery}
+            title={t('devices_diag_tooltip', 'Собрать безопасный отчёт о Bluetooth и USB HID-интерфейсах (без серийных номеров) и скопировать JSON в буфер обмена')}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:border-orange-400 hover:text-orange-500 transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            {copyingDiag ? (
+              <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
+            ) : (
+              <ClipboardCopy className="w-4 h-4" />
+            )}
+            <span>
+              {copyingDiag
+                ? t('devices_diag_loading', 'Сбор диагностики...')
+                : t('devices_diag_btn', 'Скопировать диагностику устройств')}
+            </span>
+          </button>
           <button
             type="button"
             onClick={handleRefresh}

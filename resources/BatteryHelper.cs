@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -47,6 +48,7 @@ namespace IndustrialHubBattery {
         public const uint DEVPROP_TYPE_GUID = 0x0000000D;
         public const uint DEVPROP_TYPE_BOOLEAN = 0x00000011;
         public const uint DEVPROP_TYPE_STRING = 0x00000012;
+        public const uint DEVPROP_TYPE_STRING_LIST = 0x00002012;
 
         public const uint GENERIC_READ = 0x80000000;
         public const uint GENERIC_WRITE = 0x40000000;
@@ -211,9 +213,13 @@ namespace IndustrialHubBattery {
         }
 
         public static readonly DEVPROPKEY DEVPKEY_Device_DeviceDesc = new DEVPROPKEY(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 2);
+        public static readonly DEVPROPKEY DEVPKEY_Device_HardwareIds = new DEVPROPKEY(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 3);
+        public static readonly DEVPROPKEY DEVPKEY_Device_CompatibleIds = new DEVPROPKEY(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 4);
+        public static readonly DEVPROPKEY DEVPKEY_Device_Class = new DEVPROPKEY(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 9);
         public static readonly DEVPROPKEY DEVPKEY_Device_ClassGuid = new DEVPROPKEY(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 10);
         public static readonly DEVPROPKEY DEVPKEY_Device_FriendlyName = new DEVPROPKEY(new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 14);
         public static readonly DEVPROPKEY DEVPKEY_Device_BusReportedDeviceDesc = new DEVPROPKEY(new Guid("540B947E-8B40-45BC-A8A2-6A0B894CBDA2"), 4);
+        public static readonly DEVPROPKEY DEVPKEY_Device_ProblemCode = new DEVPROPKEY(new Guid("4340A6C5-93FA-4706-972C-7B648008A5A7"), 3);
         public static readonly DEVPROPKEY DEVPKEY_Device_ContainerId = new DEVPROPKEY(new Guid("8C7ED206-3F8A-4827-B3AB-AE9E1FAEFC6C"), 2);
         public static readonly DEVPROPKEY DEVPKEY_Device_InstanceId = new DEVPROPKEY(new Guid("78C34FC8-104A-4ACA-9EA4-524D52996E57"), 256);
         public static readonly DEVPROPKEY DEVPKEY_Device_IsConnected = new DEVPROPKEY(new Guid("83DA6326-97A6-4088-9453-A1923F573B29"), 15);
@@ -385,6 +391,26 @@ namespace IndustrialHubBattery {
             }
             if (propType != DEVPROP_TYPE_STRING) return null;
             return Encoding.Unicode.GetString(buf).TrimEnd('\0').Trim();
+        }
+
+        public static string[] GetDevicePropertyStringList(IntPtr devInfoSet, ref SP_DEVINFO_DATA devInfoData, DEVPROPKEY key) {
+            uint propType = 0;
+            uint required = 0;
+            SetupDiGetDevicePropertyW(devInfoSet, ref devInfoData, ref key, out propType, null, 0, out required, 0);
+            if (required == 0 || required > 16384) return new string[0];
+            byte[] buf = new byte[required];
+            if (!SetupDiGetDevicePropertyW(devInfoSet, ref devInfoData, ref key, out propType, buf, required, out required, 0)) {
+                return new string[0];
+            }
+            if (propType != DEVPROP_TYPE_STRING_LIST && propType != DEVPROP_TYPE_STRING) return new string[0];
+            string raw = Encoding.Unicode.GetString(buf);
+            string[] parts = raw.Split(new char[] { '\0' }, StringSplitOptions.RemoveEmptyEntries);
+            List<string> list = new List<string>();
+            for (int i = 0; i < parts.Length; i++) {
+                string trimmed = parts[i].Trim();
+                if (!string.IsNullOrEmpty(trimmed)) list.Add(trimmed);
+            }
+            return list.ToArray();
         }
 
         public static bool TryGetDevicePropertyByte(IntPtr devInfoSet, ref SP_DEVINFO_DATA devInfoData, DEVPROPKEY key, out byte value) {
@@ -603,6 +629,27 @@ namespace IndustrialHubBattery {
         }
     }
 
+    internal class DiagPnpCandidate {
+        public string Name;
+        public string ClassName;
+        public string Status;
+        public int? BatteryPercent;
+        public string ProviderMatched;
+    }
+
+    internal class DiagHidInterface {
+        public ushort VendorId;
+        public ushort ProductId;
+        public ushort UsagePage;
+        public ushort Usage;
+        public int OutputReportLength;
+        public int InputReportLength;
+        public int FeatureReportLength;
+        public string ProductName;
+        public string ProviderMatched;
+        public string SkipReason;
+    }
+
     internal class BluetoothContainerInfo {
         public Guid ContainerId;
         public string BestName;
@@ -618,6 +665,7 @@ namespace IndustrialHubBattery {
     internal class BluetoothPnpContext {
         public Dictionary<Guid, BluetoothContainerInfo> Containers = new Dictionary<Guid, BluetoothContainerInfo>();
         public List<BatteryDeviceInfo> PnpBatteryDevices = new List<BatteryDeviceInfo>();
+        public List<DiagPnpCandidate> DiagCandidates = new List<DiagPnpCandidate>();
 
         public void Scan() {
             IntPtr devInfo = NativeWin32.SetupDiGetClassDevsW(IntPtr.Zero, null, IntPtr.Zero, NativeWin32.DIGCF_ALLCLASSES | NativeWin32.DIGCF_PRESENT);
@@ -774,6 +822,253 @@ namespace IndustrialHubBattery {
             public string NodeName;
             public int BatteryLevel;
             public bool IsCharging;
+        }
+
+        private class DiagRawPnpNode {
+            public Guid ContainerId;
+            public string NodeName;
+            public string ClassName;
+            public bool HasConnected;
+            public bool IsConnected;
+            public uint ProblemCode;
+            public bool HasBattery;
+            public int BatteryLevel;
+        }
+
+        private static bool IsWindowsBluetoothInfraNode(string name) {
+            if (string.IsNullOrEmpty(name)) return true;
+            string l = name.ToLowerInvariant();
+            if (l.Contains("bluetooth enumerator") || l.Contains("bluetooth le enumerator")) return true;
+            if (l.Contains("rfcomm protocol") || l.Contains("personal area network")) return true;
+            if (l.Contains("generic access") || l.Contains("generic attribute")) return true;
+            if (l.Contains("device information service") || l.Contains("service discovery")) return true;
+            if (l == "microsoft bluetooth avrcp transport driver") return true;
+            return false;
+        }
+
+        // Pure read-only SetupDi PnP/Bluetooth diagnostic scan (zero CreateFile calls, zero serials/MACs emitted)
+        public void ScanDiagnostics() {
+            DiagCandidates.Clear();
+            Containers.Clear();
+
+            List<DiagRawPnpNode> rawNodes = new List<DiagRawPnpNode>();
+            HashSet<Guid> bleBatteryContainers = new HashSet<Guid>();
+
+            IntPtr devInfo = NativeWin32.SetupDiGetClassDevsW(IntPtr.Zero, null, IntPtr.Zero, NativeWin32.DIGCF_ALLCLASSES | NativeWin32.DIGCF_PRESENT);
+            if (devInfo != IntPtr.Zero && devInfo != NativeWin32.INVALID_HANDLE_VALUE) {
+                try {
+                    uint idx = 0;
+                    while (true) {
+                        NativeWin32.SP_DEVINFO_DATA data = new NativeWin32.SP_DEVINFO_DATA();
+                        data.cbSize = (uint)Marshal.SizeOf(typeof(NativeWin32.SP_DEVINFO_DATA));
+                        if (!NativeWin32.SetupDiEnumDeviceInfo(devInfo, idx, ref data)) break;
+                        idx++;
+
+                        string instanceId = NativeWin32.GetDevicePropertyString(devInfo, ref data, NativeWin32.DEVPKEY_Device_InstanceId) ?? string.Empty;
+                        Guid containerId;
+                        bool hasContainer = NativeWin32.TryGetDevicePropertyGuid(devInfo, ref data, NativeWin32.DEVPKEY_Device_ContainerId, out containerId) && containerId != Guid.Empty;
+                        bool isBth = instanceId.StartsWith("BTH", StringComparison.OrdinalIgnoreCase);
+
+                        string friendly = NativeWin32.GetDevicePropertyString(devInfo, ref data, NativeWin32.DEVPKEY_Device_FriendlyName);
+                        string busDesc = NativeWin32.GetDevicePropertyString(devInfo, ref data, NativeWin32.DEVPKEY_Device_BusReportedDeviceDesc);
+                        string devDesc = NativeWin32.GetDevicePropertyString(devInfo, ref data, NativeWin32.DEVPKEY_Device_DeviceDesc);
+
+                        if (hasContainer && (isBth || Containers.ContainsKey(containerId))) {
+                            BluetoothContainerInfo ci;
+                            if (!Containers.TryGetValue(containerId, out ci)) {
+                                ci = new BluetoothContainerInfo();
+                                ci.ContainerId = containerId;
+                                Containers[containerId] = ci;
+                            }
+
+                            string[] nameCandidates = new string[] { friendly, busDesc, devDesc };
+                            for (int n = 0; n < nameCandidates.Length; n++) {
+                                string cleaned = DeviceClassifier.CleanDeviceName(nameCandidates[n]);
+                                if (!string.IsNullOrEmpty(cleaned) && !DeviceClassifier.IsGenericBluetoothName(cleaned)) {
+                                    if (string.IsNullOrEmpty(ci.BestName) || cleaned.Length < ci.BestName.Length) {
+                                        ci.BestName = cleaned;
+                                    }
+                                }
+                            }
+
+                            bool connected;
+                            if (NativeWin32.TryGetDevicePropertyBool(devInfo, ref data, NativeWin32.DEVPKEY_Device_IsConnected, out connected)) {
+                                if (connected) {
+                                    ci.IsConnectedKnown = true;
+                                    ci.IsConnected = true;
+                                } else if (!ci.IsConnectedKnown) {
+                                    ci.IsConnectedKnown = true;
+                                    ci.IsConnected = false;
+                                }
+                            }
+                        }
+
+                        byte battLevel;
+                        bool hasBatt = NativeWin32.TryGetDevicePropertyByte(devInfo, ref data, NativeWin32.DEVPKEY_Bluetooth_Battery, out battLevel) && battLevel <= 100;
+
+                        if (!hasBatt && !isBth) continue;
+
+                        string rawName = !string.IsNullOrEmpty(friendly) ? friendly : (!string.IsNullOrEmpty(busDesc) ? busDesc : devDesc);
+                        string cleanNodeName = DeviceClassifier.CleanDeviceName(rawName);
+                        if (!hasBatt && IsWindowsBluetoothInfraNode(cleanNodeName)) continue;
+
+                        string className = NativeWin32.GetDevicePropertyString(devInfo, ref data, NativeWin32.DEVPKEY_Device_Class);
+                        if (string.IsNullOrEmpty(className)) className = "Unknown";
+
+                        bool nodeConn;
+                        bool hasNodeConn = NativeWin32.TryGetDevicePropertyBool(devInfo, ref data, NativeWin32.DEVPKEY_Device_IsConnected, out nodeConn);
+                        uint probCode;
+                        if (!NativeWin32.TryGetDevicePropertyUInt32(devInfo, ref data, NativeWin32.DEVPKEY_Device_ProblemCode, out probCode)) {
+                            probCode = 0;
+                        }
+
+                        DiagRawPnpNode node = new DiagRawPnpNode();
+                        node.ContainerId = hasContainer ? containerId : Guid.Empty;
+                        node.NodeName = cleanNodeName;
+                        node.ClassName = className;
+                        node.HasConnected = hasNodeConn;
+                        node.IsConnected = nodeConn;
+                        node.ProblemCode = probCode;
+                        node.HasBattery = hasBatt;
+                        node.BatteryLevel = hasBatt ? (int)battLevel : 0;
+                        rawNodes.Add(node);
+                    }
+                } finally {
+                    NativeWin32.SetupDiDestroyDeviceInfoList(devInfo);
+                }
+            }
+
+            // Enumerate BLE GATT Battery Service interfaces (pure SetupDi metadata, zero CreateFile calls)
+            List<DiagPnpCandidate> bleServiceCandidates = new List<DiagPnpCandidate>();
+            Guid serviceGuid = NativeWin32.GUID_BLE_BATTERY_SERVICE;
+            IntPtr bleInfo = NativeWin32.SetupDiGetClassDevsW(ref serviceGuid, null, IntPtr.Zero, NativeWin32.DIGCF_PRESENT | NativeWin32.DIGCF_DEVICEINTERFACE);
+            if (bleInfo != IntPtr.Zero && bleInfo != NativeWin32.INVALID_HANDLE_VALUE) {
+                try {
+                    uint idx = 0;
+                    while (true) {
+                        NativeWin32.SP_DEVICE_INTERFACE_DATA ifData = new NativeWin32.SP_DEVICE_INTERFACE_DATA();
+                        ifData.cbSize = (uint)Marshal.SizeOf(typeof(NativeWin32.SP_DEVICE_INTERFACE_DATA));
+                        if (!NativeWin32.SetupDiEnumDeviceInterfaces(bleInfo, IntPtr.Zero, ref serviceGuid, idx, ref ifData)) break;
+                        idx++;
+
+                        NativeWin32.SP_DEVINFO_DATA devData = new NativeWin32.SP_DEVINFO_DATA();
+                        devData.cbSize = (uint)Marshal.SizeOf(typeof(NativeWin32.SP_DEVINFO_DATA));
+                        uint required = 0;
+                        NativeWin32.SetupDiGetDeviceInterfaceDetailW(bleInfo, ref ifData, IntPtr.Zero, 0, out required, ref devData);
+                        if (required == 0 || required > 4096) continue;
+
+                        IntPtr detailPtr = Marshal.AllocHGlobal((int)required);
+                        bool gotDetail = false;
+                        try {
+                            Marshal.WriteInt32(detailPtr, IntPtr.Size == 8 ? 8 : 6);
+                            gotDetail = NativeWin32.SetupDiGetDeviceInterfaceDetailW(bleInfo, ref ifData, detailPtr, required, out required, ref devData);
+                        } finally {
+                            Marshal.FreeHGlobal(detailPtr);
+                        }
+                        if (!gotDetail) continue;
+
+                        Guid containerId;
+                        bool hasContainer = NativeWin32.TryGetDevicePropertyGuid(bleInfo, ref devData, NativeWin32.DEVPKEY_Device_ContainerId, out containerId) && containerId != Guid.Empty;
+                        BluetoothContainerInfo ci = null;
+                        if (hasContainer) {
+                            bleBatteryContainers.Add(containerId);
+                            Containers.TryGetValue(containerId, out ci);
+                        }
+
+                        bool nodeConn;
+                        bool hasNodeConn = NativeWin32.TryGetDevicePropertyBool(bleInfo, ref devData, NativeWin32.DEVPKEY_Device_IsConnected, out nodeConn);
+                        string status = "present";
+                        if (hasNodeConn) {
+                            status = nodeConn ? "connected" : "disconnected";
+                        } else if (ci != null && ci.IsConnectedKnown) {
+                            status = ci.IsConnected ? "connected" : "disconnected";
+                        }
+
+                        string name = (ci != null && !string.IsNullOrEmpty(ci.BestName)) ? ci.BestName : null;
+                        if (string.IsNullOrEmpty(name)) {
+                            name = DeviceClassifier.CleanDeviceName(NativeWin32.GetDevicePropertyString(bleInfo, ref devData, NativeWin32.DEVPKEY_Device_FriendlyName));
+                        }
+                        if (string.IsNullOrEmpty(name)) {
+                            name = DeviceClassifier.CleanDeviceName(NativeWin32.GetDevicePropertyString(bleInfo, ref devData, NativeWin32.DEVPKEY_Device_DeviceDesc));
+                        }
+                        if (string.IsNullOrEmpty(name)) name = "Bluetooth LE Battery Service";
+
+                        DiagPnpCandidate bleCand = new DiagPnpCandidate();
+                        bleCand.Name = name;
+                        bleCand.ClassName = "BLE_BatteryService";
+                        bleCand.Status = status;
+                        bleCand.BatteryPercent = null;
+                        bleCand.ProviderMatched = (status != "disconnected") ? "ble_gatt" : string.Empty;
+                        bleServiceCandidates.Add(bleCand);
+                    }
+                } finally {
+                    NativeWin32.SetupDiDestroyDeviceInfoList(bleInfo);
+                }
+            }
+
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < rawNodes.Count; i++) {
+                DiagRawPnpNode n = rawNodes[i];
+                BluetoothContainerInfo ci = null;
+                if (n.ContainerId != Guid.Empty) {
+                    Containers.TryGetValue(n.ContainerId, out ci);
+                }
+
+                string name = (ci != null && !string.IsNullOrEmpty(ci.BestName)) ? ci.BestName : n.NodeName;
+                if (string.IsNullOrEmpty(name)) {
+                    if (!n.HasBattery) continue;
+                    name = "Bluetooth Device";
+                }
+
+                string status = "present";
+                if (n.HasConnected) {
+                    status = n.IsConnected ? "connected" : "disconnected";
+                } else if (ci != null && ci.IsConnectedKnown) {
+                    status = ci.IsConnected ? "connected" : "disconnected";
+                } else if (n.ProblemCode != 0) {
+                    status = "problem_" + n.ProblemCode.ToString(CultureInfo.InvariantCulture);
+                }
+
+                string providerMatched = string.Empty;
+                if (n.HasBattery && status != "disconnected") {
+                    providerMatched = "bluetooth_pnp";
+                } else if (n.ContainerId != Guid.Empty && bleBatteryContainers.Contains(n.ContainerId) && status != "disconnected") {
+                    providerMatched = "ble_gatt";
+                }
+
+                int? battPct = n.HasBattery ? (int?)n.BatteryLevel : null;
+                string dedupKey = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0}|{1}|{2}|{3}|{4}",
+                    name,
+                    n.ClassName,
+                    status,
+                    battPct.HasValue ? battPct.Value.ToString(CultureInfo.InvariantCulture) : "null",
+                    providerMatched);
+                if (!seen.Add(dedupKey)) continue;
+
+                DiagPnpCandidate cand = new DiagPnpCandidate();
+                cand.Name = name;
+                cand.ClassName = n.ClassName;
+                cand.Status = status;
+                cand.BatteryPercent = battPct;
+                cand.ProviderMatched = providerMatched;
+                DiagCandidates.Add(cand);
+            }
+
+            for (int i = 0; i < bleServiceCandidates.Count; i++) {
+                DiagPnpCandidate b = bleServiceCandidates[i];
+                string dedupKey = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0}|{1}|{2}|null|{3}",
+                    b.Name,
+                    b.ClassName,
+                    b.Status,
+                    b.ProviderMatched);
+                if (!seen.Add(dedupKey)) continue;
+                DiagCandidates.Add(b);
+            }
         }
     }
 
@@ -951,6 +1246,165 @@ namespace IndustrialHubBattery {
 
     internal class HidInventory {
         public List<HidDeviceEntry> Devices = new List<HidDeviceEntry>();
+        public List<DiagHidInterface> DiagInterfaces = new List<DiagHidInterface>();
+        public int DiagSkippedStandardInputCount = 0;
+
+        private static bool ContainsStandardInputHidId(string[] ids) {
+            if (ids == null) return false;
+            for (int i = 0; i < ids.Length; i++) {
+                string s = ids[i];
+                if (string.IsNullOrEmpty(s)) continue;
+                if (s.IndexOf("HID_DEVICE_SYSTEM_MOUSE", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    s.IndexOf("HID_DEVICE_SYSTEM_KEYBOARD", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    s.IndexOf("HID_DEVICE_UP:0001_U:0002", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    s.IndexOf("HID_DEVICE_UP:0001_U:0006", StringComparison.OrdinalIgnoreCase) >= 0) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsStandardInputPnpDevice(IntPtr devInfo, ref NativeWin32.SP_DEVINFO_DATA devData) {
+            Guid classGuid;
+            if (NativeWin32.TryGetDevicePropertyGuid(devInfo, ref devData, NativeWin32.DEVPKEY_Device_ClassGuid, out classGuid)) {
+                if (classGuid == NativeWin32.CLASS_GUID_MOUSE || classGuid == NativeWin32.CLASS_GUID_KEYBOARD) {
+                    return true;
+                }
+            }
+
+            string[] hwIds = NativeWin32.GetDevicePropertyStringList(devInfo, ref devData, NativeWin32.DEVPKEY_Device_HardwareIds);
+            if (ContainsStandardInputHidId(hwIds)) return true;
+
+            string[] compatIds = NativeWin32.GetDevicePropertyStringList(devInfo, ref devData, NativeWin32.DEVPKEY_Device_CompatibleIds);
+            if (ContainsStandardInputHidId(compatIds)) return true;
+
+            return false;
+        }
+
+        private static bool HasHidBatteryFeatureUsage(IntPtr preparsed, NativeWin32.HIDP_CAPS caps) {
+            if (caps.NumberFeatureValueCaps == 0 || caps.FeatureReportByteLength == 0) return false;
+            ushort len = caps.NumberFeatureValueCaps;
+            NativeWin32.HIDP_VALUE_CAPS[] vcaps = new NativeWin32.HIDP_VALUE_CAPS[len];
+            // ReportType 2 = HidP_Feature (pure in-memory descriptor inspection, zero device I/O)
+            if (NativeWin32.HidP_GetValueCaps(2, vcaps, ref len, preparsed) != NativeWin32.HIDP_STATUS_SUCCESS) {
+                return false;
+            }
+            for (int c = 0; c < len; c++) {
+                NativeWin32.HIDP_VALUE_CAPS vc = vcaps[c];
+                if ((vc.UsagePage == 0x0085 && (vc.UsageMin == 0x0065 || vc.UsageMin == 0x0066)) ||
+                    (vc.UsagePage == 0x0006 && vc.UsageMin == 0x0020)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void ClassifyDiagHidInterface(
+            ushort vid,
+            ushort pid,
+            ushort usagePage,
+            ushort usage,
+            ushort outLen,
+            ushort inLen,
+            ushort featLen,
+            string productName,
+            string devPath,
+            bool hasHidBatteryFeatureUsage,
+            out string providerMatched,
+            out string skipReason) {
+
+            providerMatched = string.Empty;
+            skipReason = string.Empty;
+
+            if (usagePage == 0x0001 && (usage == 0x0002 || usage == 0x0006)) {
+                skipReason = "standard_input_blocked";
+                return;
+            }
+
+            string vendorSkipReason = string.Empty;
+            if (vid == LogitechHidppProvider.VID_LOGITECH) {
+                if (usagePage != 0xFF00) {
+                    vendorSkipReason = "usage_page_mismatch";
+                } else if (outLen < 20 || inLen < 20) {
+                    vendorSkipReason = "report_length_mismatch";
+                } else {
+                    providerMatched = "Logitech";
+                    return;
+                }
+            } else if (vid == SteelSeriesHidProvider.VID_STEELSERIES) {
+                if (!SteelSeriesHidProvider.IsKnownProductId(pid)) {
+                    vendorSkipReason = "pid_not_whitelisted";
+                } else if ((usagePage == 0x0001 && usage == 0x0080) || usagePage == 0x000C) {
+                    vendorSkipReason = "system_or_consumer_control";
+                } else if (usagePage < 0xFF00 && !SteelSeriesHidProvider.IsMi03Interface(devPath)) {
+                    vendorSkipReason = "usage_page_mismatch";
+                } else if (outLen < 2 || inLen < 3) {
+                    vendorSkipReason = "report_length_mismatch";
+                } else {
+                    providerMatched = "SteelSeries";
+                    return;
+                }
+            } else if (vid == HyperXHidProvider.VID_KINGSTON || vid == HyperXHidProvider.VID_HP_HYPERX) {
+                if (!HyperXHidProvider.IsKnownProductId(vid, pid)) {
+                    vendorSkipReason = "pid_not_whitelisted";
+                } else if (usagePage < 0xFF00) {
+                    vendorSkipReason = "usage_page_mismatch";
+                } else if (outLen == 0 || inLen == 0) {
+                    vendorSkipReason = "report_length_mismatch";
+                } else {
+                    providerMatched = "HyperX";
+                    return;
+                }
+            } else if (vid == CorsairHidProvider.VID_CORSAIR) {
+                if (!CorsairHidProvider.IsKnownProductId(pid)) {
+                    vendorSkipReason = "pid_not_whitelisted";
+                } else if (usagePage != 0xFF42 && usagePage != 0xFF00) {
+                    vendorSkipReason = "usage_page_mismatch";
+                } else if (outLen < 32 || inLen < 32) {
+                    vendorSkipReason = "report_length_mismatch";
+                } else {
+                    providerMatched = "Corsair";
+                    return;
+                }
+            } else if (vid == RazerHidProvider.VID_RAZER) {
+                if (!RazerHidProvider.IsKnownProductId(pid)) {
+                    vendorSkipReason = "pid_not_whitelisted";
+                } else if (featLen < 91) {
+                    vendorSkipReason = "report_length_mismatch";
+                } else {
+                    providerMatched = "Razer";
+                    return;
+                }
+            }
+
+            string prodLower = (productName ?? string.Empty).ToLowerInvariant();
+            bool isUps = (usagePage == 0x0084) ||
+                prodLower.Contains("ups") ||
+                prodLower.Contains("apc ") ||
+                prodLower.Contains("cyberpower") ||
+                prodLower.Contains("eaton");
+            if (isUps) {
+                skipReason = "ups_power_device";
+                return;
+            }
+
+            if (hasHidBatteryFeatureUsage) {
+                providerMatched = "hid_battery";
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(vendorSkipReason)) {
+                skipReason = vendorSkipReason;
+                return;
+            }
+
+            if ((usagePage == 0x0001 && usage == 0x0080) || usagePage == 0x000C) {
+                skipReason = "system_or_consumer_control";
+                return;
+            }
+
+            skipReason = "unsupported_vendor_or_no_battery_usage";
+        }
 
         public void Scan() {
             Guid hidGuid;
@@ -967,15 +1421,18 @@ namespace IndustrialHubBattery {
                     if (!NativeWin32.SetupDiEnumDeviceInterfaces(devInfo, IntPtr.Zero, ref hidGuid, idx, ref ifData)) break;
                     idx++;
 
+                    NativeWin32.SP_DEVINFO_DATA devData = new NativeWin32.SP_DEVINFO_DATA();
+                    devData.cbSize = (uint)Marshal.SizeOf(typeof(NativeWin32.SP_DEVINFO_DATA));
+
                     uint required = 0;
-                    NativeWin32.SetupDiGetDeviceInterfaceDetailW(devInfo, ref ifData, IntPtr.Zero, 0, out required, IntPtr.Zero);
+                    NativeWin32.SetupDiGetDeviceInterfaceDetailW(devInfo, ref ifData, IntPtr.Zero, 0, out required, ref devData);
                     if (required == 0 || required > 4096) continue;
 
                     IntPtr detailPtr = Marshal.AllocHGlobal((int)required);
                     string devPath = null;
                     try {
                         Marshal.WriteInt32(detailPtr, IntPtr.Size == 8 ? 8 : 6);
-                        if (NativeWin32.SetupDiGetDeviceInterfaceDetailW(devInfo, ref ifData, detailPtr, required, out required, IntPtr.Zero)) {
+                        if (NativeWin32.SetupDiGetDeviceInterfaceDetailW(devInfo, ref ifData, detailPtr, required, out required, ref devData)) {
                             devPath = Marshal.PtrToStringUni(new IntPtr(detailPtr.ToInt64() + 4));
                         }
                     } finally {
@@ -984,7 +1441,10 @@ namespace IndustrialHubBattery {
 
                     if (string.IsNullOrEmpty(devPath)) continue;
 
-                    // Open with desiredAccess = 0 (metadata-only, safe for EAC/AV and never denied on mice/keyboards)
+                    // Strictly skip standard mouse/keyboard input collections via PnP metadata before any CreateFile call
+                    if (IsStandardInputPnpDevice(devInfo, ref devData)) continue;
+
+                    // Open with desiredAccess = 0 (metadata-only, safe for EAC/AV)
                     IntPtr h = NativeWin32.CreateFileW(
                         devPath,
                         0,
@@ -1011,6 +1471,9 @@ namespace IndustrialHubBattery {
                         }
                         if (!gotCaps) continue;
 
+                        // Belt-and-suspenders guard: never retain standard mouse (0x01:0x02) or keyboard (0x01:0x06)
+                        if (caps.UsagePage == 0x0001 && (caps.Usage == 0x0002 || caps.Usage == 0x0006)) continue;
+
                         HidDeviceEntry entry = new HidDeviceEntry();
                         entry.Path = devPath;
                         entry.VendorId = attrs.VendorID;
@@ -1025,6 +1488,131 @@ namespace IndustrialHubBattery {
                         entry.Manufacturer = ReadHidString(h, 1);
                         entry.SerialNumber = ReadHidString(h, 2);
                         Devices.Add(entry);
+                    } finally {
+                        NativeWin32.CloseHandle(h);
+                    }
+                }
+            } finally {
+                NativeWin32.SetupDiDestroyDeviceInfoList(devInfo);
+            }
+        }
+
+        // Pure read-only HID metadata diagnostic scan:
+        // - Skips standard mouse (0x0001:0x0002) and keyboard (0x0001:0x0006) via SetupDi before CreateFileW
+        // - Never opens with GENERIC_READ/GENERIC_WRITE; never calls ReadFile/WriteFile/GetFeature/SetOutputReport
+        // - Never reads or emits serial numbers or device paths
+        public void ScanDiagnostics() {
+            DiagInterfaces.Clear();
+            DiagSkippedStandardInputCount = 0;
+
+            Guid hidGuid;
+            NativeWin32.HidD_GetHidGuid(out hidGuid);
+
+            IntPtr devInfo = NativeWin32.SetupDiGetClassDevsW(ref hidGuid, null, IntPtr.Zero, NativeWin32.DIGCF_PRESENT | NativeWin32.DIGCF_DEVICEINTERFACE);
+            if (devInfo == IntPtr.Zero || devInfo == NativeWin32.INVALID_HANDLE_VALUE) return;
+
+            HashSet<string> seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            try {
+                uint idx = 0;
+                while (true) {
+                    NativeWin32.SP_DEVICE_INTERFACE_DATA ifData = new NativeWin32.SP_DEVICE_INTERFACE_DATA();
+                    ifData.cbSize = (uint)Marshal.SizeOf(typeof(NativeWin32.SP_DEVICE_INTERFACE_DATA));
+                    if (!NativeWin32.SetupDiEnumDeviceInterfaces(devInfo, IntPtr.Zero, ref hidGuid, idx, ref ifData)) break;
+                    idx++;
+
+                    NativeWin32.SP_DEVINFO_DATA devData = new NativeWin32.SP_DEVINFO_DATA();
+                    devData.cbSize = (uint)Marshal.SizeOf(typeof(NativeWin32.SP_DEVINFO_DATA));
+
+                    uint required = 0;
+                    NativeWin32.SetupDiGetDeviceInterfaceDetailW(devInfo, ref ifData, IntPtr.Zero, 0, out required, ref devData);
+                    if (required == 0 || required > 4096) continue;
+
+                    IntPtr detailPtr = Marshal.AllocHGlobal((int)required);
+                    string devPath = null;
+                    try {
+                        Marshal.WriteInt32(detailPtr, IntPtr.Size == 8 ? 8 : 6);
+                        if (NativeWin32.SetupDiGetDeviceInterfaceDetailW(devInfo, ref ifData, detailPtr, required, out required, ref devData)) {
+                            devPath = Marshal.PtrToStringUni(new IntPtr(detailPtr.ToInt64() + 4));
+                        }
+                    } finally {
+                        Marshal.FreeHGlobal(detailPtr);
+                    }
+
+                    if (string.IsNullOrEmpty(devPath)) continue;
+                    if (!seenPaths.Add(devPath)) continue;
+
+                    // Pre-filter standard mouse/keyboard input collections via SetupDi without calling CreateFileW
+                    if (IsStandardInputPnpDevice(devInfo, ref devData)) {
+                        DiagSkippedStandardInputCount++;
+                        continue;
+                    }
+
+                    // Metadata-only handle (desiredAccess = 0); zero read/write I/O
+                    IntPtr h = NativeWin32.CreateFileW(
+                        devPath,
+                        0,
+                        NativeWin32.FILE_SHARE_READ | NativeWin32.FILE_SHARE_WRITE,
+                        IntPtr.Zero,
+                        NativeWin32.OPEN_EXISTING,
+                        0,
+                        IntPtr.Zero);
+                    if (h == IntPtr.Zero || h == NativeWin32.INVALID_HANDLE_VALUE) continue;
+
+                    try {
+                        NativeWin32.HIDD_ATTRIBUTES attrs = new NativeWin32.HIDD_ATTRIBUTES();
+                        attrs.Size = Marshal.SizeOf(typeof(NativeWin32.HIDD_ATTRIBUTES));
+                        if (!NativeWin32.HidD_GetAttributes(h, ref attrs)) continue;
+
+                        IntPtr preparsed;
+                        if (!NativeWin32.HidD_GetPreparsedData(h, out preparsed)) continue;
+                        NativeWin32.HIDP_CAPS caps;
+                        bool gotCaps = false;
+                        bool hasHidBatteryUsage = false;
+                        try {
+                            gotCaps = (NativeWin32.HidP_GetCaps(preparsed, out caps) == NativeWin32.HIDP_STATUS_SUCCESS);
+                            if (gotCaps && !(caps.UsagePage == 0x0001 && (caps.Usage == 0x0002 || caps.Usage == 0x0006))) {
+                                hasHidBatteryUsage = HasHidBatteryFeatureUsage(preparsed, caps);
+                            }
+                        } finally {
+                            NativeWin32.HidD_FreePreparsedData(preparsed);
+                        }
+                        if (!gotCaps) continue;
+
+                        if (caps.UsagePage == 0x0001 && (caps.Usage == 0x0002 || caps.Usage == 0x0006)) {
+                            DiagSkippedStandardInputCount++;
+                            continue;
+                        }
+
+                        string productName = ReadHidString(h, 0);
+                        string providerMatched;
+                        string skipReason;
+                        ClassifyDiagHidInterface(
+                            attrs.VendorID,
+                            attrs.ProductID,
+                            caps.UsagePage,
+                            caps.Usage,
+                            caps.OutputReportByteLength,
+                            caps.InputReportByteLength,
+                            caps.FeatureReportByteLength,
+                            productName,
+                            devPath,
+                            hasHidBatteryUsage,
+                            out providerMatched,
+                            out skipReason);
+
+                        DiagHidInterface diagItem = new DiagHidInterface();
+                        diagItem.VendorId = attrs.VendorID;
+                        diagItem.ProductId = attrs.ProductID;
+                        diagItem.UsagePage = caps.UsagePage;
+                        diagItem.Usage = caps.Usage;
+                        diagItem.OutputReportLength = caps.OutputReportByteLength;
+                        diagItem.InputReportLength = caps.InputReportByteLength;
+                        diagItem.FeatureReportLength = caps.FeatureReportByteLength;
+                        diagItem.ProductName = productName;
+                        diagItem.ProviderMatched = providerMatched;
+                        diagItem.SkipReason = skipReason;
+                        DiagInterfaces.Add(diagItem);
                     } finally {
                         NativeWin32.CloseHandle(h);
                     }
@@ -1142,7 +1730,7 @@ namespace IndustrialHubBattery {
 
     internal class LogitechHidppProvider : IBatteryProvider {
         private readonly HidInventory _inv;
-        private const ushort VID_LOGITECH = 0x046D;
+        public const ushort VID_LOGITECH = 0x046D;
         private const byte SW_ID = 0x0A;
 
         private static readonly HashSet<ushort> ReceiverPids = new HashSet<ushort>(new ushort[] {
@@ -1382,7 +1970,7 @@ namespace IndustrialHubBattery {
 
     internal class SteelSeriesHidProvider : IBatteryProvider {
         private readonly HidInventory _inv;
-        private const ushort VID_STEELSERIES = 0x1038;
+        public const ushort VID_STEELSERIES = 0x1038;
 
         private enum SsProto {
             Arctis7,
@@ -1455,6 +2043,14 @@ namespace IndustrialHubBattery {
         public SteelSeriesHidProvider(HidInventory inv) { _inv = inv; }
         public string Name { get { return "steelseries"; } }
         public int TimeoutMs { get { return 2500; } }
+
+        public static bool IsKnownProductId(ushort pid) {
+            return KnownModels.ContainsKey(pid);
+        }
+
+        public static bool IsMi03Interface(string path) {
+            return IsMi03Path(path);
+        }
 
         private static bool IsMi03Path(string path) {
             return !string.IsNullOrEmpty(path) && path.IndexOf("mi_03", StringComparison.OrdinalIgnoreCase) >= 0;
@@ -1644,8 +2240,8 @@ namespace IndustrialHubBattery {
 
     internal class HyperXHidProvider : IBatteryProvider {
         private readonly HidInventory _inv;
-        private const ushort VID_KINGSTON = 0x0951;
-        private const ushort VID_HP_HYPERX = 0x03F0;
+        public const ushort VID_KINGSTON = 0x0951;
+        public const ushort VID_HP_HYPERX = 0x03F0;
 
         private enum HxProto { CloudFlight, Cloud2Wireless, CloudAlphaWireless, Cloud3Wireless, Pulsefire }
 
@@ -1674,6 +2270,10 @@ namespace IndustrialHubBattery {
         public HyperXHidProvider(HidInventory inv) { _inv = inv; }
         public string Name { get { return "hyperx"; } }
         public int TimeoutMs { get { return 1500; } }
+
+        public static bool IsKnownProductId(ushort vid, ushort pid) {
+            return KnownModels.ContainsKey(((uint)vid << 16) | pid);
+        }
 
         public List<BatteryDeviceInfo> Query() {
             List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
@@ -1777,7 +2377,7 @@ namespace IndustrialHubBattery {
 
     internal class CorsairHidProvider : IBatteryProvider {
         private readonly HidInventory _inv;
-        private const ushort VID_CORSAIR = 0x1B1C;
+        public const ushort VID_CORSAIR = 0x1B1C;
 
         private enum CorProto { Bragi, LegacyHeadset }
 
@@ -1813,6 +2413,10 @@ namespace IndustrialHubBattery {
         public CorsairHidProvider(HidInventory inv) { _inv = inv; }
         public string Name { get { return "corsair"; } }
         public int TimeoutMs { get { return 1500; } }
+
+        public static bool IsKnownProductId(ushort pid) {
+            return KnownModels.ContainsKey(pid);
+        }
 
         public List<BatteryDeviceInfo> Query() {
             List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
@@ -1907,7 +2511,7 @@ namespace IndustrialHubBattery {
 
     internal class RazerHidProvider : IBatteryProvider {
         private readonly HidInventory _inv;
-        private const ushort VID_RAZER = 0x1532;
+        public const ushort VID_RAZER = 0x1532;
 
         private struct RzModel {
             public string Name;
@@ -1944,6 +2548,10 @@ namespace IndustrialHubBattery {
         public RazerHidProvider(HidInventory inv) { _inv = inv; }
         public string Name { get { return "razer"; } }
         public int TimeoutMs { get { return 1800; } }
+
+        public static bool IsKnownProductId(ushort pid) {
+            return KnownModels.ContainsKey(pid);
+        }
 
         public List<BatteryDeviceInfo> Query() {
             List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
@@ -2087,6 +2695,74 @@ namespace IndustrialHubBattery {
             sb.Append("]}");
             return sb.ToString();
         }
+
+        public static string SerializeDiagResult(
+            List<DiagPnpCandidate> pnpCandidates,
+            List<DiagHidInterface> hidInterfaces,
+            int skippedStandardInputCount,
+            long durationMs,
+            List<string> errors) {
+
+            StringBuilder sb = new StringBuilder();
+            sb.Append("{\"ok\":true,\"mode\":\"diag\",\"timestamp\":\"");
+            sb.Append(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
+            sb.Append("\",\"pnpCandidates\":[");
+            if (pnpCandidates != null) {
+                for (int i = 0; i < pnpCandidates.Count; i++) {
+                    if (i > 0) sb.Append(",");
+                    DiagPnpCandidate p = pnpCandidates[i];
+                    sb.Append("{");
+                    sb.Append("\"name\":\"").Append(Escape(p.Name ?? string.Empty)).Append("\",");
+                    sb.Append("\"className\":\"").Append(Escape(p.ClassName ?? string.Empty)).Append("\",");
+                    sb.Append("\"status\":\"").Append(Escape(p.Status ?? string.Empty)).Append("\",");
+                    sb.Append("\"batteryPercent\":");
+                    if (p.BatteryPercent.HasValue) {
+                        sb.Append(p.BatteryPercent.Value.ToString(CultureInfo.InvariantCulture));
+                    } else {
+                        sb.Append("null");
+                    }
+                    sb.Append(",\"providerMatched\":\"").Append(Escape(p.ProviderMatched ?? string.Empty)).Append("\"");
+                    sb.Append("}");
+                }
+            }
+            sb.Append("],\"hidInterfaces\":[");
+            if (hidInterfaces != null) {
+                for (int i = 0; i < hidInterfaces.Count; i++) {
+                    if (i > 0) sb.Append(",");
+                    DiagHidInterface h = hidInterfaces[i];
+                    sb.Append("{");
+                    sb.Append("\"vid\":\"").Append(string.Format(CultureInfo.InvariantCulture, "0x{0:X4}", h.VendorId)).Append("\",");
+                    sb.Append("\"pid\":\"").Append(string.Format(CultureInfo.InvariantCulture, "0x{0:X4}", h.ProductId)).Append("\",");
+                    sb.Append("\"usagePage\":\"").Append(string.Format(CultureInfo.InvariantCulture, "0x{0:X4}", h.UsagePage)).Append("\",");
+                    sb.Append("\"usage\":\"").Append(string.Format(CultureInfo.InvariantCulture, "0x{0:X4}", h.Usage)).Append("\",");
+                    sb.Append("\"outputReportLength\":").Append(h.OutputReportLength.ToString(CultureInfo.InvariantCulture)).Append(",");
+                    sb.Append("\"inputReportLength\":").Append(h.InputReportLength.ToString(CultureInfo.InvariantCulture)).Append(",");
+                    sb.Append("\"featureReportLength\":").Append(h.FeatureReportLength.ToString(CultureInfo.InvariantCulture)).Append(",");
+                    sb.Append("\"productName\":\"").Append(Escape(h.ProductName ?? string.Empty)).Append("\",");
+                    sb.Append("\"providerMatched\":\"").Append(Escape(h.ProviderMatched ?? string.Empty)).Append("\",");
+                    sb.Append("\"skipReason\":\"").Append(Escape(h.SkipReason ?? string.Empty)).Append("\"");
+                    sb.Append("}");
+                }
+            }
+            int pnpCount = pnpCandidates != null ? pnpCandidates.Count : 0;
+            int hidCount = hidInterfaces != null ? hidInterfaces.Count : 0;
+            sb.Append("],\"summary\":{");
+            sb.Append("\"pnpCount\":").Append(pnpCount.ToString(CultureInfo.InvariantCulture)).Append(",");
+            sb.Append("\"hidCount\":").Append(hidCount.ToString(CultureInfo.InvariantCulture)).Append(",");
+            sb.Append("\"skippedStandardInputCount\":").Append(skippedStandardInputCount.ToString(CultureInfo.InvariantCulture)).Append(",");
+            sb.Append("\"durationMs\":").Append(durationMs.ToString(CultureInfo.InvariantCulture));
+            sb.Append("}");
+            if (errors != null && errors.Count > 0) {
+                sb.Append(",\"errors\":[");
+                for (int i = 0; i < errors.Count; i++) {
+                    if (i > 0) sb.Append(",");
+                    sb.Append("\"").Append(Escape(errors[i])).Append("\"");
+                }
+                sb.Append("]");
+            }
+            sb.Append("}");
+            return sb.ToString();
+        }
     }
 
     public class Program {
@@ -2098,10 +2774,17 @@ namespace IndustrialHubBattery {
             }
 
             bool debug = false;
+            bool diag = false;
             if (args != null) {
                 for (int i = 0; i < args.Length; i++) {
-                    if (args[i] == "--debug") debug = true;
+                    if (string.Equals(args[i], "--debug", StringComparison.OrdinalIgnoreCase)) debug = true;
+                    else if (string.Equals(args[i], "--diag", StringComparison.OrdinalIgnoreCase)) diag = true;
                 }
+            }
+
+            if (diag) {
+                RunDiagnostics(debug);
+                return;
             }
 
             Stopwatch sw = Stopwatch.StartNew();
@@ -2168,6 +2851,49 @@ namespace IndustrialHubBattery {
             });
 
             Console.WriteLine(JsonHelper.SerializeResult(finalDevices, sw.ElapsedMilliseconds, errors));
+        }
+
+        private static void RunDiagnostics(bool debug) {
+            Stopwatch sw = Stopwatch.StartNew();
+            List<string> errors = new List<string>();
+            BluetoothPnpContext btCtx = new BluetoothPnpContext();
+            HidInventory hidInv = new HidInventory();
+
+            try {
+                RunWithTimeout("pnp_diag", 1500, delegate() {
+                    btCtx.ScanDiagnostics();
+                }, errors, debug);
+
+                RunWithTimeout("hid_diag", 1500, delegate() {
+                    hidInv.ScanDiagnostics();
+                }, errors, debug);
+            } catch (Exception ex) {
+                errors.Add("fatal: " + ex.Message);
+            }
+
+            btCtx.DiagCandidates.Sort(delegate(DiagPnpCandidate a, DiagPnpCandidate b) {
+                int cmp = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+                if (cmp != 0) return cmp;
+                return string.Compare(a.ClassName, b.ClassName, StringComparison.OrdinalIgnoreCase);
+            });
+
+            hidInv.DiagInterfaces.Sort(delegate(DiagHidInterface a, DiagHidInterface b) {
+                int cmp = a.VendorId.CompareTo(b.VendorId);
+                if (cmp != 0) return cmp;
+                cmp = a.ProductId.CompareTo(b.ProductId);
+                if (cmp != 0) return cmp;
+                cmp = a.UsagePage.CompareTo(b.UsagePage);
+                if (cmp != 0) return cmp;
+                return a.Usage.CompareTo(b.Usage);
+            });
+
+            sw.Stop();
+            Console.WriteLine(JsonHelper.SerializeDiagResult(
+                btCtx.DiagCandidates,
+                hidInv.DiagInterfaces,
+                hidInv.DiagSkippedStandardInputCount,
+                sw.ElapsedMilliseconds,
+                errors));
         }
 
         private static void RunWithTimeout(string name, int timeoutMs, ThreadStart action, List<string> errors, bool debug) {

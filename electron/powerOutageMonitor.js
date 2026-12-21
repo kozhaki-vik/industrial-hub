@@ -566,6 +566,9 @@ export class PowerOutageMonitor {
     this.isPolling = true;
     try {
       const schedule = await this.fetchSchedule(config.region, config.queue);
+      if (this.destroyed) {
+        return { success: false, destroyed: true };
+      }
       this.lastSchedule = schedule;
       this.lastPollAt = new Date().toISOString();
       this.lastError = null;

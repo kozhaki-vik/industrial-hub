@@ -393,10 +393,12 @@ async function bootstrapSingleInstance() {
     const isUpdateReplacement = Array.isArray(commandLine) && commandLine.some(arg => arg.includes('--cleanup-dir'));
     if (isUpdateReplacement) {
       try { resetDisplayGamma(); } catch {}
+      try { accountManager?.destroy(); } catch {}
       try { batteryManager?.destroy(); } catch {}
       try { seasonalOverlayManager?.destroy(); } catch {}
       try { powerOutageMonitor?.destroy(); } catch {}
       try { overlayManager?.destroy(); } catch {}
+      try { if (tray && !tray.isDestroyed()) tray.destroy(); } catch {}
       try {
         const windows = BrowserWindow.getAllWindows();
         for (const win of windows) {
@@ -799,8 +801,11 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
-    overlayManager?.destroy();
     mainWindow = null;
+    if (!isQuitting && !store.get('minimizeToTray', true)) {
+      isQuitting = true;
+      app.quit();
+    }
   });
 
   if (!tray) {
@@ -2412,8 +2417,12 @@ instanceLockPromise.then(() => {
       });
       child.unref();
 
+      try { accountManager?.destroy(); } catch {}
       try { batteryManager?.destroy(); } catch {}
       try { seasonalOverlayManager?.destroy(); } catch {}
+      try { powerOutageMonitor?.destroy(); } catch {}
+      try { overlayManager?.destroy(); } catch {}
+      try { if (tray && !tray.isDestroyed()) tray.destroy(); } catch {}
       resetDisplayGamma();
       app.exit(0);
 
@@ -2452,8 +2461,12 @@ instanceLockPromise.then(() => {
       });
       child.unref();
       
+      try { accountManager?.destroy(); } catch {}
       try { batteryManager?.destroy(); } catch {}
       try { seasonalOverlayManager?.destroy(); } catch {}
+      try { powerOutageMonitor?.destroy(); } catch {}
+      try { overlayManager?.destroy(); } catch {}
+      try { if (tray && !tray.isDestroyed()) tray.destroy(); } catch {}
       resetDisplayGamma();
       app.exit(0);
       return true;
@@ -2658,6 +2671,18 @@ instanceLockPromise.then(() => {
     }
   });
 
+  ipcMain.handle('battery:getDiagnostics', async () => {
+    try {
+      if (!batteryManager) {
+        return { success: false, error: 'BatteryManager is not initialized' };
+      }
+      return await batteryManager.getDiagnostics();
+    } catch (err) {
+      logger.error('[Battery] getDiagnostics error:', err?.message || err);
+      return { success: false, error: err?.message || 'Failed to collect battery diagnostics' };
+    }
+  });
+
   // --- Seasonal Effects Overlay Manager (Snow, Autumn Leaves, New Year Fireworks) ---
   seasonalOverlayManager = new SeasonalOverlayManager({
     store,
@@ -2796,6 +2821,7 @@ app.on('before-quit', () => {
   batteryManager?.destroy();
   powerOutageMonitor?.destroy();
   overlayManager?.destroy();
+  try { if (tray && !tray.isDestroyed()) tray.destroy(); } catch {}
 });
 
 app.on('window-all-closed', function () {
@@ -2804,6 +2830,7 @@ app.on('window-all-closed', function () {
   batteryManager?.destroy();
   powerOutageMonitor?.destroy();
   overlayManager?.destroy();
+  try { if (tray && !tray.isDestroyed()) tray.destroy(); } catch {}
   resetDisplayGamma();
   if (process.platform !== 'darwin') app.quit();
 });
