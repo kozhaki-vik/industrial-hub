@@ -71,6 +71,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     openGameFolder: (targetPath) => ipcRenderer.invoke('cleaner:openGameFolder', targetPath),
     uninstallSteamApp: (appid) => ipcRenderer.invoke('cleaner:uninstallSteamApp', appid)
   },
+  overlay: {
+    showNotification: (payload) => ipcRenderer.invoke('overlay:showNotification', payload),
+    test: (options) => ipcRenderer.invoke('overlay:test', options)
+  },
   ipcRenderer: {
     invoke: (channel, ...args) => {
         const ALLOWED_CHANNELS = [
@@ -90,7 +94,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
             'system:isAnyGameRunning',
             'cleaner:scan', 'cleaner:cleanRustMaps', 'cleaner:cleanRustWorkshop',
             'cleaner:cleanRecycleBin', 'cleaner:cleanSafeCache',
-            'cleaner:openGameFolder', 'cleaner:uninstallSteamApp'
+            'cleaner:openGameFolder', 'cleaner:uninstallSteamApp',
+            'overlay:showNotification', 'overlay:test'
         ];
         if (!ALLOWED_CHANNELS.includes(channel)) {
             console.error(`Blocked IPC invoke to unauthorized channel: ${channel}`);

@@ -11,6 +11,7 @@ import dns from 'dns';
 import Store from 'electron-store';
 import { AssetManager } from './assetManager.js';
 import { logger } from './logger.js';
+import { OverlayNotificationManager } from './overlayManager.js';
 import {
   isAnySteamGameRunning,
   scanStorage,
@@ -50,6 +51,7 @@ const __dirname = path.dirname(__filename);
 const isDev = process.env.NODE_ENV === 'development';
 
 let mainWindow = null;
+let overlayManager = null;
 let tray = null;
 let isQuitting = false;
 
@@ -380,6 +382,7 @@ async function bootstrapSingleInstance() {
     const isUpdateReplacement = Array.isArray(commandLine) && commandLine.some(arg => arg.includes('--cleanup-dir'));
     if (isUpdateReplacement) {
       try { resetDisplayGamma(); } catch {}
+      try { overlayManager?.destroy(); } catch {}
       try {
         const windows = BrowserWindow.getAllWindows();
         for (const win of windows) {
@@ -754,6 +757,11 @@ function createWindow() {
       e.preventDefault();
       mainWindow.hide();
     }
+  });
+
+  mainWindow.on('closed', () => {
+    overlayManager?.destroy();
+    mainWindow = null;
   });
 
   if (!tray) {
@@ -2472,6 +2480,37 @@ instanceLockPromise.then(() => {
     return logger.getRecentLogs(150);
   });
 
+  // --- Overlay Notification Manager ---
+  overlayManager = new OverlayNotificationManager({
+    store,
+    logger,
+    iconPath: path.join(__dirname, 'icon.png')
+  });
+
+  ipcMain.handle('overlay:showNotification', async (_event, payload) => {
+    try {
+      if (!overlayManager) {
+        return { success: false, error: 'Overlay manager is not initialized' };
+      }
+      return overlayManager.show(payload);
+    } catch (err) {
+      logger.error('[Overlay] showNotification error:', err?.message || err);
+      return { success: false, error: err?.message || 'Overlay error' };
+    }
+  });
+
+  ipcMain.handle('overlay:test', async (_event, options) => {
+    try {
+      if (!overlayManager) {
+        return { success: false, error: 'Overlay manager is not initialized' };
+      }
+      return overlayManager.test(options || {});
+    } catch (err) {
+      logger.error('[Overlay] test error:', err?.message || err);
+      return { success: false, error: err?.message || 'Overlay test error' };
+    }
+  });
+
   createWindow();
 
   app.on('activate', function () {
@@ -2480,7 +2519,13 @@ instanceLockPromise.then(() => {
 });
 });
 
+app.on('before-quit', () => {
+  isQuitting = true;
+  overlayManager?.destroy();
+});
+
 app.on('window-all-closed', function () {
+  overlayManager?.destroy();
   resetDisplayGamma();
   if (process.platform !== 'darwin') app.quit();
 });
