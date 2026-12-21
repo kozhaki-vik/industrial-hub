@@ -20,6 +20,7 @@ import Servers from './views/Servers';
 import Binds from './views/Binds';
 import Developer from './views/Developer';
 import ClanManager from './views/ClanManager';
+import Electricity from './views/Electricity';
 import { GammaProvider } from './contexts/GammaContext';
 import { initAnalytics } from './services/analytics';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -59,7 +60,7 @@ function AppMain() {
           <Route path="/settings" element={<Settings />} />
           <Route path="/conveyors" element={<Conveyors />} />
           <Route path="/monuments" element={<Navigate to="/" replace />} />
-          <Route path="/electricity" element={<Navigate to="/" replace />} />
+          <Route path="/electricity" element={<Electricity />} />
           <Route path="/graphics" element={<Graphics />} />
           <Route path="/servers" element={<Servers />} />
           <Route path="/binds" element={<Binds />} />

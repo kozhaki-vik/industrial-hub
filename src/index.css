@@ -235,3 +235,37 @@ html.theme-custom .clan-manager-sidebar {
 html.dark {
   color-scheme: dark;
 }
+
+@keyframes turbine-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-turbine-spin {
+  animation: turbine-spin 3.2s linear infinite;
+}
+
+@keyframes wind-streak {
+  0% {
+    transform: translateX(-45px);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.65;
+  }
+  80% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateX(380px);
+    opacity: 0;
+  }
+}
+
+.animate-wind-streak {
+  animation: wind-streak 4.5s linear infinite;
+}

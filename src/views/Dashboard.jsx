@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, Map, Monitor, MonitorPlay, Keyboard, Users } from 'lucide-react';
+import { LayoutDashboard, Map, Monitor, MonitorPlay, Keyboard, Users, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import Card from '../components/Card';
@@ -23,8 +23,7 @@ export default function Dashboard() {
       <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-2">{t('overview_title')}</h2>
       <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed mb-8">{t('overview_desc')}</p>
 
-      {/* Row 1: 3 cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <Card 
           title={t('conveyors_title')}
           description={t('conveyors_desc')}
@@ -33,11 +32,11 @@ export default function Dashboard() {
           isGlowing={glowTarget === '/conveyors'}
         />
         <Card 
-          title={t('monuments_title')}
-          description={t('monuments_desc')}
-          icon={Map}
-          disabled={true}
-          badge={t('status_inactive')}
+          title={t('electricity_title')}
+          description={t('electricity_desc')}
+          icon={Zap}
+          onClick={() => navigate('/electricity')}
+          isGlowing={glowTarget === '/electricity'}
         />
         <Card 
           title={t('clan_title')}
@@ -46,10 +45,6 @@ export default function Dashboard() {
           onClick={() => navigate('/clan')}
           isGlowing={glowTarget === '/clan'}
         />
-      </div>
-
-      {/* Row 2: 3 cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <Card 
           title={t('gamma_title')}
           description={t('gamma_desc')}
@@ -71,9 +66,14 @@ export default function Dashboard() {
           onClick={() => navigate('/graphics')}
           isGlowing={glowTarget === '/graphics'}
         />
+        <Card 
+          title={t('monuments_title')}
+          description={t('monuments_desc')}
+          icon={Map}
+          disabled={true}
+          badge={t('status_inactive')}
+        />
       </div>
-
-      {/* Вкладка Электричество скрыта, код views/Electricity.jsx сохранен для будущего использования */}
     </div>
   );
 }
