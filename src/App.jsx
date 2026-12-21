@@ -22,6 +22,7 @@ import Developer from './views/Developer';
 import ClanManager from './views/ClanManager';
 import Electricity from './views/Electricity';
 import Cleaner from './views/Cleaner';
+import PowerOutages from './views/PowerOutages';
 import { GammaProvider } from './contexts/GammaContext';
 import { initAnalytics } from './services/analytics';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -69,6 +70,7 @@ function AppMain() {
           <Route path="/gamma" element={<Gamma />} />
           <Route path="/clan" element={<ClanManager />} />
           <Route path="/cleaner" element={<Cleaner />} />
+          <Route path="/power-outages" element={<PowerOutages />} />
         </Routes>
       </main>
     </div>
@@ -84,6 +86,10 @@ function App() {
   const [showInitialSetupModal, setShowInitialSetupModal] = useState(false);
   useEffect(() => {
     initAnalytics();
+    const savedLang = localStorage.getItem('industrial-hub-lang');
+    if (savedLang) {
+      setConfigKey('language', savedLang);
+    }
   }, []);
 
   const checkRustPath = async () => {

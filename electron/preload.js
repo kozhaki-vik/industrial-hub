@@ -75,6 +75,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     showNotification: (payload) => ipcRenderer.invoke('overlay:showNotification', payload),
     test: (options) => ipcRenderer.invoke('overlay:test', options)
   },
+  powerOutages: {
+    getConfig: () => ipcRenderer.invoke('powerOutages:getConfig'),
+    updateConfig: (patch) => ipcRenderer.invoke('powerOutages:updateConfig', patch),
+    getStatus: () => ipcRenderer.invoke('powerOutages:getStatus'),
+    checkNow: () => ipcRenderer.invoke('powerOutages:checkNow'),
+    testOverlay: () => ipcRenderer.invoke('powerOutages:testOverlay'),
+    onUpdated: (callback) => {
+      const wrapped = (_event, data) => callback(data);
+      ipcRenderer.on('powerOutages:updated', wrapped);
+      return () => ipcRenderer.removeListener('powerOutages:updated', wrapped);
+    }
+  },
   ipcRenderer: {
     invoke: (channel, ...args) => {
         const ALLOWED_CHANNELS = [
@@ -95,7 +107,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
             'cleaner:scan', 'cleaner:cleanRustMaps', 'cleaner:cleanRustWorkshop',
             'cleaner:cleanRecycleBin', 'cleaner:cleanSafeCache',
             'cleaner:openGameFolder', 'cleaner:uninstallSteamApp',
-            'overlay:showNotification', 'overlay:test'
+            'overlay:showNotification', 'overlay:test',
+            'powerOutages:getConfig', 'powerOutages:updateConfig',
+            'powerOutages:getStatus', 'powerOutages:checkNow', 'powerOutages:testOverlay'
         ];
         if (!ALLOWED_CHANNELS.includes(channel)) {
             console.error(`Blocked IPC invoke to unauthorized channel: ${channel}`);

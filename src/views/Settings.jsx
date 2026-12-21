@@ -5,21 +5,16 @@ import { useNetwork } from '../contexts/NetworkContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { Globe, Moon, Sun, Code2, Users, Heart, Gamepad2, Sparkles, FolderOpen, Power, ChevronDown, Palette, Bell, Activity } from 'lucide-react';
 import ThemeSelector from '../components/ThemeSelector';
+import UaFlag from '../components/UaFlag';
 import { openLogFolder } from '../services/diagnostics';
 import { useNavigate } from 'react-router-dom';
 import { validateForm, scrollToAndHighlight } from '../utils/formValidation';
+import { getConfigKey, setConfigKey, subscribeConfig } from '../services/store';
 
 import kozhakiAvatar from '../assets/team/kozhaki.jpg';
 import kaktusAvatar from '../assets/team/kaktus.png';
 import pc6Avatar from '../assets/team/pc6.jpg';
 import gooso4okAvatar from '../assets/team/gooso4ok.jpg';
-
-const UaFlag = ({ className }) => (
-  <svg viewBox="0 0 24 16" className={`rounded-sm overflow-hidden ${className}`} xmlns="http://www.w3.org/2000/svg">
-    <rect width="24" height="8" fill="#0057B7" />
-    <rect y="8" width="24" height="8" fill="#FFD700" />
-  </svg>
-);
 
 const EuFlag = ({ className }) => (
   <svg viewBox="0 0 24 16" className={`rounded-sm overflow-hidden ${className}`} xmlns="http://www.w3.org/2000/svg">
@@ -98,6 +93,16 @@ export default function Settings() {
     const val = localStorage.getItem('hub_telemetry_enabled');
     return val === null ? true : val !== 'false';
   });
+  const [showPowerOutagesTab, setShowPowerOutagesTab] = React.useState(() => {
+    const hidden = getConfigKey('hidePowerOutagesTab');
+    if (typeof hidden === 'boolean') return !hidden;
+    return localStorage.getItem('industrial-hub-hide-power-outages') !== 'true';
+  });
+
+  const handleTogglePowerOutagesTab = (checked) => {
+    setShowPowerOutagesTab(checked);
+    setConfigKey('hidePowerOutagesTab', !checked);
+  };
 
   const handleToggleTelemetry = (checked) => {
     setTelemetryEnabled(checked);
@@ -115,6 +120,18 @@ export default function Settings() {
         setStartMinimized(!!enabled);
       }).catch(() => {});
     }
+    if (window.electronAPI?.store?.get) {
+      window.electronAPI.store.get('hidePowerOutagesTab').then(hidden => {
+        if (typeof hidden === 'boolean') {
+          setShowPowerOutagesTab(!hidden);
+        }
+      }).catch(() => {});
+    }
+    return subscribeConfig((cfg) => {
+      if (typeof cfg?.hidePowerOutagesTab === 'boolean') {
+        setShowPowerOutagesTab(!cfg.hidePowerOutagesTab);
+      }
+    });
   }, []);
 
   const handleToggleAutoStart = async (val) => {
@@ -146,6 +163,7 @@ export default function Settings() {
     const newLang = e.target.value;
     i18n.changeLanguage(newLang);
     localStorage.setItem('industrial-hub-lang', newLang);
+    setConfigKey('language', newLang);
   };
 
   return (
@@ -273,6 +291,34 @@ export default function Settings() {
                     setShowReleaseNotes(e.target.checked);
                     localStorage.setItem('industrial-hub-show-release-notes', e.target.checked ? 'true' : 'false');
                   }}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
+              </label>
+            </div>
+          </div>
+
+          <div className="border-t border-slate-100 dark:border-slate-800"></div>
+
+          {/* Show Power Outages Tab (UA) */}
+          <div>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <UaFlag className="w-5 h-3.5" />
+                  <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                    {t('settings_show_power_outages_title', 'Показывать вкладку «Відключення світла»')}
+                  </h3>
+                </div>
+                <p className="text-sm text-slate-500">
+                  {t('settings_show_power_outages_desc', 'Отображать карточку графиков отключений света в Украине на главном экране')}
+                </p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer select-none shrink-0">
+                <input
+                  type="checkbox"
+                  checked={showPowerOutagesTab}
+                  onChange={(e) => handleTogglePowerOutagesTab(e.target.checked)}
                   className="sr-only peer"
                 />
                 <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>

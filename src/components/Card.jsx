@@ -2,7 +2,7 @@ import React from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-export default function Card({ title, description, icon: Icon, value, onClick, isGlowing, disabled = false, badge }) {
+export default function Card({ title, description, icon: Icon, value, onClick, isGlowing, disabled = false, badge, titleAddon }) {
   const { t } = useTranslation();
 
   const handleClick = (e) => {
@@ -28,7 +28,10 @@ export default function Card({ title, description, icon: Icon, value, onClick, i
           <ChevronRight className="w-5 h-5 text-slate-300 dark:text-slate-600 transition-all duration-300 group-hover:text-orange-500 group-hover:translate-x-1" />
         )}
       </div>
-      <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-1">{title}</h3>
+      <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-1 flex items-center gap-2">
+        <span>{title}</span>
+        {titleAddon}
+      </h3>
       <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed mb-4">{description}</p>
       
       {value && (

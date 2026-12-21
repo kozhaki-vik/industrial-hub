@@ -6,7 +6,25 @@ let currentConfig = {
   templates: [],
   telemetry: {},
   setupCompleted: true,
-  visitedTabs: []
+  visitedTabs: [],
+  hidePowerOutagesTab: false
+};
+
+const emitConfigUpdated = (changedKeys = {}) => {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('hub-config-updated', {
+      detail: { config: { ...currentConfig }, changed: changedKeys }
+    }));
+  }
+};
+
+export const subscribeConfig = (listener) => {
+  if (typeof window === 'undefined' || typeof listener !== 'function') {
+    return () => {};
+  }
+  const handler = (event) => listener(event.detail?.config || { ...currentConfig }, event.detail?.changed || {});
+  window.addEventListener('hub-config-updated', handler);
+  return () => window.removeEventListener('hub-config-updated', handler);
 };
 
 // Initialize config synchronously from localStorage as fallback, then override later if electron
@@ -27,6 +45,12 @@ export const saveConfig = (newConfig) => {
   } else {
     localStorage.setItem('industrial-hub-config', JSON.stringify(currentConfig));
   }
+  if (Object.prototype.hasOwnProperty.call(newConfig, 'hidePowerOutagesTab')) {
+    try {
+      localStorage.setItem('industrial-hub-hide-power-outages', newConfig.hidePowerOutagesTab ? 'true' : 'false');
+    } catch {}
+  }
+  emitConfigUpdated(newConfig);
   return true;
 };
 
@@ -61,6 +85,12 @@ export const getConfigKey = (key) => {
     const all = await window.electronAPI.store.getAll();
     if (all && Object.keys(all).length > 0) {
       currentConfig = { ...currentConfig, ...all };
+      if (typeof all.hidePowerOutagesTab === 'boolean') {
+        try {
+          localStorage.setItem('industrial-hub-hide-power-outages', all.hidePowerOutagesTab ? 'true' : 'false');
+        } catch {}
+      }
+      emitConfigUpdated(all);
     }
   }
 })();
@@ -81,7 +111,8 @@ export const factoryReset = () => {
     templates: [],
     telemetry: {},
     setupCompleted: true,
-    visitedTabs: []
+    visitedTabs: [],
+    hidePowerOutagesTab: false
   };
 
   if (window.electronAPI?.store) {

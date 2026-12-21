@@ -12,6 +12,7 @@ import Store from 'electron-store';
 import { AssetManager } from './assetManager.js';
 import { logger } from './logger.js';
 import { OverlayNotificationManager } from './overlayManager.js';
+import { PowerOutageMonitor } from './powerOutageMonitor.js';
 import {
   isAnySteamGameRunning,
   scanStorage,
@@ -52,6 +53,7 @@ const isDev = process.env.NODE_ENV === 'development';
 
 let mainWindow = null;
 let overlayManager = null;
+let powerOutageMonitor = null;
 let tray = null;
 let isQuitting = false;
 
@@ -382,6 +384,7 @@ async function bootstrapSingleInstance() {
     const isUpdateReplacement = Array.isArray(commandLine) && commandLine.some(arg => arg.includes('--cleanup-dir'));
     if (isUpdateReplacement) {
       try { resetDisplayGamma(); } catch {}
+      try { powerOutageMonitor?.destroy(); } catch {}
       try { overlayManager?.destroy(); } catch {}
       try {
         const windows = BrowserWindow.getAllWindows();
@@ -2511,6 +2514,55 @@ instanceLockPromise.then(() => {
     }
   });
 
+  // --- Background Power Outages Monitor (runs even when minimized to tray) ---
+  powerOutageMonitor = new PowerOutageMonitor({
+    store,
+    overlayManager,
+    logger,
+    getMainWindow: () => mainWindow
+  });
+  powerOutageMonitor.start();
+
+  ipcMain.handle('powerOutages:getConfig', () => {
+    return powerOutageMonitor ? powerOutageMonitor.getConfig() : null;
+  });
+
+  ipcMain.handle('powerOutages:updateConfig', (_event, patch) => {
+    try {
+      if (!powerOutageMonitor) {
+        return { success: false, error: 'PowerOutageMonitor is not initialized' };
+      }
+      const config = powerOutageMonitor.updateConfig(patch || {});
+      return { success: true, config };
+    } catch (err) {
+      logger.error('[PowerOutages] updateConfig error:', err?.message || err);
+      return { success: false, error: err?.message || 'Failed to update power outages config' };
+    }
+  });
+
+  ipcMain.handle('powerOutages:getStatus', () => {
+    return powerOutageMonitor ? powerOutageMonitor.getStatus() : { running: false };
+  });
+
+  ipcMain.handle('powerOutages:checkNow', async () => {
+    if (!powerOutageMonitor) {
+      return { success: false, error: 'PowerOutageMonitor is not initialized' };
+    }
+    return await powerOutageMonitor.pollNow({ force: true });
+  });
+
+  ipcMain.handle('powerOutages:testOverlay', () => {
+    try {
+      if (!powerOutageMonitor) {
+        return { success: false, error: 'PowerOutageMonitor is not initialized' };
+      }
+      return powerOutageMonitor.testOverlay();
+    } catch (err) {
+      logger.error('[PowerOutages] testOverlay error:', err?.message || err);
+      return { success: false, error: err?.message || 'Failed to test overlay' };
+    }
+  });
+
   createWindow();
 
   app.on('activate', function () {
@@ -2521,10 +2573,12 @@ instanceLockPromise.then(() => {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  powerOutageMonitor?.destroy();
   overlayManager?.destroy();
 });
 
 app.on('window-all-closed', function () {
+  powerOutageMonitor?.destroy();
   overlayManager?.destroy();
   resetDisplayGamma();
   if (process.platform !== 'darwin') app.quit();
