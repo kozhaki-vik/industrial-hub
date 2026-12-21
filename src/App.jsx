@@ -21,6 +21,7 @@ import Binds from './views/Binds';
 import Developer from './views/Developer';
 import ClanManager from './views/ClanManager';
 import Electricity from './views/Electricity';
+import Cleaner from './views/Cleaner';
 import { GammaProvider } from './contexts/GammaContext';
 import { initAnalytics } from './services/analytics';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -67,6 +68,7 @@ function AppMain() {
           <Route path="/developer" element={<Developer />} />
           <Route path="/gamma" element={<Gamma />} />
           <Route path="/clan" element={<ClanManager />} />
+          <Route path="/cleaner" element={<Cleaner />} />
         </Routes>
       </main>
     </div>

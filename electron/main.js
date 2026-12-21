@@ -11,6 +11,16 @@ import dns from 'dns';
 import Store from 'electron-store';
 import { AssetManager } from './assetManager.js';
 import { logger } from './logger.js';
+import {
+  isAnySteamGameRunning,
+  scanStorage,
+  cleanRustMaps,
+  cleanRustWorkshop,
+  cleanRecycleBin,
+  cleanSafeCache,
+  validateSteamGamePath,
+  validateSteamAppId
+} from './cleaner.js';
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -1270,10 +1280,10 @@ instanceLockPromise.then(() => {
     }
   });
   
-  ipcMain.handle('autoDetectRustPath', () => {
+  function autoDetectRustPathInternal() {
     try {
       if (process.platform !== 'win32') return null;
-      
+
       const regResult = child_process.execSync('reg query "HKCU\\Software\\Valve\\Steam" /v SteamPath', { windowsHide: true }).toString();
       const match = regResult.match(/SteamPath\s+REG_SZ\s+(.*)/i);
       if (!match || !match[1]) return null;
@@ -1292,11 +1302,11 @@ instanceLockPromise.then(() => {
       const vdfContent = fs.readFileSync(vdfPath, 'utf8');
       const pathRegex = /"path"\s+"([^"]+)"/g;
       let libMatch;
-      
+
       while ((libMatch = pathRegex.exec(vdfContent)) !== null) {
         let libPath = libMatch[1];
         libPath = libPath.replace(/\\\\/g, '\\');
-        
+
         const possibleRustPath = path.join(libPath, 'steamapps', 'common', 'Rust');
         if (fs.existsSync(possibleRustPath)) {
           return possibleRustPath;
@@ -1307,6 +1317,10 @@ instanceLockPromise.then(() => {
       console.error('Error detecting Rust path in main:', error);
       return null;
     }
+  }
+
+  ipcMain.handle('autoDetectRustPath', () => {
+    return autoDetectRustPathInternal();
   });
 
   ipcMain.handle('browseForRustPath', async () => {
@@ -1680,6 +1694,129 @@ instanceLockPromise.then(() => {
         resolve(isRunning);
       });
     });
+  });
+
+  // --- Reusable Anti-Cheat Guard & Storage Cleaner IPC ---
+  const resolveEffectiveRustPath = () => store.get('rustPath') || autoDetectRustPathInternal() || null;
+
+  ipcMain.handle('system:isAnyGameRunning', async () => {
+    try {
+      return await isAnySteamGameRunning(resolveEffectiveRustPath());
+    } catch (err) {
+      logger.error('[AntiCheat] Failed to check running Steam/Rust games:', err?.message || err);
+      return { running: false, rustRunning: false, runningAppId: 0, runningGameName: null };
+    }
+  });
+
+  ipcMain.handle('cleaner:scan', async () => {
+    try {
+      const rustPath = resolveEffectiveRustPath();
+      return await scanStorage({
+        rustPath,
+        nativeHelperPath: getNativeHelperPath()
+      });
+    } catch (err) {
+      logger.error('[Cleaner] Scan failed:', err?.message || err);
+      return { error: err?.message || 'Scan failed' };
+    }
+  });
+
+  ipcMain.handle('cleaner:cleanRustMaps', async () => {
+    try {
+      const rustPath = resolveEffectiveRustPath();
+      const res = await cleanRustMaps({ rustPath });
+      if (res.success) {
+        logger.info(`[Cleaner] Cleaned Rust maps: freed=${res.freedBytes} bytes, deleted=${res.deletedCount}, skipped=${res.skippedCount}`);
+      } else if (res.blockedByGame) {
+        logger.warn('[Cleaner] Blocked Rust maps cleanup: game is currently running');
+      }
+      return res;
+    } catch (err) {
+      logger.error('[Cleaner] cleanRustMaps error:', err?.message || err);
+      return { success: false, error: err?.message || 'Failed to clean Rust maps' };
+    }
+  });
+
+  ipcMain.handle('cleaner:cleanRustWorkshop', async () => {
+    try {
+      const rustPath = resolveEffectiveRustPath();
+      const res = await cleanRustWorkshop({ rustPath });
+      if (res.success) {
+        logger.info(`[Cleaner] Cleaned Rust workshop (252490): freed=${res.freedBytes} bytes, deleted=${res.deletedCount}, skipped=${res.skippedCount}`);
+      } else if (res.blockedByGame) {
+        logger.warn('[Cleaner] Blocked Rust workshop cleanup: game is currently running');
+      }
+      return res;
+    } catch (err) {
+      logger.error('[Cleaner] cleanRustWorkshop error:', err?.message || err);
+      return { success: false, error: err?.message || 'Failed to clean Rust workshop' };
+    }
+  });
+
+  ipcMain.handle('cleaner:cleanRecycleBin', async () => {
+    try {
+      const rustPath = resolveEffectiveRustPath();
+      const res = await cleanRecycleBin({
+        rustPath,
+        nativeHelperPath: getNativeHelperPath()
+      });
+      if (res.success) {
+        logger.info(`[Cleaner] Emptied Windows Recycle Bin: freed=${res.freedBytes} bytes, deleted=${res.deletedCount}`);
+      } else if (res.blockedByGame) {
+        logger.warn('[Cleaner] Blocked Recycle Bin cleanup: game is currently running');
+      }
+      return res;
+    } catch (err) {
+      logger.error('[Cleaner] cleanRecycleBin error:', err?.message || err);
+      return { success: false, error: err?.message || 'Failed to empty Recycle Bin' };
+    }
+  });
+
+  ipcMain.handle('cleaner:cleanSafeCache', async (_event, ids) => {
+    try {
+      const rustPath = resolveEffectiveRustPath();
+      const res = await cleanSafeCache({ rustPath, ids });
+      if (res.success) {
+        logger.info(`[Cleaner] Cleaned safe caches [${(res.cleanedIds || []).join(', ')}]: freed=${res.freedBytes} bytes, deleted=${res.deletedCount}, skipped=${res.skippedCount}`);
+      } else if (res.blockedByGame) {
+        logger.warn('[Cleaner] Blocked safe cache cleanup: game is currently running');
+      }
+      return res;
+    } catch (err) {
+      logger.error('[Cleaner] cleanSafeCache error:', err?.message || err);
+      return { success: false, error: err?.message || 'Failed to clean safe cache' };
+    }
+  });
+
+  ipcMain.handle('cleaner:openGameFolder', async (_event, targetPath) => {
+    try {
+      const rustPath = resolveEffectiveRustPath();
+      const validated = await validateSteamGamePath(targetPath, rustPath);
+      if (!validated) {
+        logger.warn('[Cleaner] Blocked openGameFolder for unauthorized or missing path:', targetPath);
+        return false;
+      }
+      const errMsg = await shell.openPath(validated);
+      return !errMsg;
+    } catch (err) {
+      logger.error('[Cleaner] openGameFolder error:', err?.message || err);
+      return false;
+    }
+  });
+
+  ipcMain.handle('cleaner:uninstallSteamApp', async (_event, appid) => {
+    try {
+      const validId = validateSteamAppId(appid);
+      if (!validId) {
+        logger.warn('[Cleaner] Blocked uninstallSteamApp for invalid appid:', appid);
+        return false;
+      }
+      await shell.openExternal(`steam://uninstall/${validId}`);
+      return true;
+    } catch (err) {
+      logger.error('[Cleaner] uninstallSteamApp error:', err?.message || err);
+      return false;
+    }
   });
 
   ipcMain.handle('config:fileExists', (event, fullPath) => {

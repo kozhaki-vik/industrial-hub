@@ -59,6 +59,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     removeKey: () => ipcRenderer.invoke('dev:removeKey'),
     signChallenge: (payload) => ipcRenderer.invoke('dev:signChallenge', payload)
   },
+  system: {
+    isAnyGameRunning: () => ipcRenderer.invoke('system:isAnyGameRunning')
+  },
+  cleaner: {
+    scan: () => ipcRenderer.invoke('cleaner:scan'),
+    cleanRustMaps: () => ipcRenderer.invoke('cleaner:cleanRustMaps'),
+    cleanRustWorkshop: () => ipcRenderer.invoke('cleaner:cleanRustWorkshop'),
+    cleanRecycleBin: () => ipcRenderer.invoke('cleaner:cleanRecycleBin'),
+    cleanSafeCache: (ids) => ipcRenderer.invoke('cleaner:cleanSafeCache', ids),
+    openGameFolder: (targetPath) => ipcRenderer.invoke('cleaner:openGameFolder', targetPath),
+    uninstallSteamApp: (appid) => ipcRenderer.invoke('cleaner:uninstallSteamApp', appid)
+  },
   ipcRenderer: {
     invoke: (channel, ...args) => {
         const ALLOWED_CHANNELS = [
@@ -74,7 +86,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
             'app:getStartMinimizedToTray', 'app:setStartMinimizedToTray',
             'assets:sync',
             'logs:openFolder', 'logs:getRecent',
-            'dev:saveKey', 'dev:getKey', 'dev:hasKey', 'dev:removeKey', 'dev:signChallenge'
+            'dev:saveKey', 'dev:getKey', 'dev:hasKey', 'dev:removeKey', 'dev:signChallenge',
+            'system:isAnyGameRunning',
+            'cleaner:scan', 'cleaner:cleanRustMaps', 'cleaner:cleanRustWorkshop',
+            'cleaner:cleanRecycleBin', 'cleaner:cleanSafeCache',
+            'cleaner:openGameFolder', 'cleaner:uninstallSteamApp'
         ];
         if (!ALLOWED_CHANNELS.includes(channel)) {
             console.error(`Blocked IPC invoke to unauthorized channel: ${channel}`);

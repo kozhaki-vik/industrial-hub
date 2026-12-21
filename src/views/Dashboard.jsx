@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, Map, Monitor, MonitorPlay, Keyboard, Users, Zap } from 'lucide-react';
+import { LayoutDashboard, Map, Monitor, MonitorPlay, Keyboard, Users, Zap, HardDrive } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import Card from '../components/Card';
@@ -65,6 +65,13 @@ export default function Dashboard() {
           icon={MonitorPlay}
           onClick={() => navigate('/graphics')}
           isGlowing={glowTarget === '/graphics'}
+        />
+        <Card 
+          title={t('cleaner_title')}
+          description={t('cleaner_desc')}
+          icon={HardDrive}
+          onClick={() => navigate('/cleaner')}
+          isGlowing={glowTarget === '/cleaner'}
         />
         <Card 
           title={t('monuments_title')}

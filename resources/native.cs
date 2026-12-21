@@ -14,6 +14,10 @@
 // 2. Global Shortcuts:
 //    Handled directly and securely in the main application via standard OS RegisterHotKey
 //    (no background hooks, no text capture, 100% compliant with AV and code signing guidelines).
+//
+// 3. Windows Recycle Bin Utilities:
+//    Uses standard Win32 Shell API (SHQueryRecycleBinW, SHEmptyRecycleBinW in shell32.dll)
+//    to query Recycle Bin size/item count and empty it when explicitly requested by the user.
 // =========================================================================================
 
 using System;
@@ -77,6 +81,68 @@ public class GammaController {
     }
 }
 
+public class RecycleBinController {
+    private const uint SHERB_NOCONFIRMATION = 0x00000001;
+    private const uint SHERB_NOPROGRESSUI = 0x00000002;
+    private const uint SHERB_NOSOUND = 0x00000004;
+    private const int E_UNEXPECTED = unchecked((int)0x8000FFFF);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SHQUERYRBINFO64 {
+        public uint cbSize;
+        public long i64Size;
+        public long i64NumItems;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    private struct SHQUERYRBINFO32 {
+        public uint cbSize;
+        public long i64Size;
+        public long i64NumItems;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHQueryRecycleBinW")]
+    private static extern int SHQueryRecycleBin64(string pszRootPath, ref SHQUERYRBINFO64 pSHQueryRBInfo);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHQueryRecycleBinW")]
+    private static extern int SHQueryRecycleBin32(string pszRootPath, ref SHQUERYRBINFO32 pSHQueryRBInfo);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "SHEmptyRecycleBinW")]
+    private static extern int SHEmptyRecycleBin(IntPtr hwnd, string pszRootPath, uint dwFlags);
+
+    public static int Query(out long sizeBytes, out long itemCount) {
+        if (IntPtr.Size == 8) {
+            var info = new SHQUERYRBINFO64();
+            info.cbSize = (uint)Marshal.SizeOf(typeof(SHQUERYRBINFO64));
+            int hr = SHQueryRecycleBin64(null, ref info);
+            sizeBytes = hr == 0 ? info.i64Size : 0;
+            itemCount = hr == 0 ? info.i64NumItems : 0;
+            return hr;
+        } else {
+            var info = new SHQUERYRBINFO32();
+            info.cbSize = (uint)Marshal.SizeOf(typeof(SHQUERYRBINFO32));
+            int hr = SHQueryRecycleBin32(null, ref info);
+            sizeBytes = hr == 0 ? info.i64Size : 0;
+            itemCount = hr == 0 ? info.i64NumItems : 0;
+            return hr;
+        }
+    }
+
+    public static int Empty() {
+        long sizeBytes;
+        long itemCount;
+        int qhr = Query(out sizeBytes, out itemCount);
+        if (qhr == 0 && itemCount == 0 && sizeBytes == 0) {
+            return 0;
+        }
+        int hr = SHEmptyRecycleBin(IntPtr.Zero, null, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND);
+        if (hr == 0 || hr == E_UNEXPECTED) {
+            return 0;
+        }
+        return hr;
+    }
+}
+
 public class Program {
     public static void Main(string[] args) {
         if (args.Length == 0) return;
@@ -118,6 +184,22 @@ public class Program {
                     screens.Add("{\"DeviceName\":\"" + s.DeviceName.Replace("\\", "\\\\") + "\",\"Primary\":" + (s.Primary ? "true" : "false") + "}");
                 }
                 Console.WriteLine("[" + string.Join(",", screens.ToArray()) + "]");
+            } else if (command == "recycle-info") {
+                long sizeBytes;
+                long itemCount;
+                int hr = RecycleBinController.Query(out sizeBytes, out itemCount);
+                if (hr == 0) {
+                    Console.WriteLine("{\"sizeBytes\":" + sizeBytes + ",\"itemCount\":" + itemCount + "}");
+                } else {
+                    Console.WriteLine("{\"sizeBytes\":0,\"itemCount\":0,\"error\":\"HRESULT 0x" + hr.ToString("X8") + "\"}");
+                }
+            } else if (command == "recycle-empty") {
+                int hr = RecycleBinController.Empty();
+                if (hr == 0) {
+                    Console.WriteLine("OK");
+                } else {
+                    Console.WriteLine("ERROR: 0x" + hr.ToString("X8"));
+                }
             } else if (command == "shortcut" || command == "listen" || command == "hook") {
                 // Deprecated in favor of native OS RegisterHotKey in main app process
                 Console.WriteLine("OK");
