@@ -1590,6 +1590,8 @@
   "elec_schemes_photo_err_generic": "Не удалось импортировать схему. Попробуйте более чёткий скриншот или добавьте подсказку.",
   "elec_schemes_photo_retry_btn": "Попробовать другое фото",
   "elec_schemes_close": "Закрыть",
+  "elec_schemes_video_guide": "Видео-гайд",
+  "elec_schemes_video_guide_author": "Видео-гайд ({{author}})",
   "error": "Ошибка",
   "error_boundary_btn": "Вернуться в главное меню",
   "error_boundary_desc": "Произошла непредвиденная ошибка. Приложение смогло перехватить её, чтобы вы могли безопасно вернуться в главное меню.",

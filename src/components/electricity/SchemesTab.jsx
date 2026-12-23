@@ -16,6 +16,8 @@ import {
   Loader2,
   FolderOpen,
   Cable,
+  PlayCircle,
+  ExternalLink,
 } from 'lucide-react';
 import { SCHEME_CATEGORIES, DEFAULT_SCHEMES } from '../../data/defaultSchemes';
 import { getComponentById } from '../../data/rustElectricComponents';
@@ -41,6 +43,19 @@ function formatCountLabel(t, key, fallback, count) {
   if (/\{\{/.test(txt)) return `${fallback}: ${count}`;
   if (txt.includes(String(count))) return txt;
   return `${txt}: ${count}`;
+}
+
+function getSafeVideoUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 export default function SchemesTab() {
@@ -162,6 +177,10 @@ export default function SchemesTab() {
 
       const catObj = categoryMap[scheme.category];
       if (catObj && getLocalizedText(catObj.label, lang).toLowerCase().includes(q)) {
+        return true;
+      }
+
+      if (typeof scheme.sourceVideo?.author === 'string' && scheme.sourceVideo.author.toLowerCase().includes(q)) {
         return true;
       }
 
@@ -384,6 +403,16 @@ export default function SchemesTab() {
     };
   };
 
+  const handleOpenExternalVideo = useCallback((rawUrl) => {
+    const safeUrl = getSafeVideoUrl(rawUrl);
+    if (!safeUrl) return;
+    if (window.electronAPI?.shell?.openExternal) {
+      window.electronAPI.shell.openExternal(safeUrl);
+    } else {
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+    }
+  }, []);
+
   const unitH = t('elec_schemes_unit_h', 'ч');
   const unitM = t('elec_schemes_unit_m', 'мин');
 
@@ -391,6 +420,17 @@ export default function SchemesTab() {
   const selectedDiff = selectedScheme ? getDifficultyMeta(selectedScheme.difficulty) : null;
   const selectedSource = selectedScheme ? getSourceMeta(selectedScheme.source) : null;
   const SelectedSourceIcon = selectedSource?.icon || ShieldCheck;
+  const selectedVideoUrl = getSafeVideoUrl(selectedScheme?.sourceVideo?.url);
+  const selectedVideoAuthor =
+    typeof selectedScheme?.sourceVideo?.author === 'string'
+      ? selectedScheme.sourceVideo.author.trim()
+      : '';
+  const videoGuideLabel = selectedVideoAuthor
+    ? t('elec_schemes_video_guide_author', {
+        author: selectedVideoAuthor,
+        defaultValue: `Видео-гайд (${selectedVideoAuthor})`,
+      })
+    : t('elec_schemes_video_guide', { defaultValue: 'Видео-гайд' });
 
   const selectedAutonomy = activeMetrics?.power?.autonomyFormatted
     ? activeMetrics.power.autonomyFormatted.hours > 0
@@ -697,6 +737,19 @@ export default function SchemesTab() {
 
                   {/* Admin / Owner Actions */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {selectedVideoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenExternalVideo(selectedVideoUrl)}
+                        title={selectedVideoUrl}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 hover:border-red-500/45 text-red-700 dark:text-red-300 text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <PlayCircle className="w-3.5 h-3.5 shrink-0 text-red-500" />
+                        <span>{videoGuideLabel}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
+                      </button>
+                    )}
+
                     {isAdminMode && selectedScheme.source !== 'catalog' && (
                       <button
                         type="button"
