@@ -1,7 +1,7 @@
 const electron = window.electronAPI ? window.electronAPI : null;
 
 import { getConfigKey } from '../services/store';
-import { compareSemver } from './semver';
+import { compareSemver, isStableVersion } from './semver';
 
 let isUpdating = false;
 let isFirstCheck = true;
@@ -37,10 +37,51 @@ export async function checkUpdates(addLog = () => {}, force = false) {
 
   try {
     const repos = ['kozhaki-vik/industrial-hub', 'kozhaki-vik/industrial-hub-releases'];
-    for (const repo of repos) {
-      const ghApiUrl = `https://api.github.com/repos/${repo}/releases?per_page=15&t=${Date.now()}`;
 
+    const pickPortableAsset = (release) => {
+      if (!release || !release.tag_name) return null;
+      const tagVersion = release.tag_name.replace(/^v/, '');
+      // STRICTLY pick the standalone/portable executable for in-place auto-update.
+      // NEVER select Setup or installer binaries for background in-place updates!
+      const asset = release.assets
+        ? release.assets.find(a => a.name.endsWith('.exe') && !a.name.toLowerCase().includes('setup') && !a.name.toLowerCase().includes('unins'))
+        : null;
+      if (tagVersion && asset && asset.browser_download_url) {
+        return {
+          version: tagVersion,
+          clientUrl: asset.browser_download_url,
+          isPreRelease: !!release.prerelease
+        };
+      }
+      return null;
+    };
+
+    for (const repo of repos) {
       try {
+        if (channel === 'main') {
+          // Stable branch: first query /releases/latest so stable X.Y.0 is found even when >15 pre-releases exist above it
+          try {
+            const latestRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest?t=${Date.now()}`, { cache: 'no-store' });
+            if (latestRes.ok) {
+              const rel = await latestRes.json();
+              if (rel && !rel.draft && !rel.prerelease && isStableVersion(rel.tag_name)) {
+                const picked = pickPortableAsset(rel);
+                if (picked) {
+                  serverData = picked;
+                  addLog(`GitHub API (/releases/latest) success! Found stable version ${picked.version} from ${repo}`);
+                  break;
+                }
+              }
+            } else {
+              addLog(`GitHub API (${repo}/releases/latest) returned ${latestRes.status}`);
+            }
+          } catch (latestErr) {
+            addLog(`GitHub /releases/latest failed for ${repo}: ${latestErr.message}`);
+          }
+        }
+
+        const perPage = channel === 'main' ? 100 : 30;
+        const ghApiUrl = `https://api.github.com/repos/${repo}/releases?per_page=${perPage}&t=${Date.now()}`;
         const ghRes = await fetch(ghApiUrl, { cache: 'no-store' });
         if (ghRes.ok) {
           let ghData = await ghRes.json();
@@ -49,8 +90,8 @@ export async function checkUpdates(addLog = () => {}, force = false) {
           if (Array.isArray(ghData)) {
             const nonDrafts = ghData.filter(r => r && !r.draft);
             if (channel === 'main') {
-              // Stable branch: ONLY stable (non-prerelease) releases are allowed. Never download test pre-releases.
-              const stables = nonDrafts.filter(r => !r.prerelease);
+              // Stable branch: ONLY stable (non-prerelease X.Y.0) releases are allowed. Never download test pre-releases.
+              const stables = nonDrafts.filter(r => !r.prerelease && isStableVersion(r.tag_name));
               stables.sort((a, b) => compareSemver((b.tag_name || '').replace(/^v/, ''), (a.tag_name || '').replace(/^v/, '')));
               candidateReleases = stables;
             } else {
@@ -61,23 +102,11 @@ export async function checkUpdates(addLog = () => {}, force = false) {
           }
 
           for (const release of candidateReleases) {
-            if (release && release.tag_name) {
-              const tagVersion = release.tag_name.replace(/^v/, '');
-              // STRICTLY pick the standalone/portable executable for in-place auto-update.
-              // NEVER select Setup or installer binaries for background in-place updates!
-              const asset = release.assets
-                ? release.assets.find(a => a.name.endsWith('.exe') && !a.name.toLowerCase().includes('setup') && !a.name.toLowerCase().includes('unins'))
-                : null;
-
-              if (tagVersion && asset && asset.browser_download_url) {
-                serverData = {
-                  version: tagVersion,
-                  clientUrl: asset.browser_download_url,
-                  isPreRelease: !!release.prerelease
-                };
-                addLog(`GitHub API success! Found version ${tagVersion}${release.prerelease ? ' (Pre-release)' : ''} from ${repo}`);
-                break;
-              }
+            const picked = pickPortableAsset(release);
+            if (picked) {
+              serverData = picked;
+              addLog(`GitHub API success! Found version ${picked.version}${picked.isPreRelease ? ' (Pre-release)' : ''} from ${repo}`);
+              break;
             }
           }
 

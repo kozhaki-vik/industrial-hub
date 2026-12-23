@@ -3222,5 +3222,21 @@
   "header_downloading_update": "Загрузка обновления: {{percent}}%",
   "rust_modal_invalid_dir": "Выбранная папка не является установленной папкой Rust (не найден RustClient.exe)",
   "dev_key_electron_only": "Сохранение ключа разработчика доступно только в настольном приложении.",
-  "dev_key_saved_placeholder": "Ключ сохранён в DPAPI — введите новый для замены..."
+  "dev_key_saved_placeholder": "Ключ сохранён в DPAPI — введите новый для замены...",
+  "convCatTools": "Инструменты",
+  "conv_tab_shared": "Общие",
+  "conv_tab_personal": "Личные",
+  "conv_view_tabs_tooltip": "Общие — стандартный облачный каталог. Нажмите «Добавить» на нужных шаблонах, чтобы перенести их в Личные, или создайте свои.",
+  "conv_add_to_personal": "Добавить в личные",
+  "conv_remove_from_personal": "Убрать из личных",
+  "conv_personal_empty_title": "В «Личных» пока пусто",
+  "conv_personal_empty_desc": "Нажмите «Добавить» на нужных шаблонах во вкладке «Общие» или создайте собственный шаблон.",
+  "conv_go_to_shared": "Перейти в «Общие»",
+  "conv_catalog_refreshed": "Общий каталог обновлён",
+  "conv_catalog_up_to_date": "Используется актуальный встроенный каталог",
+  "conv_official_dev_tooltip": "Стандартный шаблон от разработчика (закреплён в рекомендациях)",
+  "conv_add_short": "Добавить",
+  "conv_remove_short": "Убрать",
+  "conv_refresh_catalog": "Обновить общий каталог",
+  "conv_share_empty": "В «Личных» нет шаблонов для экспорта"
 }

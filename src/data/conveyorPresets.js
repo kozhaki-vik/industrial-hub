@@ -1,217 +1,203 @@
-/**
- * Conveyor Preset Profiles skeleton (Solo / Squad / Clan).
- * Minimal valid starter boxes are included so profile switching works end-to-end;
- * full curated item lists will be filled in later.
- */
+import {
+  CONVEYOR_CATALOG_UPDATED_AT,
+  CONVEYOR_CATALOG_VERSION,
+  defaultCategories,
+  defaultConveyors,
+} from './defaultConveyors.js';
 
-export const CONVEYOR_PRESET_PROFILES = [
+export const CONVEYOR_CATALOG_URL =
+  'https://industrial-hub.duckdns.org/api/conveyors/catalog';
+
+export const CONVEYOR_VIEW_TABS = [
   {
-    id: 'solo',
-    labelKey: 'conv_preset_solo',
-    descKey: 'conv_preset_solo_desc',
-    labelRu: 'Соло',
-    labelUa: 'Соло',
-    labelEn: 'Solo',
-    categories: [
-      { id: 'preset_solo_weapons', label: 'Оружие', labelUa: 'Зброя', labelEn: 'Weapons' },
-      { id: 'preset_solo_attire', label: 'Одежда', labelUa: 'Одяг', labelEn: 'Attire' },
-    ],
-    templates: [
-      {
-        id: 'preset_solo_box_weapons',
-        title: 'Оружие (Соло)',
-        titleUa: 'Зброя (Соло)',
-        titleEn: 'Weapons (Solo)',
-        categoryId: 'preset_solo_weapons',
-        isFavorite: false,
-        sortOrder: 0,
-        copyCount: 0,
-        items: [
-          { itemShortname: 'rifle.ak', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'smg.thompson', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'pistol.semiauto', min: 0, max: 0, buffer: 0 },
-        ],
-      },
-      {
-        id: 'preset_solo_box_attire',
-        title: 'Одежда (Соло)',
-        titleUa: 'Одяг (Соло)',
-        titleEn: 'Attire (Solo)',
-        categoryId: 'preset_solo_attire',
-        isFavorite: false,
-        sortOrder: 1,
-        copyCount: 0,
-        items: [
-          { itemShortname: 'hazmatsuit', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'roadsign.jacket', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'coffeecan.helmet', min: 0, max: 0, buffer: 0 },
-        ],
-      },
-    ],
+    id: 'shared',
+    labelKey: 'conv_tab_shared',
+    fallbackRu: 'Общие',
+    fallbackUa: 'Загальні',
+    fallbackEn: 'Shared',
   },
   {
-    id: 'squad',
-    labelKey: 'conv_preset_squad',
-    descKey: 'conv_preset_squad_desc',
-    labelRu: 'Пачка',
-    labelUa: 'Пачка',
-    labelEn: 'Squad',
-    categories: [
-      { id: 'preset_squad_t3', label: 'Тир-3', labelUa: 'Тір-3', labelEn: 'Tier-3' },
-      { id: 'preset_squad_t2', label: 'Тир-2', labelUa: 'Тір-2', labelEn: 'Tier-2' },
-      { id: 'preset_squad_t1', label: 'Тир-1', labelUa: 'Тір-1', labelEn: 'Tier-1' },
-    ],
-    templates: [
-      {
-        id: 'preset_squad_box_t3',
-        title: 'Тир-3 (Пачка)',
-        titleUa: 'Тір-3 (Пачка)',
-        titleEn: 'Tier-3 (Squad)',
-        categoryId: 'preset_squad_t3',
-        isFavorite: false,
-        sortOrder: 0,
-        copyCount: 0,
-        items: [
-          { itemShortname: 'rifle.ak', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'rifle.bolt', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'smg.mp5', min: 0, max: 0, buffer: 0 },
-        ],
-      },
-      {
-        id: 'preset_squad_box_t2',
-        title: 'Тир-2 (Пачка)',
-        titleUa: 'Тір-2 (Пачка)',
-        titleEn: 'Tier-2 (Squad)',
-        categoryId: 'preset_squad_t2',
-        isFavorite: false,
-        sortOrder: 1,
-        copyCount: 0,
-        items: [
-          { itemShortname: 'rifle.semiauto', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'smg.thompson', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'smg.2', min: 0, max: 0, buffer: 0 },
-        ],
-      },
-      {
-        id: 'preset_squad_box_t1',
-        title: 'Тир-1 (Пачка)',
-        titleUa: 'Тір-1 (Пачка)',
-        titleEn: 'Tier-1 (Squad)',
-        categoryId: 'preset_squad_t1',
-        isFavorite: false,
-        sortOrder: 2,
-        copyCount: 0,
-        items: [
-          { itemShortname: 'pistol.revolver', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'shotgun.double', min: 0, max: 0, buffer: 0 },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'clan',
-    labelKey: 'conv_preset_clan',
-    descKey: 'conv_preset_clan_desc',
-    labelRu: 'Клан',
-    labelUa: 'Клан',
-    labelEn: 'Clan',
-    categories: [
-      { id: 'preset_clan_helmets', label: 'Шлемы', labelUa: 'Шоломи', labelEn: 'Helmets' },
-      { id: 'preset_clan_chests', label: 'Нагрудники', labelUa: 'Нагрудники', labelEn: 'Chest Armor' },
-    ],
-    templates: [
-      {
-        id: 'preset_clan_box_helmets',
-        title: 'Шлемы (Клан)',
-        titleUa: 'Шоломи (Клан)',
-        titleEn: 'Helmets (Clan)',
-        categoryId: 'preset_clan_helmets',
-        isFavorite: false,
-        sortOrder: 0,
-        copyCount: 0,
-        items: [
-          { itemShortname: 'metal.facemask', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'coffeecan.helmet', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'heavy.plate.helmet', min: 0, max: 0, buffer: 0 },
-        ],
-      },
-      {
-        id: 'preset_clan_box_chests',
-        title: 'Нагрудники (Клан)',
-        titleUa: 'Нагрудники (Клан)',
-        titleEn: 'Chest Armor (Clan)',
-        categoryId: 'preset_clan_chests',
-        isFavorite: false,
-        sortOrder: 1,
-        copyCount: 0,
-        items: [
-          { itemShortname: 'metal.plate.torso', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'roadsign.jacket', min: 0, max: 0, buffer: 0 },
-          { itemShortname: 'heavy.plate.jacket', min: 0, max: 0, buffer: 0 },
-        ],
-      },
-    ],
+    id: 'personal',
+    labelKey: 'conv_tab_personal',
+    fallbackRu: 'Личные',
+    fallbackUa: 'Особисті',
+    fallbackEn: 'Personal',
   },
 ];
 
-export function getPresetProfileById(id) {
-  return CONVEYOR_PRESET_PROFILES.find((p) => p.id === id) || null;
+const LEGACY_CATEGORY_ID_MAP = {
+  cat_1798062967130: 'tools',
+};
+
+const OFFICIAL_TEMPLATE_IDS = new Set(defaultConveyors.map((tpl) => String(tpl.id)));
+
+function mapCategoryId(id) {
+  if (typeof id !== 'string') return 'misc_category';
+  const trimmed = id.trim();
+  if (!trimmed) return 'misc_category';
+  return LEGACY_CATEGORY_ID_MAP[trimmed] || trimmed;
 }
 
-export function getLocalizedPresetCategoryLabel(cat, lang = 'ru') {
+function sanitizeCategory(cat) {
+  if (!cat || typeof cat !== 'object' || Array.isArray(cat)) return null;
+  const id = mapCategoryId(cat.id);
+  const label = typeof cat.label === 'string' ? cat.label.trim() : '';
+  if (!id || !label) return null;
+  const out = { id, label };
+  if (typeof cat.labelUa === 'string' && cat.labelUa.trim()) {
+    out.labelUa = cat.labelUa.trim();
+  }
+  if (typeof cat.labelEn === 'string' && cat.labelEn.trim()) {
+    out.labelEn = cat.labelEn.trim();
+  }
+  return out;
+}
+
+function sanitizeItem(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  const itemShortname =
+    typeof item.itemShortname === 'string' && item.itemShortname.trim()
+      ? item.itemShortname.trim()
+      : null;
+  const targetCategory =
+    typeof item.targetCategory === 'string' && item.targetCategory.trim()
+      ? item.targetCategory.trim()
+      : null;
+  if (!itemShortname && !targetCategory) return null;
+
+  const out = {};
+  if (itemShortname) out.itemShortname = itemShortname;
+  if (targetCategory) out.targetCategory = targetCategory;
+  if (item.targetCategoryId !== undefined && item.targetCategoryId !== null && Number.isFinite(Number(item.targetCategoryId))) {
+    out.targetCategoryId = Number(item.targetCategoryId);
+  }
+  out.min = Number.isFinite(Number(item.min)) ? Number(item.min) : 0;
+  out.max = Number.isFinite(Number(item.max)) ? Number(item.max) : 0;
+  out.buffer = Number.isFinite(Number(item.buffer)) ? Number(item.buffer) : 0;
+  return out;
+}
+
+function sanitizeTemplate(tpl, idx) {
+  if (!tpl || typeof tpl !== 'object' || Array.isArray(tpl)) return null;
+  const id = typeof tpl.id === 'string' && tpl.id.trim() ? tpl.id.trim() : '';
+  const title = typeof tpl.title === 'string' && tpl.title.trim() ? tpl.title.trim() : '';
+  const items = Array.isArray(tpl.items)
+    ? tpl.items.map(sanitizeItem).filter(Boolean)
+    : [];
+  if (!id || !title || items.length === 0) return null;
+
+  // Strip obsolete presetGroup and reset per-user stats for shared catalog items
+  const { presetGroup: _ignored, ...rest } = tpl;
+  const isOfficial = Boolean(tpl.isOfficial || OFFICIAL_TEMPLATE_IDS.has(id));
+  const authorType =
+    typeof tpl.authorType === 'string' && tpl.authorType.trim()
+      ? tpl.authorType.trim()
+      : (isOfficial ? 'developer' : 'community');
+  const out = {
+    ...rest,
+    id,
+    title,
+    categoryId: mapCategoryId(tpl.categoryId),
+    items,
+    isOfficial,
+    authorType,
+    isFavorite: false,
+    copyCount: 0,
+    sortOrder: Number.isFinite(Number(tpl.sortOrder)) ? Number(tpl.sortOrder) : idx,
+  };
+  if (typeof tpl.titleUa === 'string' && tpl.titleUa.trim()) {
+    out.titleUa = tpl.titleUa.trim();
+  }
+  if (typeof tpl.titleEn === 'string' && tpl.titleEn.trim()) {
+    out.titleEn = tpl.titleEn.trim();
+  }
+  return out;
+}
+
+export function normalizeCatalogPayload(payload) {
+  const fallback = {
+    version: CONVEYOR_CATALOG_VERSION,
+    updatedAt: CONVEYOR_CATALOG_UPDATED_AT,
+    categories: defaultCategories.map((c) => ({ ...c })),
+    templates: defaultConveyors.map((t, i) => ({
+      ...t,
+      categoryId: mapCategoryId(t.categoryId),
+      isOfficial: true,
+      authorType: t.authorType || 'developer',
+      isFavorite: false,
+      copyCount: 0,
+      sortOrder: Number.isFinite(Number(t.sortOrder)) ? Number(t.sortOrder) : i,
+      items: Array.isArray(t.items) ? t.items.map((item) => ({ ...item })) : [],
+    })),
+  };
+
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return fallback;
+  }
+
+  const rawCategories = Array.isArray(payload.categories) ? payload.categories : [];
+  const rawTemplates = Array.isArray(payload.templates) ? payload.templates : [];
+
+  const dedupedCats = [];
+  const seenCatIds = new Set();
+  for (const rawCat of rawCategories) {
+    const clean = sanitizeCategory(rawCat);
+    if (clean && !seenCatIds.has(clean.id)) {
+      seenCatIds.add(clean.id);
+      dedupedCats.push(clean);
+    }
+  }
+
+  const cleanTemplates = rawTemplates
+    .map((tpl, idx) => sanitizeTemplate(tpl, idx))
+    .filter(Boolean);
+
+  if (cleanTemplates.length === 0) {
+    return fallback;
+  }
+
+  const finalCategories = dedupedCats.length > 0 ? dedupedCats : fallback.categories;
+
+  return {
+    version:
+      typeof payload.version === 'string' && payload.version.trim()
+        ? payload.version.trim()
+        : CONVEYOR_CATALOG_VERSION,
+    updatedAt:
+      typeof payload.updatedAt === 'string' && payload.updatedAt.trim()
+        ? payload.updatedAt.trim()
+        : CONVEYOR_CATALOG_UPDATED_AT,
+    categories: finalCategories,
+    templates: cleanTemplates,
+  };
+}
+
+export async function fetchCloudConveyorCatalog({ timeoutMs = 8000 } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(CONVEYOR_CATALOG_URL, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || !data.success || !Array.isArray(data.templates) || data.templates.length === 0) {
+      return null;
+    }
+    return normalizeCatalogPayload(data);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function getLocalizedCategoryLabel(cat, lang = 'ru') {
   if (!cat) return '';
   const l = String(lang || 'ru').toLowerCase();
   if (l.startsWith('en') && cat.labelEn) return cat.labelEn;
   if ((l.startsWith('ua') || l.startsWith('uk')) && cat.labelUa) return cat.labelUa;
   return cat.label || '';
-}
-
-export function applyPresetProfile(
-  profileId,
-  mode = 'merge',
-  currentTemplates = [],
-  currentCategories = [],
-  _lang = 'ru'
-) {
-  const profile = getPresetProfileById(profileId);
-  if (!profile) {
-    return { templates: currentTemplates, categories: currentCategories };
-  }
-
-  const presetCats = profile.categories.map((c) => ({
-    id: c.id,
-    label: c.label,
-    labelUa: c.labelUa,
-    labelEn: c.labelEn,
-  }));
-
-  const presetTpls = profile.templates.map((tpl) => ({
-    ...tpl,
-    items: (tpl.items || []).map((i) => ({ ...i })),
-  }));
-
-  if (mode === 'replace') {
-    return {
-      templates: presetTpls,
-      categories: presetCats,
-    };
-  }
-
-  // Merge: add missing categories and templates without deleting user items
-  const existingCatIds = new Set((currentCategories || []).map((c) => c.id));
-  const mergedCats = [
-    ...presetCats.filter((c) => !existingCatIds.has(c.id)),
-    ...(currentCategories || []),
-  ];
-
-  const existingTplIds = new Set((currentTemplates || []).map((t) => t.id));
-  const mergedTpls = [
-    ...presetTpls.filter((t) => !existingTplIds.has(t.id)),
-    ...(currentTemplates || []),
-  ];
-
-  return {
-    templates: mergedTpls,
-    categories: mergedCats,
-  };
 }

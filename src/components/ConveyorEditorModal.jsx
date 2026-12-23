@@ -1,11 +1,31 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Save, Trash2, Search, Download } from 'lucide-react';
-import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import { itemsDB } from '../data/itemsDB';
+import { itemsDB, itemsByShortname } from '../data/itemsDB';
 import { RUST_ITEM_CATEGORIES, getRustCategoryById, getRustCategoryLabel } from '../data/rustCategories';
+import { getItemLimitPresets } from '../data/conveyorLimitPresets';
 import { scrollToAndHighlight } from '../utils/formValidation';
 import InfoTooltip from './InfoTooltip';
 import RustCategoryIcon from './RustCategoryIcon';
+
+function extractLimitValue(...candidates) {
+  for (const val of candidates) {
+    if (val !== undefined && val !== null && val !== '') {
+      const num = Number(val);
+      if (Number.isFinite(num) && num > 0) {
+        return String(Math.floor(num));
+      }
+    }
+  }
+  return '';
+}
+
+function toNonNegInt(value) {
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
+}
+
+const REORDER_MIME = 'application/x-conveyor-reorder';
 
 // --- Lightweight Virtual Scroll ---
 function VirtualList({ items, itemHeight, renderItem }) {
@@ -24,6 +44,12 @@ function VirtualList({ items, itemHeight, renderItem }) {
   }, []);
   
   const [scrollTop, setScrollTop] = useState(0);
+  useEffect(() => {
+    setScrollTop(0);
+    if (containerRef.current) {
+      containerRef.current.scrollTop = 0;
+    }
+  }, [items]);
   const totalHeight = items.length * itemHeight;
   
   const startIndex = Math.max(0, Math.floor(scrollTop / itemHeight) - 2);
@@ -96,7 +122,8 @@ function getMatchScore(query, item, lang) {
     }
   };
 
-  const name = lang === 'en' ? item.nameEn : item.nameRu;
+  const isEn = String(lang || 'ru').toLowerCase().startsWith('en');
+  const name = isEn ? item.nameEn : item.nameRu;
   checkText(name, 1.0);
   checkText(item.shortname, 0.8);
   if (item.aliases) {
@@ -106,10 +133,14 @@ function getMatchScore(query, item, lang) {
 }
 
 export default function ConveyorEditorModal({ t, lang, initialData, onClose, onSave, categories }) {
+  const normLang = String(lang || 'ru').toLowerCase();
+  const isEn = normLang.startsWith('en');
+  const isUa = normLang.startsWith('ua') || normLang.startsWith('uk');
+
   const getInitialTitle = () => {
     if (!initialData) return '';
-    if (lang === 'en' && initialData.titleEn) return initialData.titleEn;
-    if (lang === 'ua' && initialData.titleUa) return initialData.titleUa;
+    if (isEn && initialData.titleEn) return initialData.titleEn;
+    if (isUa && initialData.titleUa) return initialData.titleUa;
     return initialData.title || '';
   };
   const [title, setTitle] = useState(getInitialTitle());
@@ -120,9 +151,9 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
     if (Array.isArray(initialData.items)) {
       return initialData.items.map((i) => ({
         ...i,
-        min: (i.min === 0 || i.min === '0') ? '' : i.min,
-        max: (i.max === 0 || i.max === '0') ? '' : i.max,
-        buffer: (i.buffer === 0 || i.buffer === '0') ? '' : i.buffer
+        min: extractLimitValue(i.min, i.MinAmountInInput, i.minAmountInInput, i.Min),
+        max: extractLimitValue(i.max, i.MaxAmountInOutput, i.maxAmountInOutput, i.Max),
+        buffer: extractLimitValue(i.buffer, i.BufferAmount, i.bufferAmount, i.Buffer)
       }));
     }
     if (typeof initialData.items === 'string') {
@@ -134,12 +165,23 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
   const [selectedItems, setSelectedItems] = useState(getInitialItems());
   const [searchQuery, setSearchQuery] = useState('');
   const [leftTab, setLeftTab] = useState('items'); // 'items' | 'categories'
-  const [isReordering, setIsReordering] = useState(false);
+  const [draggedKey, setDraggedKey] = useState(null);
+  const [isTrashOver, setIsTrashOver] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [activeLimitPopover, setActiveLimitPopover] = useState(null);
+  const isReordering = draggedKey !== null;
   const [errorMsg, setErrorMsg] = useState('');
   const [highlightTitleError, setHighlightTitleError] = useState(false);
   const titleInputRef = useRef(null);
   const editorDropRef = useRef(null);
+  const draggedKeyRef = useRef(null);
+  const cardRefs = useRef(new Map());
+  const prevRectsRef = useRef(null);
+  const flipCleanupTimerRef = useRef(null);
+  const lastSwapAtRef = useRef(0);
+  const lastSwapTargetRef = useRef(null);
+  const popoverRef = useRef(null);
+  const activeInputRef = useRef(null);
   
   const maxLimit = 30;
   
@@ -157,45 +199,243 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
 
   const getEntryKey = (entry) => (entry?.targetCategory ? `cat:${entry.targetCategory}` : `item:${entry?.itemShortname || ''}`);
 
-  const handleDrop = useCallback((e) => {
-    e.preventDefault();
-    setIsDragOver(false);
-    
-    if (selectedItems.length >= maxLimit) return;
-    
-    try {
-      const data = e.dataTransfer.getData('application/json');
-      if (data) {
-        const parsed = JSON.parse(data);
-        if (parsed?.__type === 'rust_category' && parsed.key) {
-          setSelectedItems(prev => {
-            if (prev.some(i => i.targetCategory === parsed.key)) return prev;
-            return [...prev, { itemShortname: null, targetCategory: parsed.key, targetCategoryId: parsed.rustCategoryId, min: '', max: '', buffer: '' }];
-          });
-        } else if (parsed?.shortname && !selectedItems.some(i => i.itemShortname === parsed.shortname)) {
-          setSelectedItems(prev => [...prev, { itemShortname: parsed.shortname, min: '', max: '', buffer: '' }]);
-        }
+  const captureCardRects = useCallback(() => {
+    const rects = new Map();
+    cardRefs.current.forEach((el, key) => {
+      if (el) rects.set(key, el.getBoundingClientRect());
+    });
+    prevRectsRef.current = rects;
+  }, []);
+
+  useLayoutEffect(() => {
+    const prevRects = prevRectsRef.current;
+    prevRectsRef.current = null;
+    if (!prevRects || prevRects.size === 0) return;
+
+    const animated = [];
+    cardRefs.current.forEach((el, key) => {
+      if (!el || key === draggedKeyRef.current) return;
+      const prev = prevRects.get(key);
+      if (!prev) return;
+      const next = el.getBoundingClientRect();
+      const dx = prev.left - next.left;
+      const dy = prev.top - next.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+      el.style.transition = 'none';
+      el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      animated.push(el);
+    });
+
+    if (animated.length === 0) return;
+
+    // Single reflow to commit inverted positions
+    void animated[0].offsetWidth;
+
+    animated.forEach((el) => {
+      el.style.transition = 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)';
+      el.style.transform = 'translate3d(0, 0, 0)';
+    });
+
+    if (flipCleanupTimerRef.current) clearTimeout(flipCleanupTimerRef.current);
+    flipCleanupTimerRef.current = setTimeout(() => {
+      animated.forEach((el) => {
+        el.style.transition = '';
+        el.style.transform = '';
+      });
+      flipCleanupTimerRef.current = null;
+    }, 220);
+  }, [selectedItems]);
+
+  useEffect(() => {
+    return () => {
+      if (flipCleanupTimerRef.current) clearTimeout(flipCleanupTimerRef.current);
+    };
+  }, []);
+
+  // Dismiss limit preset popover on outside click or Escape
+  useEffect(() => {
+    if (!activeLimitPopover) return;
+    const handleMouseDown = (e) => {
+      if (popoverRef.current && popoverRef.current.contains(e.target)) return;
+      if (activeInputRef.current && activeInputRef.current.contains(e.target)) return;
+      setActiveLimitPopover(null);
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setActiveLimitPopover(null);
       }
-    } catch(err) {
-      console.error("Drop parsing error", err);
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [activeLimitPopover]);
+
+  const resetDragState = useCallback(() => {
+    draggedKeyRef.current = null;
+    lastSwapTargetRef.current = null;
+    lastSwapAtRef.current = 0;
+    setDraggedKey(null);
+    setIsTrashOver(false);
+    setIsDragOver(false);
+  }, []);
+
+  const parseDirectoryEntry = useCallback((rawJson) => {
+    if (!rawJson) return null;
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (parsed?.__type === 'rust_category' && parsed.key) {
+        return {
+          itemShortname: null,
+          targetCategory: parsed.key,
+          targetCategoryId: parsed.rustCategoryId,
+          min: '',
+          max: '',
+          buffer: ''
+        };
+      }
+      if (parsed?.shortname) {
+        return {
+          itemShortname: parsed.shortname,
+          min: '',
+          max: '',
+          buffer: ''
+        };
+      }
+    } catch (err) {
+      console.error('Drop parsing error', err);
     }
-  }, [selectedItems, maxLimit]);
+    return null;
+  }, []);
+
+  const getReorderSourceKey = useCallback((dataTransfer) => {
+    const raw = dataTransfer?.getData(REORDER_MIME);
+    if (raw) return raw;
+    return draggedKeyRef.current;
+  }, []);
+
+  const handleCardDragOver = useCallback((e, targetKey) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const sourceKey = draggedKeyRef.current;
+    e.dataTransfer.dropEffect = sourceKey ? 'move' : 'copy';
+    if (!sourceKey || sourceKey === targetKey) return;
+
+    const now = Date.now();
+    if (lastSwapTargetRef.current === targetKey && now - lastSwapAtRef.current < 160) {
+      return;
+    }
+
+    lastSwapTargetRef.current = targetKey;
+    lastSwapAtRef.current = now;
+    captureCardRects();
+    setSelectedItems((prev) => {
+      const fromIdx = prev.findIndex((i) => getEntryKey(i) === sourceKey);
+      const toIdx = prev.findIndex((i) => getEntryKey(i) === targetKey);
+      if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  }, [captureCardRects]);
+
+  const handleDropOnContainer = useCallback((e) => {
+    e.preventDefault();
+    const sourceKey = getReorderSourceKey(e.dataTransfer);
+    if (sourceKey) {
+      resetDragState();
+      return;
+    }
+
+    const entry = parseDirectoryEntry(e.dataTransfer.getData('application/json'));
+    if (entry) {
+      const entryKey = getEntryKey(entry);
+      captureCardRects();
+      setSelectedItems((prev) => {
+        if (prev.length >= maxLimit || prev.some((i) => getEntryKey(i) === entryKey)) return prev;
+        return [...prev, entry];
+      });
+    }
+    resetDragState();
+  }, [getReorderSourceKey, parseDirectoryEntry, captureCardRects, maxLimit, resetDragState]);
+
+  const handleDropOnCard = useCallback((e, targetIdx) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const sourceKey = getReorderSourceKey(e.dataTransfer);
+    if (sourceKey) {
+      // Live reorder already placed the item on dragOver
+      resetDragState();
+      return;
+    }
+
+    const entry = parseDirectoryEntry(e.dataTransfer.getData('application/json'));
+    if (entry) {
+      const entryKey = getEntryKey(entry);
+      captureCardRects();
+      setSelectedItems((prev) => {
+        if (prev.length >= maxLimit || prev.some((i) => getEntryKey(i) === entryKey)) return prev;
+        const next = [...prev];
+        next.splice(targetIdx, 0, entry);
+        return next;
+      });
+    }
+    resetDragState();
+  }, [getReorderSourceKey, parseDirectoryEntry, captureCardRects, maxLimit, resetDragState]);
+
+  const handleDropOnTrash = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const sourceKey = getReorderSourceKey(e.dataTransfer);
+    if (sourceKey) {
+      captureCardRects();
+      setSelectedItems((prev) => prev.filter((i) => getEntryKey(i) !== sourceKey));
+    }
+    resetDragState();
+  }, [getReorderSourceKey, captureCardRects, resetDragState]);
+
+  const openLimitPopover = useCallback((e, selItem, entryKey, field) => {
+    if (selItem?.targetCategory) {
+      setActiveLimitPopover(null);
+      return;
+    }
+    const presets = getItemLimitPresets(selItem?.itemShortname);
+    if (!presets || presets.length === 0) {
+      setActiveLimitPopover(null);
+      return;
+    }
+    activeInputRef.current = e.currentTarget;
+    const rect = e.currentTarget.getBoundingClientRect();
+    setActiveLimitPopover({
+      entryKey,
+      field,
+      presets,
+      rect: {
+        top: rect.top,
+        bottom: rect.bottom,
+        left: rect.left,
+        width: rect.width
+      }
+    });
+  }, []);
 
   useEffect(() => {
     const handlePaste = (e) => {
       const pasteData = e.clipboardData?.getData('text');
-      if (!pasteData) return;
-      
+      if (!pasteData || !pasteData.trim().startsWith('[')) return;
+
       try {
         const parsed = JSON.parse(pasteData);
         if (Array.isArray(parsed)) {
-          const mappedItems = parsed.map(i => {
-            let minVal = i.min !== undefined ? i.min : i.Min;
-            let maxVal = i.max !== undefined ? i.max : i.Max;
-            let bufferVal = i.buffer !== undefined ? i.buffer : (i.BufferAmount !== undefined ? i.BufferAmount : i.Buffer);
-            if (minVal === 0 || minVal === '0') minVal = '';
-            if (maxVal === 0 || maxVal === '0') maxVal = '';
-            if (bufferVal === 0 || bufferVal === '0') bufferVal = '';
+          const mappedItems = parsed.map((i) => {
+            if (!i || typeof i !== 'object') return null;
+            const minVal = extractLimitValue(i.MinAmountInInput, i.minAmountInInput, i.min, i.Min);
+            const maxVal = extractLimitValue(i.MaxAmountInOutput, i.maxAmountInOutput, i.max, i.Max);
+            const bufferVal = extractLimitValue(i.BufferAmount, i.bufferAmount, i.buffer, i.Buffer);
+            const isBlueprint = Boolean(i.isBlueprint || i.IsBlueprint);
             const rawCat = i.TargetCategory !== undefined ? i.TargetCategory : i.targetCategoryId;
             if (rawCat !== null && rawCat !== undefined && rawCat !== '') {
               const rustCat = getRustCategoryById(rawCat);
@@ -206,36 +446,49 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
                   targetCategoryId: rustCat.rustCategoryId,
                   min: minVal,
                   max: maxVal,
-                  buffer: bufferVal
+                  buffer: bufferVal,
+                  ...(isBlueprint ? { isBlueprint: true } : {})
                 };
               }
             }
+            const rawName = String(i.itemShortname || i.TargetItemName || '').trim();
+            if (!rawName) return null;
+            const lowerName = rawName.toLowerCase();
+            const dbItem = itemsByShortname.get(rawName) || itemsDB.find((db) => db.shortname.toLowerCase() === lowerName);
+            if (!dbItem) return null;
             return {
-              itemShortname: i.itemShortname || i.TargetItemName,
+              itemShortname: dbItem.shortname,
               min: minVal,
               max: maxVal,
-              buffer: bufferVal
+              buffer: bufferVal,
+              ...(isBlueprint ? { isBlueprint: true } : {})
             };
-          });
-          
-          const validItems = mappedItems.filter(i =>
-            (i.targetCategory) ||
-            (i.itemShortname && itemsDB.some(db => db.shortname === i.itemShortname))
-          );
-          
-          if (validItems.length > 0) {
-            setSelectedItems(prev => {
+          }).filter(Boolean);
+
+          if (mappedItems.length > 0) {
+            e.preventDefault();
+            setSelectedItems((prev) => {
               const newItems = [...prev];
-              validItems.forEach(vi => {
+              mappedItems.forEach((vi) => {
                 const viKey = getEntryKey(vi);
-                if (!newItems.some(existing => getEntryKey(existing) === viKey) && newItems.length < maxLimit) {
+                const existingIdx = newItems.findIndex((existing) => getEntryKey(existing) === viKey);
+                if (existingIdx >= 0) {
+                  newItems[existingIdx] = {
+                    ...newItems[existingIdx],
+                    min: vi.min,
+                    max: vi.max,
+                    buffer: vi.buffer,
+                    ...(vi.isBlueprint ? { isBlueprint: true } : {})
+                  };
+                } else if (newItems.length < maxLimit) {
                   newItems.push({
                     itemShortname: vi.targetCategory ? null : vi.itemShortname,
                     targetCategory: vi.targetCategory || undefined,
                     targetCategoryId: vi.targetCategory ? vi.targetCategoryId : undefined,
                     min: vi.min ?? '',
                     max: vi.max ?? '',
-                    buffer: vi.buffer ?? ''
+                    buffer: vi.buffer ?? '',
+                    ...(vi.isBlueprint ? { isBlueprint: true } : {})
                   });
                 }
               });
@@ -243,14 +496,14 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
             });
           }
         }
-      } catch (err) {
-        console.error("Paste parsing error", err);
+      } catch {
+        // Ignore invalid JSON pasted by user
       }
     };
-    
+
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
-  }, []);
+  }, [maxLimit]);
 
   const handleSave = () => {
     if (!title.trim()) {
@@ -277,16 +530,18 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
           itemShortname: null,
           targetCategory: i.targetCategory,
           targetCategoryId: Number(i.targetCategoryId),
-          min: i.min === '' ? 0 : Number(i.min),
-          max: i.max === '' ? 0 : Number(i.max),
-          buffer: i.buffer === '' || i.buffer === undefined ? 0 : Number(i.buffer)
+          min: toNonNegInt(i.min),
+          max: toNonNegInt(i.max),
+          buffer: toNonNegInt(i.buffer),
+          ...(i.isBlueprint ? { isBlueprint: true } : {})
         };
       }
       return {
         itemShortname: i.itemShortname,
-        min: i.min === '' ? 0 : Number(i.min),
-        max: i.max === '' ? 0 : Number(i.max),
-        buffer: i.buffer === '' || i.buffer === undefined ? 0 : Number(i.buffer)
+        min: toNonNegInt(i.min),
+        max: toNonNegInt(i.max),
+        buffer: toNonNegInt(i.buffer),
+        ...(i.isBlueprint ? { isBlueprint: true } : {})
       };
     });
 
@@ -299,17 +554,21 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
       if (similarity < 0.5) newCopyCount = 0;
     }
 
-    onSave({
+    const savedTemplate = {
       id: initialData?.id || `tpl_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      title: lang === 'ru' ? title.trim() : (initialData?.title || title.trim()),
-      titleEn: lang === 'en' ? title.trim() : initialData?.titleEn,
-      titleUa: lang === 'ua' ? title.trim() : initialData?.titleUa,
+      title: !isEn && !isUa ? title.trim() : (initialData?.title || title.trim()),
+      titleEn: isEn ? title.trim() : initialData?.titleEn,
+      titleUa: isUa ? title.trim() : initialData?.titleUa,
       categoryId: categoryId,
       items: cleanedItems,
       isFavorite: initialData?.isFavorite || false,
       sortOrder: initialData?.sortOrder || 0,
       copyCount: newCopyCount
-    });
+    };
+    if (initialData?.sourceCatalogId) {
+      savedTemplate.sourceCatalogId = initialData.sourceCatalogId;
+    }
+    onSave(savedTemplate);
   };
 
   const removeItem = (entryKey) => {
@@ -318,37 +577,11 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
 
   const updateItemLimit = (entryKey, field, value) => {
     if (value !== '' && !/^\d+$/.test(value)) return;
-    if (/^0+$/.test(value)) value = '';
+    value = value.replace(/^0+/, '');
     setSelectedItems(prev => prev.map(i => {
       if (getEntryKey(i) === entryKey) return { ...i, [field]: value };
       return i;
     }));
-  };
-
-  const handleDragEnd = (result) => {
-    setIsReordering(false);
-    const { source, destination } = result;
-    if (!destination) return;
-    
-    if (destination.droppableId === 'trash') {
-      setSelectedItems(prev => prev.filter((_, i) => i !== source.index));
-      return;
-    }
-    
-    if (source.droppableId === 'editorGrid' && destination.droppableId === 'editorGrid') {
-      if (source.index === destination.index) return;
-      
-      setSelectedItems(prev => {
-        const newArr = [...prev];
-        const [rem] = newArr.splice(source.index, 1);
-        newArr.splice(destination.index, 0, rem);
-        return newArr;
-      });
-    }
-  };
-
-  const handleDragStart = () => {
-    setIsReordering(true);
   };
 
   const renderDirItem = useCallback((item) => {
@@ -364,7 +597,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
       }
     };
 
-    const itemName = lang === 'en' ? item.nameEn : item.nameRu;
+    const itemName = isEn ? item.nameEn : item.nameRu;
     return (
       <div 
         className="flex items-center gap-3 p-2 mx-2 cursor-grab hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors border-b border-slate-100 dark:border-slate-800/50 last:border-0"
@@ -381,7 +614,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
         </div>
       </div>
     );
-  }, [selectedItems, maxLimit, lang]);
+  }, [selectedItems, maxLimit, isEn]);
 
   const limitReached = selectedItems.length >= maxLimit;
 
@@ -389,25 +622,25 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
     <div className="fixed inset-0 z-50 flex items-center justify-center pt-16 bg-slate-900/75 animate-in fade-in duration-200" onMouseDown={(e) => {
       if (e.target === e.currentTarget) onClose();
     }}>
-      <div className="flex flex-col bg-white dark:bg-slate-900 border-x border-b border-slate-200 dark:border-slate-800 rounded-b-2xl max-w-6xl w-full h-full max-h-[85vh] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div className="flex flex-col bg-white dark:bg-slate-900 border-x border-b border-slate-200 dark:border-slate-800 rounded-b-2xl max-w-[95vw] xl:max-w-[1480px] w-full h-full max-h-[88vh] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
         
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2 mr-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 mr-1">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('convEditorTitle')}</h2>
               <InfoTooltip text={t('convEditorHintText')} position="bottom" />
             </div>
             <input 
               ref={titleInputRef}
               type="text" 
-              className={`px-3 py-2 bg-white dark:bg-slate-900 border rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none w-64 transition-[border-color,background-color,box-shadow] duration-300 ${highlightTitleError ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.5)] bg-red-50 dark:bg-red-900/20' : 'border-slate-300 dark:border-slate-700 focus:border-orange-500 focus:ring-1 focus:ring-orange-500'}`}
+              className={`px-3 py-2 bg-white dark:bg-slate-900 border rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none w-56 transition-[border-color,background-color,box-shadow] duration-300 ${highlightTitleError ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.5)] bg-red-50 dark:bg-red-900/20' : 'border-slate-300 dark:border-slate-700 focus:border-orange-500 focus:ring-1 focus:ring-orange-500'}`}
               placeholder={t('convTitlePlaceholder')} 
               value={title} 
               onChange={e => setTitle(e.target.value)} 
             />
             <select 
-              className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-orange-500 w-48"
+              className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-orange-500 w-44 cursor-pointer"
               value={categoryId} 
               onChange={e => setCategoryId(e.target.value)}
             >
@@ -419,32 +652,31 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
               {selectedItems.length} / {maxLimit}
             </div>
           </div>
-          <button className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg transition-colors" onClick={onClose}>
+          <button type="button" className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer" onClick={onClose}>
             <X size={20} />
           </button>
         </div>
 
         {/* Body */}
-        <DragDropContext onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-          <div className="flex flex-1 overflow-hidden">
-            {/* Left: Directory */}
-            <div className="w-1/3 min-w-[300px] flex flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 relative">
-              <Droppable droppableId="trash">
-                {(provided, snapshot) => (
-                  <div 
-                    ref={provided.innerRef}
-                    {...provided.droppableProps}
-                    className={`absolute inset-0 flex items-center justify-center bg-slate-900/55 dark:bg-slate-950/60 transition-opacity duration-200 ${
-                      isReordering 
-                        ? 'opacity-100 z-10 pointer-events-auto ' + (snapshot.isDraggingOver ? 'bg-red-900/30 dark:bg-red-900/30' : '') 
-                        : 'opacity-0 -z-10 pointer-events-none'
-                    }`}
-                  >
-                    <Trash2 className={`text-red-500 transition-[width,height,opacity] ${snapshot.isDraggingOver ? 'w-24 h-24 drop-shadow-xl' : 'w-16 h-16 opacity-50'}`} />
-                    <div style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>{provided.placeholder}</div>
-                  </div>
-                )}
-              </Droppable>
+        <div className="flex flex-1 overflow-hidden">
+          {/* Left: Directory */}
+          <div className="w-[280px] lg:w-[310px] flex-shrink-0 flex flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 relative">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (!isTrashOver) setIsTrashOver(true);
+              }}
+              onDragLeave={() => setIsTrashOver(false)}
+              onDrop={handleDropOnTrash}
+              className={`absolute inset-0 flex items-center justify-center bg-slate-900/55 dark:bg-slate-950/60 transition-opacity duration-200 ${
+                isReordering
+                  ? 'opacity-100 z-10 pointer-events-auto ' + (isTrashOver ? 'bg-red-900/40 dark:bg-red-900/40' : '')
+                  : 'opacity-0 -z-10 pointer-events-none'
+              }`}
+            >
+              <Trash2 className={`text-red-500 transition-[width,height,opacity] pointer-events-none ${isTrashOver ? 'w-24 h-24 drop-shadow-xl opacity-100' : 'w-16 h-16 opacity-60'}`} />
+            </div>
               
               <div className="flex gap-1.5 px-4 pt-3 pb-2 border-b border-slate-100 dark:border-slate-800">
                 <button
@@ -531,17 +763,24 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
             </div>
 
             {/* Right: Dropzone */}
-            <div className="flex-1 p-6 flex flex-col bg-slate-50 dark:bg-slate-950">
-              <div 
+            <div className="flex-1 min-w-0 p-5 flex flex-col bg-slate-50 dark:bg-slate-950">
+              <div
                 ref={editorDropRef}
-                className={`flex-1 border-2 border-dashed rounded-2xl overflow-y-auto p-4 transition-colors ${
-                  isDragOver 
-                    ? 'border-orange-500 bg-orange-50 dark:bg-orange-500/10' 
+                className={`flex-1 min-w-0 border-2 border-dashed rounded-2xl overflow-y-auto overflow-x-hidden p-4 transition-colors ${
+                  isDragOver
+                    ? 'border-orange-500 bg-orange-50 dark:bg-orange-500/10'
                     : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
                 }`}
-                onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); e.dataTransfer.dropEffect = 'copy'; }}
+                onScroll={() => {
+                  if (activeLimitPopover) setActiveLimitPopover(null);
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = isReordering ? 'move' : 'copy';
+                  if (!isReordering && !isDragOver) setIsDragOver(true);
+                }}
                 onDragLeave={() => setIsDragOver(false)}
-                onDrop={handleDrop}
+                onDrop={handleDropOnContainer}
                 tabIndex={0}
               >
                 {selectedItems.length === 0 ? (
@@ -551,81 +790,107 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
                     <span className="text-sm mt-2">{t('convEditorDropSub') || "or press Ctrl+V to paste a template from in-game conveyor"}</span>
                   </div>
                 ) : (
-                  <Droppable droppableId="editorGrid" direction="horizontal">
-                    {(provided) => (
-                      <div 
-                        className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 auto-rows-max"
-                        ref={provided.innerRef}
-                        {...provided.droppableProps}
-                      >
-                        {selectedItems.map((selItem, idx) => {
-                          const entryKey = getEntryKey(selItem);
-                          const isCategory = Boolean(selItem.targetCategory);
-                          const dbItem = isCategory ? null : itemsDB.find(i => i.shortname === selItem.itemShortname);
-                          const displayLabel = isCategory
-                            ? getRustCategoryLabel(selItem.targetCategory, lang)
-                            : ((lang === 'en' ? dbItem?.nameEn : dbItem?.nameRu) || selItem.itemShortname);
-                          return (
-                            <Draggable key={`${entryKey}-${idx}`} draggableId={`${entryKey}-${idx}`} index={idx}>
-                              {(provided, snapshot) => (
-                                <div 
-                                  ref={provided.innerRef}
-                                  {...provided.draggableProps}
-                                  {...provided.dragHandleProps}
-                                  className={`relative group bg-slate-50 dark:bg-slate-950 border rounded-xl p-3 flex flex-col items-center gap-2 transition-[border-color,box-shadow,transform] ${snapshot.isDragging ? 'border-orange-500 scale-[1.05] shadow-xl shadow-orange-500/20 z-50' : 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'}`}
-                                  style={provided.draggableProps.style}
-                                >
-                                  <button className="absolute -top-2 -right-2 w-6 h-6 bg-red-100 hover:bg-red-500 text-red-600 hover:text-white dark:bg-slate-800 dark:hover:bg-red-500 dark:text-red-400 dark:hover:text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-[opacity,background-color,color] shadow-sm border border-red-200 dark:border-slate-700 cursor-pointer" onClick={() => removeItem(entryKey)}>
-                                    <X size={12} strokeWidth={3} />
-                                  </button>
-                                  <div className="w-16 h-16 bg-white dark:bg-slate-900 rounded-lg p-0.5 shadow-sm border border-slate-100 dark:border-slate-800 flex items-center justify-center">
-                                    {isCategory ? (
-                                      <RustCategoryIcon categoryKey={selItem.targetCategory} size="w-10 h-10" alt={displayLabel} />
-                                    ) : (
-                                      <img src={dbItem?.imageUrl || ''} alt="" className="max-w-full max-h-full object-contain drop-shadow-sm" onError={(e) => e.currentTarget.style.display = 'none'} />
-                                    )}
-                                  </div>
-                                  <div className="text-xs font-semibold text-center text-slate-700 dark:text-slate-300 line-clamp-2 min-h-[32px] w-full px-1" title={displayLabel}>
-                                    {displayLabel}
-                                  </div>
-                                  <div className="flex w-full gap-1 mt-auto">
-                                    {['buffer', 'min', 'max'].map(field => {
-                                      const label = field === 'buffer' ? 'Buf' : field === 'min' ? 'Min' : 'Max';
-                                      const value = selItem[field] ?? '';
-                                      const hasValue = String(value).length > 0;
-                                      return (
-                                        <div key={field} className="relative w-1/3 flex">
-                                          <input 
-                                            type="text" 
-                                            className="w-full text-center text-xs py-1 px-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-600 dark:text-slate-400 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 placeholder-slate-300 dark:placeholder-slate-600"
-                                            placeholder={label}
-                                            title={label}
-                                            value={value}
-                                            onChange={(e) => updateItemLimit(entryKey, field, e.target.value)}
-                                          />
-                                          {hasValue && (
-                                            <span className="absolute left-1/2 -translate-x-1/2 top-0 text-[8px] text-slate-400 font-medium pointer-events-none bg-white dark:bg-slate-900 leading-tight px-0.5 rounded-sm" style={{marginTop: '-5px'}}>
-                                              {label}
-                                            </span>
-                                          )}
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 auto-rows-max w-full">
+                    {selectedItems.map((selItem, idx) => {
+                      const entryKey = getEntryKey(selItem);
+                      const isCategory = Boolean(selItem.targetCategory);
+                      const dbItem = isCategory ? null : itemsByShortname.get(selItem.itemShortname);
+                      const displayLabel = isCategory
+                        ? getRustCategoryLabel(selItem.targetCategory, lang)
+                        : ((isEn ? dbItem?.nameEn : dbItem?.nameRu) || selItem.itemShortname);
+                      const isDragged = draggedKey === entryKey;
+                      return (
+                        <div
+                          key={entryKey}
+                          ref={(el) => {
+                            if (el) cardRefs.current.set(entryKey, el);
+                            else cardRefs.current.delete(entryKey);
+                          }}
+                          draggable
+                          onDragStart={(e) => {
+                            if (e.target.closest('input, button')) {
+                              e.preventDefault();
+                              return;
+                            }
+                            setActiveLimitPopover(null);
+                            draggedKeyRef.current = entryKey;
+                            lastSwapTargetRef.current = null;
+                            lastSwapAtRef.current = 0;
+                            e.dataTransfer.setData(REORDER_MIME, entryKey);
+                            e.dataTransfer.effectAllowed = 'move';
+                            setDraggedKey(entryKey);
+                          }}
+                          onDragOver={(e) => handleCardDragOver(e, entryKey)}
+                          onDrop={(e) => handleDropOnCard(e, idx)}
+                          onDragEnd={resetDragState}
+                          className={`relative group min-w-0 rounded-xl p-2.5 flex flex-col items-center gap-2 cursor-grab active:cursor-grabbing select-none transition-[border-color,opacity,background-color] ${
+                            isDragged
+                              ? 'opacity-35 border-2 border-dashed border-orange-500 bg-orange-500/5'
+                              : 'bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            className="absolute -top-2 -right-2 w-6 h-6 bg-red-100 hover:bg-red-500 text-red-600 hover:text-white dark:bg-slate-800 dark:hover:bg-red-500 dark:text-red-400 dark:hover:text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-[opacity,background-color,color] shadow-sm border border-red-200 dark:border-slate-700 cursor-pointer"
+                            onClick={() => {
+                              captureCardRects();
+                              setActiveLimitPopover(null);
+                              removeItem(entryKey);
+                            }}
+                          >
+                            <X size={12} strokeWidth={3} />
+                          </button>
+                          <div className="w-12 h-12 bg-white dark:bg-slate-900 rounded-lg p-1 shadow-sm border border-slate-100 dark:border-slate-800 flex items-center justify-center pointer-events-none">
+                            {isCategory ? (
+                              <RustCategoryIcon categoryKey={selItem.targetCategory} size="w-8 h-8" alt={displayLabel} />
+                            ) : (
+                              <img src={dbItem?.imageUrl || ''} alt="" className="max-w-full max-h-full object-contain drop-shadow-sm" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                            )}
+                          </div>
+                          <div className="text-xs font-semibold text-center text-slate-700 dark:text-slate-300 line-clamp-2 min-h-[32px] w-full px-0.5 leading-tight" title={displayLabel}>
+                            {displayLabel}
+                          </div>
+                          <div className="flex w-full gap-1 mt-auto min-w-0">
+                            {['buffer', 'min', 'max'].map((field) => {
+                              const label = field === 'buffer' ? 'Buf' : field === 'min' ? 'Min' : 'Max';
+                              const value = selItem[field] ?? '';
+                              const hasValue = String(value).length > 0;
+                              return (
+                                <div key={field} className="relative flex-1 min-w-0 flex">
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    draggable={false}
+                                    onMouseDown={(e) => e.stopPropagation()}
+                                    onDragStart={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                    }}
+                                    onFocus={(e) => openLimitPopover(e, selItem, entryKey, field)}
+                                    onClick={(e) => openLimitPopover(e, selItem, entryKey, field)}
+                                    className="w-full min-w-0 text-center text-[11px] py-1 px-0.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-300 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 placeholder-slate-400 dark:placeholder-slate-600 select-text"
+                                    placeholder={label}
+                                    title={label}
+                                    value={value}
+                                    onChange={(e) => updateItemLimit(entryKey, field, e.target.value)}
+                                  />
+                                  {hasValue && (
+                                    <span className="absolute left-1/2 -translate-x-1/2 top-0 text-[8px] text-slate-400 font-medium pointer-events-none bg-white dark:bg-slate-900 leading-tight px-0.5 rounded-sm" style={{ marginTop: '-5px' }}>
+                                      {label}
+                                    </span>
+                                  )}
                                 </div>
-                              )}
-                            </Draggable>
-                          );
-                        })}
-                        {provided.placeholder}
-                      </div>
-                    )}
-                  </Droppable>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </div>
-          </div>
-        </DragDropContext>
+        </div>
 
         {/* Footer */}
         <div className="flex items-center justify-between gap-4 px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
@@ -633,16 +898,65 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
             {errorMsg || t('conv_telemetry_notice')}
           </div>
           <div className="flex gap-3">
-            <button className="px-4 py-2 font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg transition-colors" onClick={onClose}>
+            <button type="button" className="px-4 py-2 font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer" onClick={onClose}>
               {t('cancel') || 'Cancel'}
             </button>
-            <button className="flex items-center gap-2 px-5 py-2 bg-orange-500 text-white rounded-lg font-medium hover:bg-orange-600 transition-colors shadow-md shadow-orange-500/20" onClick={handleSave}>
+            <button type="button" className="flex items-center gap-2 px-5 py-2 bg-orange-500 text-white rounded-lg font-medium hover:bg-orange-600 transition-colors shadow-md shadow-orange-500/20 cursor-pointer" onClick={handleSave}>
               <Save className="w-4 h-4" /> {t('convSave') || 'Save'}
             </button>
           </div>
         </div>
 
       </div>
+
+      {activeLimitPopover && typeof document !== 'undefined' && (() => {
+        const { entryKey, field, presets, rect } = activeLimitPopover;
+        const currentItem = selectedItems.find((i) => getEntryKey(i) === entryKey);
+        const currentVal = currentItem ? String(currentItem[field] ?? '') : '';
+        const popWidth = presets.length === 1 ? 64 : 186;
+        const estimatedHeight = presets.length > 3 ? 86 : 48;
+        const rawLeft = rect.left + rect.width / 2 - popWidth / 2;
+        const clampedLeft = Math.max(12, Math.min(window.innerWidth - popWidth - 12, rawLeft));
+        const spaceBelow = window.innerHeight - rect.bottom - 12;
+        const top = spaceBelow >= estimatedHeight + 6
+          ? rect.bottom + 6
+          : Math.max(12, rect.top - estimatedHeight - 6);
+
+        return createPortal(
+          <div
+            ref={popoverRef}
+            style={{ position: 'fixed', top: `${top}px`, left: `${clampedLeft}px`, width: `${popWidth}px`, zIndex: 90 }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1.5"
+          >
+            <div className={presets.length === 1 ? 'flex justify-center' : 'grid grid-cols-3 gap-1.5'}>
+              {presets.map((val) => {
+                const isSelected = currentVal === String(val);
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      updateItemLimit(entryKey, field, String(val));
+                      setActiveLimitPopover(null);
+                    }}
+                    className={`rounded-lg py-1.5 px-2 text-xs font-bold border transition-colors cursor-pointer ${
+                      presets.length === 1 ? 'w-full' : ''
+                    } ${
+                      isSelected
+                        ? 'bg-orange-500 text-white border-orange-500'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-orange-400 hover:text-orange-600 dark:hover:text-orange-400'
+                    }`}
+                  >
+                    {val}
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
     </div>
   );
 }

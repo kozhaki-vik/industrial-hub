@@ -68,3 +68,8 @@ export function compareSemver(v1, v2) {
   }
   return 0;
 }
+
+export function isStableVersion(v) {
+  const parsed = parseSemver(v);
+  return Boolean(parsed && parsed.patch === 0 && !parsed.prerelease);
+}

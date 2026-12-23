@@ -3222,5 +3222,21 @@
   "header_downloading_update": "Завантаження оновлення: {{percent}}%",
   "rust_modal_invalid_dir": "Обрана папка не є встановленою папкою Rust (не знайдено RustClient.exe)",
   "dev_key_electron_only": "Збереження ключа розробника доступне лише в десктопному застосунку.",
-  "dev_key_saved_placeholder": "Ключ збережено в DPAPI — введіть новий для заміни..."
+  "dev_key_saved_placeholder": "Ключ збережено в DPAPI — введіть новий для заміни...",
+  "convCatTools": "Інструменти",
+  "conv_tab_shared": "Загальні",
+  "conv_tab_personal": "Особисті",
+  "conv_view_tabs_tooltip": "Загальні — стандартний хмарний каталог. Натисніть «Додати» на потрібних шаблонах, щоб перенести їх в Особисті, або створіть власні.",
+  "conv_add_to_personal": "Додати в особисті",
+  "conv_remove_from_personal": "Прибрати з особистих",
+  "conv_personal_empty_title": "В «Особистих» поки порожньо",
+  "conv_personal_empty_desc": "Натисніть «Додати» на потрібних шаблонах у вкладці «Загальні» або створіть власний шаблон.",
+  "conv_go_to_shared": "Перейти до «Загальних»",
+  "conv_catalog_refreshed": "Загальний каталог оновлено",
+  "conv_catalog_up_to_date": "Використовується актуальний вбудований каталог",
+  "conv_official_dev_tooltip": "Стандартний шаблон від розробника (закріплений у рекомендаціях)",
+  "conv_add_short": "Додати",
+  "conv_remove_short": "Прибрати",
+  "conv_refresh_catalog": "Оновити загальний каталог",
+  "conv_share_empty": "В «Особистих» немає шаблонів для експорту"
 }

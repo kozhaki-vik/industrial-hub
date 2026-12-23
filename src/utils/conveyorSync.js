@@ -5,26 +5,46 @@ const defaultConveyorsById = new Map(defaultConveyors.map((d) => [d.id, d]));
 export function normalizeConveyorTemplates(rawTemplates) {
   const list = Array.isArray(rawTemplates) ? rawTemplates : [];
   return list.map((c) => {
-    const def = defaultConveyorsById.get(c.id);
-    if (def) {
-      if (!c.titleUa || c.titleEn === c.title || !c.titleEn || c.titleEn !== def.titleEn || c.titleUa !== def.titleUa) {
-        return {
-          ...c,
-          titleEn: def.titleEn,
-          titleUa: def.titleUa
+    if (!c || typeof c !== 'object') return c;
+    const { presetGroup: _pg, ...rest } = c;
+    const migratedCatId = rest.categoryId === 'cat_1798062967130' ? 'tools' : rest.categoryId;
+    let next = migratedCatId !== rest.categoryId || Object.prototype.hasOwnProperty.call(c, 'presetGroup')
+      ? { ...rest, categoryId: migratedCatId }
+      : c;
+
+    const def = defaultConveyorsById.get(next.sourceCatalogId || next.id);
+    if (def && (!next.titleUa || next.titleEn === next.title || !next.titleEn)) {
+      if (next.titleEn !== def.titleEn || next.titleUa !== def.titleUa) {
+        next = {
+          ...next,
+          titleEn: next.titleEn && next.titleEn !== next.title ? next.titleEn : def.titleEn,
+          titleUa: next.titleUa || def.titleUa
         };
       }
     }
-    return c;
+    return next;
   });
 }
 
 export function normalizeConveyorCategories(rawCategories) {
-  const list = Array.isArray(rawCategories) ? rawCategories : [];
-  if (list.length === 0) {
+  if (!Array.isArray(rawCategories)) {
     return defaultCategories.map((c) => ({ ...c }));
   }
-  return list;
+  const seen = new Set();
+  const normalized = [];
+  for (const cat of rawCategories) {
+    if (!cat || typeof cat !== 'object' || !cat.id) continue;
+    const id = cat.id === 'cat_1798062967130' ? 'tools' : cat.id;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (id === 'tools' && cat.id === 'cat_1798062967130') {
+      const defTools = defaultCategories.find((d) => d.id === 'tools');
+      normalized.push(defTools ? { ...defTools } : { ...cat, id: 'tools' });
+    } else {
+      normalized.push({ ...cat, id });
+    }
+  }
+  return normalized;
 }
 
 function canonicalItem(item) {
@@ -55,6 +75,7 @@ function canonicalTemplate(tpl) {
   if (!tpl || typeof tpl !== 'object') return null;
   return {
     id: String(tpl.id || ''),
+    sourceCatalogId: tpl.sourceCatalogId ? String(tpl.sourceCatalogId) : '',
     title: String(tpl.title || ''),
     titleEn: String(tpl.titleEn || ''),
     titleUa: String(tpl.titleUa || ''),
@@ -69,7 +90,8 @@ function canonicalCategory(cat) {
   if (!cat || typeof cat !== 'object') return null;
   return {
     id: String(cat.id || ''),
-    label: String(cat.label || '')
+    label: String(cat.label || ''),
+    isCustomLabel: Boolean(cat.isCustomLabel)
   };
 }
 

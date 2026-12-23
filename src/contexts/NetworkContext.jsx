@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { checkUpdates } from '../utils/SmartPatcher';
-import { compareSemver } from '../utils/semver';
+import { compareSemver, isStableVersion } from '../utils/semver';
 import { useNotification } from './NotificationContext';
 
 const NetworkContext = createContext(null);
@@ -81,15 +81,31 @@ export const NetworkProvider = ({ children }) => {
         let foundVersion = null;
 
         for (const repo of repos) {
-          const ghApiUrl = `https://api.github.com/repos/${repo}/releases?per_page=15&t=${Date.now()}`;
+          if (channel === 'main') {
+            try {
+              const latestRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest?t=${Date.now()}`, { cache: 'no-store' });
+              if (latestRes.ok) {
+                const rel = await latestRes.json();
+                if (rel && !rel.draft && !rel.prerelease && isStableVersion(rel.tag_name)) {
+                  foundVersion = rel.tag_name.replace(/^v/, '');
+                  break;
+                }
+              }
+            } catch (latestErr) {
+              addLog(`Failed fetch GitHub /releases/latest for ${repo}: ${latestErr.message}`);
+            }
+          }
+
+          const perPage = channel === 'main' ? 100 : 30;
+          const ghApiUrl = `https://api.github.com/repos/${repo}/releases?per_page=${perPage}&t=${Date.now()}`;
           const res = await fetch(ghApiUrl, { cache: 'no-store' });
           if (res.ok) {
             let data = await res.json();
             if (Array.isArray(data)) {
               let candidateList = data.filter(r => r && !r.draft);
               if (channel === 'main') {
-                // Stable branch: ONLY non-prereleases
-                candidateList = candidateList.filter(r => !r.prerelease);
+                // Stable branch: ONLY non-prerelease X.Y.0 releases
+                candidateList = candidateList.filter(r => !r.prerelease && isStableVersion(r.tag_name));
               }
               candidateList.sort((a, b) => {
                 const va = (a.tag_name || '').replace(/^v/, '');

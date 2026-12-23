@@ -6819,3 +6819,5 @@ export const itemsDB = rawItemsDB.map(item => {
     imageUrl
   };
 });
+
+export const itemsByShortname = new Map(itemsDB.map((item) => [item.shortname, item]));

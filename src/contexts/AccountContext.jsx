@@ -189,7 +189,7 @@ export function AccountProvider({ children }) {
         return;
       }
 
-      if (isDirty && !cloudChanged && localHasData) {
+      if (isDirty && !cloudChanged) {
         const pushRes = await window.electronAPI.account.saveCloudConveyors({
           templates: local.templates,
           categories: local.categories
@@ -575,7 +575,7 @@ export function AccountProvider({ children }) {
         return;
       }
 
-      if (!localHasData && cloudHasData) {
+      if (!localHasData && cloudHasData && !(syncedUserId === activeUser.id && isDirty)) {
         const normTpls = normalizeConveyorTemplates(cloud.templates);
         const normCats = normalizeConveyorCategories(cloud.categories);
         writeLocalConveyors(normTpls, normCats);
@@ -659,7 +659,6 @@ export function AccountProvider({ children }) {
     }
 
     if (pushTimerRef.current) clearTimeout(pushTimerRef.current);
-    setSyncStatus('syncing');
     setSyncError(null);
 
     pushTimerRef.current = setTimeout(async () => {

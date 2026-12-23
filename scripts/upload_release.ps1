@@ -9,6 +9,18 @@ param (
     [string]$Token = $env:GITHUB_TOKEN
 )
 
+if (-not $Version -or ($Version -notmatch '^\d+\.\d+\.\d+$')) {
+    Write-Error "Invalid -Version '$Version'. Expected semantic version format X.Y.Z (e.g. 2.24.0 or 2.24.37)."
+    exit 1
+}
+
+$isPatchPreRelease = $Version -match '^\d+\.\d+\.([1-9]\d*)$'
+if ($isPatchPreRelease -and (-not $IsPreRelease)) {
+    Write-Error "Versioning policy violation: version '$Version' has Z > 0 and is strictly a pre-release (test channel). Pass -IsPreRelease. Versions with Z > 0 can NEVER be published as stable releases on GitHub."
+    exit 1
+}
+$effectivePreRelease = [bool]$IsPreRelease -or $isPatchPreRelease
+
 # Consolidate file paths
 $allFiles = @()
 if ($FilePaths -and $FilePaths.Count -gt 0) {
@@ -107,14 +119,14 @@ if ($existingRelease) {
     $releaseId = $existingRelease.id
     $uploadBaseUrl = $existingRelease.upload_url.Split('{')[0]
 } else {
-    Write-Host "Creating release $tagName on $Repo (prerelease=$IsPreRelease)..."
+    Write-Host "Creating release $tagName on $Repo (prerelease=$effectivePreRelease)..."
     $createPayload = @{
         tag_name = $tagName
         target_commitish = "main"
         name = $releaseName
         body = $releaseBody
         draft = $false
-        prerelease = [bool]$IsPreRelease
+        prerelease = [bool]$effectivePreRelease
     } | ConvertTo-Json
 
     $utf8Body = [System.Text.Encoding]::UTF8.GetBytes($createPayload)
@@ -157,9 +169,10 @@ foreach ($f in $allFiles) {
 }
 
 # 4. Update release prerelease and body if needed
+$effectivePreRelease = [bool]$IsPreRelease -or ($Version -match '^\d+\.\d+\.([1-9]\d*)$')
 $patchPayload = @{
     name = $releaseName
-    prerelease = [bool]$IsPreRelease
+    prerelease = [bool]$effectivePreRelease
 }
 if ($releaseBody) {
     $patchPayload["body"] = $releaseBody

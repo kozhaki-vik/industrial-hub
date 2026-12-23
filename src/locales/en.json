@@ -3222,5 +3222,21 @@
   "header_downloading_update": "Downloading update: {{percent}}%",
   "rust_modal_invalid_dir": "Selected folder is not a valid Rust installation (RustClient.exe not found)",
   "dev_key_electron_only": "Saving the developer key is only available in the desktop application.",
-  "dev_key_saved_placeholder": "Key saved in DPAPI — enter a new one to replace..."
+  "dev_key_saved_placeholder": "Key saved in DPAPI — enter a new one to replace...",
+  "convCatTools": "Tools",
+  "conv_tab_shared": "Shared",
+  "conv_tab_personal": "Personal",
+  "conv_view_tabs_tooltip": "Shared is the standard cloud catalog. Click Add on templates you want in Personal, or create your own.",
+  "conv_add_to_personal": "Add to Personal",
+  "conv_remove_from_personal": "Remove from Personal",
+  "conv_personal_empty_title": "Personal list is empty",
+  "conv_personal_empty_desc": "Click Add on templates in the Shared tab or create your own template.",
+  "conv_go_to_shared": "Browse Shared",
+  "conv_catalog_refreshed": "Shared catalog refreshed",
+  "conv_catalog_up_to_date": "Using up-to-date built-in catalog",
+  "conv_official_dev_tooltip": "Standard template by developer (pinned in recommendations)",
+  "conv_add_short": "Add",
+  "conv_remove_short": "Remove",
+  "conv_refresh_catalog": "Refresh shared catalog",
+  "conv_share_empty": "No templates in Personal to share"
 }
