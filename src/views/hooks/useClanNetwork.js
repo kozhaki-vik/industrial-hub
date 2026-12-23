@@ -8,6 +8,12 @@ export function useClanNetwork(rawWs, isDevAdminActive, activeDevGuildIdRef, gui
       get(target, prop) {
         if (prop === 'send') {
           return (dataStr) => {
+            if (!target || target.readyState !== WebSocket.OPEN) {
+              if (import.meta.env.DEV) {
+                console.warn('[useClanNetwork] Skipped ws.send: socket not OPEN (readyState:', target?.readyState, ')');
+              }
+              return false;
+            }
             try {
               const parsed = typeof dataStr === 'string' ? JSON.parse(dataStr) : dataStr;
               if (parsed && typeof parsed === 'object' && parsed.type === 'clan') {
@@ -22,9 +28,17 @@ export function useClanNetwork(rawWs, isDevAdminActive, activeDevGuildIdRef, gui
                   }
                 }
               }
-              return target.send(typeof parsed === 'string' ? parsed : JSON.stringify(parsed));
-            } catch (e) {
-              return target.send(dataStr);
+              if (target.readyState !== WebSocket.OPEN) return false;
+              target.send(typeof parsed === 'string' ? parsed : JSON.stringify(parsed));
+              return true;
+            } catch {
+              if (target.readyState === WebSocket.OPEN) {
+                try {
+                  target.send(dataStr);
+                  return true;
+                } catch {}
+              }
+              return false;
             }
           };
         }

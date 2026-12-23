@@ -215,14 +215,18 @@ export const NetworkProvider = ({ children }) => {
       if (deviceToken) {
         authPayload.deviceToken = deviceToken;
       }
-      ws.send(JSON.stringify(authPayload));
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(authPayload));
+      }
 
       // Send hardware telemetry only if user has not disabled it (Opt-out)
       const telemetryOptIn = localStorage.getItem('hub_telemetry_enabled') !== 'false';
       if (electron && telemetryOptIn) {
         try {
           const hardware = await electron.ipcRenderer.invoke('diagnostics:getHardwareInfo');
-          ws.send(JSON.stringify({ type: 'telemetry_hardware', hardware, hwid: currentHwid }));
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'telemetry_hardware', hardware, hwid: currentHwid }));
+          }
         } catch (e) {
           console.error('Failed to get hardware info for telemetry', e);
         }
@@ -247,7 +251,9 @@ export const NetworkProvider = ({ children }) => {
           triggerUpdateCheck();
           
           // Fetch chat history
-          if (wsRef.current) wsRef.current.send(JSON.stringify({ type: 'get_ticket_history' }));
+          if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+            wsRef.current.send(JSON.stringify({ type: 'get_ticket_history' }));
+          }
         } else if (data.type === 'online_count') {
           setOnlineCount(data.count);
         } else if (data.type === 'update_available' || data.type === 'new_version' || data.type === 'force_update') {

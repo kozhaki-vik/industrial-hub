@@ -1729,9 +1729,11 @@ export default function ClanManager() {
             deviceId = localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || 'dev_client';
           }
         } catch (err) { console.error('[Auto-caught Error]', err); }
-        ws.send(JSON.stringify({ type: 'clan', action: 'dev_auth_init', hwid: deviceId }));
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'clan', action: 'dev_auth_init', hwid: deviceId }));
+        }
       })();
-    } else {
+    } else if (ws.readyState === WebSocket.OPEN) {
       addLog('Sending initial get_status request');
       const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
       ws.send(JSON.stringify({ type: 'clan', action: 'get_status', clan_secret: clanSecret }));
@@ -2737,7 +2739,7 @@ export default function ClanManager() {
   };
 
   useEffect(() => {
-    if (!ws || wsStatus !== 'online' || status !== 'linked') return;
+    if (!ws || wsStatus !== 'online' || ws.readyState !== WebSocket.OPEN || status !== 'linked') return;
     if (activeTab === 'general' && config?.discordLink) {
       if (config.discordLink.trim() && config.discordLink.trim() !== lastVerifiedLinkRef.current) {
         verifyInvite(config.discordLink);
