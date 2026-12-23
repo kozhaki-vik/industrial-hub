@@ -1536,6 +1536,8 @@
   "elec_schemes_unit_m": "мин",
   "elec_schemes_unit_min": "мин",
   "elec_schemes_unit_hr": "ч",
+  "elec_schemes_unit_s": "с",
+  "elec_schemes_items_count": "{{count}} предм.",
   "elec_schemes_craft_cost": "Стоимость крафта схемы",
   "elec_schemes_craft_free": "Без затрат ресурсов",
   "elec_schemes_components_list": "Состав компонентов",

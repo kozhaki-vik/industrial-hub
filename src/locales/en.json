@@ -1536,6 +1536,8 @@
   "elec_schemes_unit_m": "m",
   "elec_schemes_unit_min": "min",
   "elec_schemes_unit_hr": "hr",
+  "elec_schemes_unit_s": "s",
+  "elec_schemes_items_count": "{{count}} items",
   "elec_schemes_craft_cost": "Total Craft Cost",
   "elec_schemes_craft_free": "No craft resources required",
   "elec_schemes_components_list": "Components Breakdown",

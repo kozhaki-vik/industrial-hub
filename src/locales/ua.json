@@ -1536,6 +1536,8 @@
   "elec_schemes_unit_m": "хв",
   "elec_schemes_unit_min": "хв",
   "elec_schemes_unit_hr": "год",
+  "elec_schemes_unit_s": "с",
+  "elec_schemes_items_count": "{{count}} предм.",
   "elec_schemes_craft_cost": "Вартість крафту схеми",
   "elec_schemes_craft_free": "Без витрат ресурсів",
   "elec_schemes_components_list": "Склад компонентів",

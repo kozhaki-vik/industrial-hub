@@ -84,8 +84,8 @@ async function getDevMasterKey() {
 /**
  * Fetch helper that tries the production VPS first and falls back to local server on network error.
  */
-async function requestWithFallback(path, options = {}, timeoutMs = 10000) {
-  const bases = getApiBases();
+async function requestWithFallback(path, options = {}, timeoutMs = 10000, { allowLocalFallback = true } = {}) {
+  const bases = allowLocalFallback ? getApiBases() : [PUBLIC_API_BASE];
   let lastError = null;
   let last404Result = null;
 
@@ -200,7 +200,7 @@ export async function analyzeSchemeImage({ imageBase64, mimeType, hint = '', lan
         },
         body: JSON.stringify(payload),
       },
-      45000
+      75000
     );
 
     if (resp.status === 429) {
@@ -250,7 +250,7 @@ export async function analyzeSchemeImage({ imageBase64, mimeType, hint = '', lan
       success: false,
       code: isAbort ? 'TIMEOUT' : 'NETWORK_ERROR',
       error: isAbort
-        ? 'Превышено время ожидания ответа от ИИ (45 сек).'
+        ? 'Превышено время ожидания ответа от ИИ (75 сек).'
         : err?.message || 'Не удалось связаться с сервером анализа.',
     };
   }
@@ -283,7 +283,8 @@ export async function publishSchemeToCatalog(scheme, author = 'admin') {
         },
         body: JSON.stringify({ scheme, author }),
       },
-      15000
+      15000,
+      { allowLocalFallback: false }
     );
 
     if (!resp.ok || !json?.success) {
@@ -336,7 +337,8 @@ export async function deleteSchemeFromCatalog(id) {
           'X-Dev-Master-Key': devKey,
         },
       },
-      15000
+      15000,
+      { allowLocalFallback: false }
     );
 
     if (!resp.ok || !json?.success) {

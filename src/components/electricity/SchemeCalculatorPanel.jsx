@@ -127,6 +127,7 @@ export default function SchemeCalculatorPanel({
   const unitM = t('elec_schemes_unit_m', 'мин');
   const unitMin = t('elec_schemes_unit_min', 'мин');
   const unitHr = t('elec_schemes_unit_hr', 'ч');
+  const unitSec = t('elec_schemes_unit_s', 'с');
 
   const autonomyLabel = power.autonomyFormatted
     ? power.autonomyFormatted.hours > 0
@@ -522,7 +523,7 @@ export default function SchemeCalculatorPanel({
                     recipe.minutesPerStack !== null && recipe.minutesPerStack >= 1
                       ? `${recipe.minutesPerStack} ${unitMin}`
                       : recipe.secondsPerStack !== null
-                        ? `${recipe.secondsPerStack}s`
+                        ? `${recipe.secondsPerStack} ${unitSec}`
                         : '—';
 
                   return (
@@ -722,7 +723,7 @@ export default function SchemeCalculatorPanel({
                 {getConveyorLocalizedTitle(linkedConveyor, lang)}
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                {(linkedConveyor.items || []).length} items
+                {formatCountLabel(t, 'elec_schemes_items_count', 'предм.', (linkedConveyor.items || []).length)}
               </div>
             </div>
           </div>
