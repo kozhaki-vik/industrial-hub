@@ -27,6 +27,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useNotification } from '../contexts/NotificationContext';
+import InfoTooltip from '../components/InfoTooltip';
+import { DevicesSkeleton, LoadingStatusBadge } from '../components/SkeletonLoader';
 
 const THRESHOLD_ITEMS = [
   { value: 15, critical: false },
@@ -345,11 +347,14 @@ export default function Devices() {
             <BatteryCharging className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              {t('devices_title', 'Заряд устройств')}
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                {t('devices_title', 'Заряд устройств')}
+              </h2>
+              <InfoTooltip text={t('devices_game_pause_tooltip', 'Во время игры в Rust опрос батареи ставится на паузу ради безопасности EAC.')} />
+            </div>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              {t('devices_subtitle', 'Мониторинг заряда беспроводной периферии, иконки в трее и оверлей-уведомления')}
+              {t('devices_subtitle', 'Заряд беспроводных устройств в трее и оверлей-уведомления')}
             </p>
           </div>
         </div>
@@ -425,16 +430,15 @@ export default function Devices() {
             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
               {devices.length}
             </span>
+            <InfoTooltip text={t('devices_supported_tooltip', 'Поддерживаются Bluetooth / BLE и 2.4 GHz USB-ресиверы (Logitech, Razer, SteelSeries, HyperX, Corsair и HID).')} size="xs" />
           </h3>
+          {!isInitialLoading && isScanning && (
+            <LoadingStatusBadge text={t('loading_scanning_devices', 'Поиск беспроводных устройств...')} />
+          )}
         </div>
 
         {isInitialLoading ? (
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 flex flex-col items-center justify-center gap-3 text-center">
-            <RefreshCw className="w-7 h-7 text-orange-500 animate-spin" />
-            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-              {t('devices_scanning', 'Поиск беспроводных устройств...')}
-            </p>
-          </div>
+          <DevicesSkeleton statusText={t('loading_scanning_devices', 'Поиск беспроводных устройств...')} />
         ) : devices.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -447,7 +451,7 @@ export default function Devices() {
                     {t('devices_empty_title', 'Беспроводные устройства не найдены')}
                   </h4>
                   <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    {t('devices_empty_desc', 'Убедитесь, что устройство включено, активно (не в спящем режиме) и подключено к ПК, затем нажмите «Обновить устройства».')}
+                    {t('devices_empty_desc', 'Разбудите устройство и нажмите «Обновить устройства».')}
                   </p>
                 </div>
               </div>
@@ -460,18 +464,6 @@ export default function Devices() {
                 <RefreshCw className={`w-4 h-4 ${isScanning ? 'animate-spin' : ''}`} />
                 <span>{t('devices_refresh_btn', 'Обновить устройства')}</span>
               </button>
-            </div>
-
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 p-4 space-y-2.5">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                <Info className="w-4 h-4 text-orange-500" />
-                <span>{t('devices_supported_title', 'Какие устройства и подключения поддерживаются')}</span>
-              </div>
-              <ul className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 space-y-1.5 list-disc pl-5 leading-relaxed">
-                <li>{t('devices_supported_bt', 'Bluetooth и Bluetooth LE (GATT Battery Service) — мыши, клавиатуры, наушники, гарнитуры, микрофоны и другие устройства Windows.')}</li>
-                <li>{t('devices_supported_dongle', '2.4 GHz USB-ресиверы (Wireless HID): Logitech (Lightspeed / Bolt / Unifying), Razer, SteelSeries, HyperX, Corsair и стандартные HID-устройства с отчётом батареи.')}</li>
-                <li>{t('devices_supported_tip', 'Совет: если мышь или гарнитура перешли в режим сна, пошевелите ими или нажмите кнопку и обновите список.')}</li>
-              </ul>
             </div>
           </div>
         ) : (
@@ -589,14 +581,6 @@ export default function Devices() {
                 );
               })}
             </div>
-
-            {/* Compact Help Hint when devices exist */}
-            <div className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-              <Info className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
-              <span>
-                {t('devices_missing_hint', 'Не видите нужное устройство? Поддерживаются Bluetooth / BLE и 2.4 GHz USB-ресиверы (Logitech, Razer, SteelSeries, HyperX, Corsair и стандартные HID). Разбудите спящее устройство и нажмите «Обновить устройства».')}
-              </span>
-            </div>
           </>
         )}
       </div>
@@ -618,7 +602,7 @@ export default function Devices() {
                 {t('devices_tray_toggle_title', 'Показывать иконки заряда в трее Windows')}
               </h3>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                {t('devices_tray_toggle_desc', 'Отображает отдельную иконку с процентом заряда для каждого беспроводного устройства в системном трее.')}
+                {t('devices_tray_toggle_desc', 'Отдельная иконка с процентом заряда для каждого устройства.')}
               </p>
             </div>
           </div>
@@ -651,7 +635,7 @@ export default function Devices() {
                 {t('devices_notify_toggle_title', 'Уведомления о низком заряде поверх приложений')}
               </h3>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                {t('devices_notify_toggle_desc', 'Компактный оверлей сверху экрана на 3–5 секунд поверх игр и окон без перехвата фокуса.')}
+                {t('devices_notify_toggle_desc', 'Уведомления поверх окон и игр без перехвата фокуса.')}
               </p>
             </div>
           </div>
@@ -669,8 +653,9 @@ export default function Devices() {
 
         {/* Thresholds Grid */}
         <div className={`space-y-3 transition-opacity ${settings.lowBatteryNotify ? 'opacity-100' : 'opacity-60'}`}>
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            {t('devices_thresholds_label', 'Пороги предупреждений')}
+          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <span>{t('devices_thresholds_label', 'Пороги предупреждений')}</span>
+            <InfoTooltip text={t('devices_antispam_tooltip', 'Не показываются во время зарядки; сбрасываются после подзарядки на +5%.')} size="xs" />
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {THRESHOLD_ITEMS.map(({ value, critical }) => {
@@ -713,9 +698,6 @@ export default function Devices() {
               );
             })}
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {t('devices_antispam_note', 'Анти-спам: уведомления не показываются во время зарядки и сбрасываются автоматически после подзарядки на +5% и выше.')}
-          </p>
         </div>
 
         {/* Sound & Test Notification */}

@@ -478,7 +478,7 @@ export default function RecruitmentTab() {
           suggestedMarkdown: res.data.suggestedMarkdown,
           hasChanges: res.data.hasChanges,
           summary: res.data.summary,
-          providerName: res.providerName || res.provider || 'AI'
+          providerName: res.providerName || res.provider || ''
         });
       } else {
         setAiError(res.error || t('clan_ai_err_general', 'Не удалось проанализировать текст'));
@@ -1069,7 +1069,7 @@ export default function RecruitmentTab() {
                         : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-emerald-400'
                     }`}
                     title={isAiPreviewing
-                      ? t('clan_rec_ai_preview_hide_tooltip', 'Скрыть предложенный ИИ вариант в превью')
+                      ? t('clan_rec_ai_preview_hide_tooltip', 'Скрыть предложенный вариант в превью')
                       : t('clan_rec_ai_preview_show_tooltip', 'Показать предложенный вариант в окне превью Discord')}
                   >
                     {isAiPreviewing ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}

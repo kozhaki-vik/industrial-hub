@@ -24,6 +24,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import UaFlag from '../components/UaFlag';
+import InfoTooltip from '../components/InfoTooltip';
+import { PowerOutagesSkeleton, LoadingStatusBadge } from '../components/SkeletonLoader';
 import { useNotification } from '../contexts/NotificationContext';
 import { getConfigKey, setConfigKey } from '../services/store';
 import {
@@ -694,6 +696,15 @@ export default function PowerOutages() {
       )}
 
       {/* Top Row: Current Status (7 cols) + Location Selector (5 cols) */}
+      {isLoading && !schedule ? (
+        <PowerOutagesSkeleton statusText={t('loading_connecting_server', 'Подключение к серверу...')} />
+      ) : (
+      <>
+      {isRefreshing && (
+        <div>
+          <LoadingStatusBadge text={t('loading_data', 'Загрузка данных...')} />
+        </div>
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Status & Live Countdown Card */}
         <div className={`lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border p-6 flex flex-col justify-between gap-5 ${statusMeta.cardGlow}`}>
@@ -947,18 +958,19 @@ export default function PowerOutages() {
                 <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
                   {t('power_outages_reminders_title', 'Оверлей-напоминания об отключениях')}
                 </h3>
+                <InfoTooltip text={t('power_outages_reminders_tooltip', 'Фоновая проверка каждые 5 минут; работает даже когда приложение свёрнуто в трей.')} size="xs" />
                 <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
                   config.remindersEnabled || monitorRunning
                     ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                 }`}>
                   {config.remindersEnabled
-                    ? t('power_outages_monitor_active', 'Фоновый мониторинг активен (каждые 5 мин)')
+                    ? t('power_outages_monitor_active', 'Фоновый мониторинг активен')
                     : t('power_outages_monitor_off', 'Выключено')}
                 </span>
               </div>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                {t('power_outages_reminders_desc', 'Показывает компактное уведомление поверх Rust и других окон без перехвата фокуса, даже когда приложение свёрнуто в трей.')}
+                {t('power_outages_reminders_desc', 'Уведомления поверх окон и игр перед отключением света.')}
               </p>
             </div>
           </div>
@@ -1102,6 +1114,8 @@ export default function PowerOutages() {
           </button>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

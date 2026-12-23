@@ -240,7 +240,7 @@ export default function MemberRolesTab() {
           {[1, 2, 3, 4, 5].map(i => (
             <div
               key={i}
-              className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 flex items-start gap-3 animate-pulse"
+              className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 flex items-start gap-3"
             >
               <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-800 shrink-0" />
               <div className="flex-1 space-y-2">

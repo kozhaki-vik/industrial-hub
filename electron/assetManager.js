@@ -10,14 +10,17 @@ const REPO_NAME = 'industrial-hub-assets';
 const BRANCH = 'main';
 const MANIFEST_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${BRANCH}/manifest.json`;
 const ASSETS_BASE_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${BRANCH}/items`;
+const CATEGORIES_BASE_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${BRANCH}/categories`;
 
 export class AssetManager {
   constructor(targetDir) {
     this.cacheDir = path.basename(targetDir).toLowerCase() === 'items'
       ? targetDir
       : path.join(targetDir, 'items');
+    this.categoriesCacheDir = path.join(path.dirname(this.cacheDir), 'categories');
     this.isSyncing = false;
     this.ensureDir(this.cacheDir);
+    this.ensureDir(this.categoriesCacheDir);
   }
 
   ensureDir(dir) {
@@ -172,22 +175,27 @@ export class AssetManager {
   async handleProtocolRequest(request) {
     try {
       const parsed = new URL(request.url);
+      const isCategory =
+        parsed.hostname.toLowerCase() === 'categories' ||
+        parsed.pathname.toLowerCase().startsWith('/categories/');
       const fileName = path.basename(decodeURIComponent(parsed.pathname));
       if (!/^[a-zA-Z0-9_. -]+\.(png|jpg|webp)$/i.test(fileName)) {
         return new Response('Not found', { status: 404 });
       }
-      const localPath = path.join(this.cacheDir, fileName);
+      const targetDir = isCategory ? this.categoriesCacheDir : this.cacheDir;
+      const baseUrl = isCategory ? CATEGORIES_BASE_URL : ASSETS_BASE_URL;
+      const localPath = path.join(targetDir, fileName);
       if (fs.existsSync(localPath)) {
         return net.fetch(pathToFileURL(localPath).toString());
       }
 
       // Fallback: If not yet cached locally, fetch on demand from remote repository
-      const remoteUrl = `${ASSETS_BASE_URL}/${encodeURIComponent(fileName)}`;
+      const remoteUrl = `${baseUrl}/${encodeURIComponent(fileName)}`;
       const remoteRes = await net.fetch(remoteUrl);
       if (remoteRes.ok) {
         remoteRes.clone().arrayBuffer().then(buf => {
           try {
-            this.ensureDir(this.cacheDir);
+            this.ensureDir(targetDir);
             const tempPath = `${localPath}.tmp.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
             fs.writeFileSync(tempPath, Buffer.from(buf));
             fs.renameSync(tempPath, localPath);

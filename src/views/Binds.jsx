@@ -15,6 +15,8 @@ import SuggestBindModal from '../components/SuggestBindModal';
 import FullKeyboard from '../components/FullKeyboard';
 import { showConfirm } from '../components/ConfirmModal';
 import { useNotification } from '../contexts/NotificationContext';
+import InfoTooltip from '../components/InfoTooltip';
+import { ConfigSectionSkeleton } from '../components/SkeletonLoader';
 
 const getColorClasses = (color) => {
   const map = {
@@ -85,14 +87,20 @@ export default function Binds() {
   const [manualBindKey, setManualBindKey] = React.useState(null);
   const [manualBindCommand, setManualBindCommand] = React.useState('');
   const [searchQuery, setSearchQuery] = React.useState('');
+  const [isLoadingConfig, setIsLoadingConfig] = React.useState(Boolean(getConfigKey('rustPath')));
 
   const loadBinds = React.useCallback(async () => {
     if (rustPath) {
-      await ensureOriginalBackup();
-      const currentBinds = await getBinds();
-      setBinds(currentBinds || {});
-      setBackups(await getBackups());
-      setGammaBind(getConfigKey('gammaBind') || 'END');
+      setIsLoadingConfig(true);
+      try {
+        await ensureOriginalBackup();
+        const currentBinds = await getBinds();
+        setBinds(currentBinds || {});
+        setBackups(await getBackups());
+        setGammaBind(getConfigKey('gammaBind') || 'END');
+      } finally {
+        setIsLoadingConfig(false);
+      }
     }
   }, [rustPath]);
 
@@ -553,7 +561,10 @@ export default function Binds() {
             <Keyboard className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="text-lg font-bold dark:text-slate-100">{t('binds_subtitle')}</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold dark:text-slate-100">{t('binds_subtitle')}</h2>
+              <InfoTooltip text={t('binds_cfg_tooltip', 'Изменения записываются в keys.cfg при закрытом Rust с автобэкапом.')} />
+            </div>
             <p className="text-sm text-slate-500">{t('bind_key_hint')}</p>
           </div>
         </div>
@@ -594,7 +605,11 @@ export default function Binds() {
               </button>
             </div>
 
-            {renderContent()}
+            {isLoadingConfig ? (
+              <ConfigSectionSkeleton statusText={t('loading_data', 'Загрузка данных...')} />
+            ) : (
+              renderContent()
+            )}
           </>
         )}
       </div>

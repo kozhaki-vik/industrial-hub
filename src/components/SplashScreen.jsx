@@ -133,7 +133,7 @@ export default function SplashScreen({ onComplete }) {
           )}
 
           {updateStatus === 'done' && (
-            <p className="mt-2 text-sm text-green-500 font-medium animate-pulse">
+            <p className="mt-2 text-sm text-green-500 font-medium">
               {t('splash_restarting', 'Обновление установлено. Перезапуск...')}
             </p>
           )}

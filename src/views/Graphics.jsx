@@ -8,6 +8,8 @@ import { applyGraphicsPreset, getGraphicsBackups, createGraphicsBackup, restoreG
 import SupportTicketModal from '../components/SupportTicketModal';
 import { showConfirm } from '../components/ConfirmModal';
 import { useNotification } from '../contexts/NotificationContext';
+import InfoTooltip from '../components/InfoTooltip';
+import { ConfigSectionSkeleton } from '../components/SkeletonLoader';
 
 export default function Graphics() {
   const { t } = useTranslation();
@@ -18,11 +20,17 @@ export default function Graphics() {
   const [activeTab, setActiveTab] = React.useState('presets'); // presets, backups
   const [backups, setBackups] = React.useState([]);
   const [isTicketModalOpen, setIsTicketModalOpen] = React.useState(false);
+  const [isLoadingConfig, setIsLoadingConfig] = React.useState(Boolean(getConfigKey('rustPath')));
 
   const loadBackups = React.useCallback(async () => {
     if (rustPath) {
-      await ensureOriginalGraphicsBackup();
-      setBackups(await getGraphicsBackups());
+      setIsLoadingConfig(true);
+      try {
+        await ensureOriginalGraphicsBackup();
+        setBackups(await getGraphicsBackups());
+      } finally {
+        setIsLoadingConfig(false);
+      }
     }
   }, [rustPath]);
 
@@ -227,7 +235,10 @@ export default function Graphics() {
               <MonitorPlay className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-lg font-bold dark:text-slate-100">{t('graphics_title')}</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold dark:text-slate-100">{t('graphics_title')}</h2>
+                <InfoTooltip text={t('graphics_cfg_tooltip', 'Пресеты обновляют client.cfg при закрытом Rust с автобэкапом.')} />
+              </div>
               <p className="text-sm text-slate-500">{t('graphics_desc')}</p>
             </div>
           </div>
@@ -255,7 +266,11 @@ export default function Graphics() {
             </button>
           </div>
 
-          {renderContent()}
+          {isLoadingConfig ? (
+            <ConfigSectionSkeleton statusText={t('loading_data', 'Загрузка данных...')} />
+          ) : (
+            renderContent()
+          )}
         </div>
       )}
       <SupportTicketModal 

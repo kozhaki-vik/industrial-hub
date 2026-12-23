@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, Settings, Wrench, Bell, Download, User, RefreshCw, ExternalLink, LogOut } from 'lucide-react';
+import { LayoutDashboard, Settings, Wrench, Bell, Download, User, RefreshCw, ExternalLink, LogOut, HelpCircle } from 'lucide-react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useNetwork } from '../contexts/NetworkContext';
@@ -68,6 +68,12 @@ export default function Header() {
             className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
           >
             <Settings className="w-3.5 h-3.5" /> {t('nav_settings')}
+          </NavLink>
+          <NavLink 
+            to="/faq" 
+            className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+          >
+            <HelpCircle className="w-3.5 h-3.5" /> {t('nav_faq', 'FAQ')}
           </NavLink>
         </nav>
 

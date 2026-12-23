@@ -24,6 +24,7 @@ import Cleaner from './views/Cleaner';
 import PowerOutages from './views/PowerOutages';
 import Devices from './views/Devices';
 import SeasonalEffects from './views/SeasonalEffects';
+import FaqPage from './views/FaqPage';
 import { GammaProvider } from './contexts/GammaContext';
 import { initAnalytics } from './services/analytics';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -85,6 +86,7 @@ function AppMain() {
           <Route path="/power-outages" element={<PowerOutages />} />
           <Route path="/devices" element={<Devices />} />
           <Route path="/seasonal" element={<SeasonalEffects />} />
+          <Route path="/faq" element={<FaqPage />} />
         </Routes>
       </main>
     </div>

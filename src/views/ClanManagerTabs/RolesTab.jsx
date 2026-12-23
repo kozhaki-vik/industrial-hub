@@ -46,7 +46,7 @@ const StandardRoleRow = React.memo(function StandardRoleRow({
         </label>
         <div className="flex items-center gap-2">
           {!discordLoaded ? (
-            <div className="flex-1 h-9.5 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse border border-slate-200 dark:border-slate-700" />
+            <div className="flex-1 h-9.5 rounded-xl bg-slate-200/70 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700" />
           ) : (
             <select
               value={boundRoleId}
@@ -147,7 +147,7 @@ const CustomRoleRow = React.memo(function CustomRoleRow({
         </label>
         <div className="flex items-center gap-2">
           {!discordLoaded ? (
-            <div className="flex-1 h-9.5 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse border border-slate-200 dark:border-slate-700" />
+            <div className="flex-1 h-9.5 rounded-xl bg-slate-200/70 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700" />
           ) : (
             <select
               value={cr.roleId || ''}

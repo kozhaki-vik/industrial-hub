@@ -9,7 +9,6 @@ import {
   Volume2,
   VolumeX,
   Gamepad2,
-  ShieldCheck,
   Trash2,
   Square,
   Play,
@@ -21,6 +20,8 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useNotification } from '../contexts/NotificationContext';
 import { useDevMode } from './hooks/useDevMode';
+import InfoTooltip from '../components/InfoTooltip';
+import { SeasonalSkeleton } from '../components/SkeletonLoader';
 
 const DEFAULT_SETTINGS = {
   enabled: false,
@@ -370,7 +371,7 @@ export default function SeasonalEffects() {
               {status.pausedGameName ? ` (${status.pausedGameName})` : ''}
             </div>
             <p className="text-xs text-amber-800/90 dark:text-amber-300/80 mt-0.5">
-              {t('seasonal_game_paused_desc', 'Оверлей и трекер окон полностью отключены (0% CPU/GPU). Эффекты автоматически вернутся после закрытия игры.')}
+              {t('seasonal_game_paused_desc', 'Эффекты автоматически вернутся после закрытия игры.')}
             </p>
           </div>
         </div>
@@ -407,17 +408,20 @@ export default function SeasonalEffects() {
         </div>
       )}
 
+      {/* Initial Loading Skeleton */}
+      {isLoading ? (
+        <SeasonalSkeleton statusText={t('loading_data', 'Загрузка данных...')} />
+      ) : (
+      <>
       {/* Main Effects Card */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-6 shadow-xs">
         {/* Master Enable Switch */}
         <div className="flex items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
-          <div>
+          <div className="flex items-center gap-2">
             <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
               {t('seasonal_enable_title', 'Включить сезонные эффекты')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {t('seasonal_enable_desc', 'Прозрачный клик-сквозной оверлей поверх рабочего стола с автоматической паузой во время игр')}
-            </p>
+            <InfoTooltip text={t('seasonal_enable_tooltip', 'Эффекты автоматически ставятся на паузу при запуске игр.')} />
           </div>
           <button
             type="button"
@@ -509,8 +513,9 @@ export default function SeasonalEffects() {
           {/* Max Snowdrift Height */}
           <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                {t('seasonal_snowdrift_label', 'Макс. высота сугроба (до 1 см)')}
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                <span>{t('seasonal_snowdrift_label', 'Макс. высота сугроба (до 1 см)')}</span>
+                <InfoTooltip text={t('seasonal_snowdrift_tooltip', 'Высота сугробов на окнах автоматически подстраивается под масштаб экрана.')} size="xs" />
               </span>
               <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sky-600 dark:text-sky-400">
                 {settings.maxSnowHeightPx} px (~{pxToCmString(settings.maxSnowHeightPx)} {t('seasonal_unit_cm', 'см')})
@@ -526,11 +531,8 @@ export default function SeasonalEffects() {
               onChange={(e) => updateSettingsDebounced({ maxSnowHeightPx: Number(e.target.value) })}
               className="w-full accent-sky-500 cursor-pointer"
             />
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-400">
-                {t('seasonal_snowdrift_hint', 'Адаптируется под DPI экрана')}
-              </span>
-              {status.effectiveEffect === 'snow' && !status.pausedByGame && (
+            {status.effectiveEffect === 'snow' && !status.pausedByGame && (
+              <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={handleClearDrifts}
@@ -539,20 +541,18 @@ export default function SeasonalEffects() {
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{t('seasonal_clear_drifts', 'Очистить сугробы')}</span>
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
 
         {/* Compact Snow FPS Selector */}
         <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
+          <div className="flex items-center gap-2">
             <div className="text-sm font-semibold text-slate-800 dark:text-slate-200">
               {t('seasonal_fps_label', 'Частота кадров (FPS)')}
             </div>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              {t('seasonal_fps_hint', 'Выше FPS — плавнее анимация, выше нагрузка на GPU')}
-            </p>
+            <InfoTooltip text={t('seasonal_fps_tooltip', '30 — минимум нагрузки, 60 — оптимально, 120 — максимум плавности.')} size="xs" />
           </div>
           <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
             {FPS_OPTIONS.map((fps) => {
@@ -589,7 +589,7 @@ export default function SeasonalEffects() {
                 {t('seasonal_fireworks_title', 'Новогодний фейерверк (00:00 1 января)')}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                {t('seasonal_fireworks_desc', 'Автоматически запускается ровно в 00:00 1 января по локальному времени ПК на 2 минуты (00:00–00:02) со встроенным офлайн-звуком салюта. Срабатывает один раз в год.')}
+                {t('seasonal_fireworks_desc', 'Запускается 1 января в 00:00 на 2 минуты со звуком салюта.')}
               </p>
             </div>
           </div>
@@ -747,22 +747,8 @@ export default function SeasonalEffects() {
           </div>
         </div>
       )}
-
-      {/* Safety & How It Works Card */}
-      <div className="bg-slate-50 dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5">
-        <div className="flex items-center gap-2 mb-3">
-          <ShieldCheck className="w-4 h-4 text-emerald-500" />
-          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-            {t('seasonal_safety_title', 'Производительность и безопасность')}
-          </h4>
-        </div>
-        <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed list-disc pl-4">
-          <li>{t('seasonal_safety_1', 'Снежинки и листья облетают открытые окна снаружи и никогда не перекрывают текст, видео или кнопки внутри окон.')}</li>
-          <li>{t('seasonal_safety_2', 'Сугробы привязаны к каждому окну: при перетаскивании снег едет вместе с окном, а при сворачивании или закрытии мягко осыпается.')}</li>
-          <li>{t('seasonal_safety_3', 'При запуске Rust или любой игры в Steam оверлей и трекер окон полностью отключаются (0% CPU/GPU) и возвращаются после выхода из игры.')}</li>
-          <li>{t('seasonal_safety_4', 'Используются только стандартные read-only Win32 API (EnumWindows, DwmGetWindowAttribute) — без хуков и инъекций, 100% безопасно для античитов.')}</li>
-        </ul>
-      </div>
+      </>
+      )}
     </div>
   );
 }

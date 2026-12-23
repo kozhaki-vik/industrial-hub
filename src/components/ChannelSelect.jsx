@@ -15,7 +15,7 @@ const ChannelSelect = ({ label, description, value, onChange, discordChannels = 
       </label>
       {description && <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">{description}</p>}
       {isLoading ? (
-        <div className="h-9.5 rounded-lg bg-slate-200/80 dark:bg-slate-800/80 animate-pulse border border-slate-300/40 dark:border-slate-700/40" />
+        <div className="h-9.5 rounded-lg bg-slate-200/70 dark:bg-slate-800/60 border border-slate-300/40 dark:border-slate-700/40" />
       ) : (
         <select
           value={value || ''}

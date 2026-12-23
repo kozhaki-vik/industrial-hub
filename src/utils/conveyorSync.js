@@ -30,7 +30,12 @@ export function normalizeConveyorCategories(rawCategories) {
 function canonicalItem(item) {
   if (!item || typeof item !== 'object') return null;
   return {
-    itemShortname: String(item.itemShortname || ''),
+    itemShortname: item.itemShortname ? String(item.itemShortname) : '',
+    targetCategory: item.targetCategory ? String(item.targetCategory) : '',
+    targetCategoryId:
+      item.targetCategoryId !== undefined && item.targetCategoryId !== null
+        ? Number(item.targetCategoryId)
+        : null,
     min: Number(item.min) || 0,
     max: Number(item.max) || 0,
     buffer: Number(item.buffer) || 0

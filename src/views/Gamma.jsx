@@ -1,13 +1,14 @@
 import DOMPurify from "dompurify";
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Monitor, Sun, Moon, ShieldCheck, MessageCircle, Keyboard, RotateCcw, X, Check, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Monitor, Sun, Moon, MessageCircle, Keyboard, RotateCcw, X, Check, AlertCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getConfigKey, setConfigKey } from '../services/store';
 import FullKeyboard from '../components/FullKeyboard';
 import { useGamma } from '../contexts/GammaContext';
 import { formatBindDisplay, isCombination, parseKeyEvent } from '../utils/keyboardMap';
 import SupportTicketModal from '../components/SupportTicketModal';
+import InfoTooltip from '../components/InfoTooltip';
 
 export default function Gamma() {
   const { t } = useTranslation();
@@ -120,7 +121,10 @@ export default function Gamma() {
               <Monitor className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{t('gamma_subtitle')}</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">{t('gamma_subtitle')}</h2>
+                <InfoTooltip text={t('gamma_safety_tooltip', 'Меняет системную гамму монитора, не затрагивая файлы и память игры.')} />
+              </div>
               <p className="text-sm text-slate-500 dark:text-slate-400">{t('gamma_title_desc')}</p>
             </div>
           </div>
@@ -276,13 +280,6 @@ export default function Gamma() {
           )}
         </div>
 
-        <div className="bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-200 dark:border-emerald-800/50 rounded-xl p-4 mb-6 flex items-start gap-3">
-          <ShieldCheck className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
-          <p className="text-sm text-emerald-700 dark:text-emerald-400">
-            {t('gamma_safety_note')}
-          </p>
-        </div>
-
         <div className="flex justify-between items-center gap-4 pt-4 border-t border-slate-200 dark:border-slate-800">
           <button 
             onClick={() => setIsSupportModalOpen(true)}
@@ -367,11 +364,6 @@ export default function Gamma() {
                 </div>
               )}
             </div>
-
-            {/* Security notice */}
-            <p className="text-[11px] text-slate-400 dark:text-slate-500 text-center leading-normal">
-              {t('gamma_security_notice')}
-            </p>
 
             {/* Modal actions */}
             <div className="flex items-center justify-between gap-3 pt-2">

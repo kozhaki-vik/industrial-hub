@@ -35,7 +35,7 @@ const ChannelRow = React.memo(function ChannelRow({
       </div>
       <div className="w-full md:w-80 shrink-0">
         {!discordLoaded ? (
-          <div className="w-full h-10 rounded-xl bg-slate-200/80 dark:bg-slate-800/80 animate-pulse border border-slate-200 dark:border-slate-700" />
+          <div className="w-full h-10 rounded-xl bg-slate-200/70 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700" />
         ) : (
           <select
             value={selectedId || ''}

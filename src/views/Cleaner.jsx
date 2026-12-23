@@ -25,6 +25,8 @@ import { useNavigate } from 'react-router-dom';
 import { showConfirm } from '../components/ConfirmModal';
 import { useNotification } from '../contexts/NotificationContext';
 import { formatStorageSize } from '../utils/formatSize';
+import InfoTooltip from '../components/InfoTooltip';
+import { CleanerSkeleton, LoadingStatusBadge } from '../components/SkeletonLoader';
 
 const DEFAULT_SELECTED_CACHES = ['rust_logs_dumps', 'steam_web_cache', 'windows_temp_old'];
 const EMPTY_ARRAY = [];
@@ -377,7 +379,7 @@ export default function Cleaner() {
               {t('cleaner_title', 'Очистка и Хранилище')}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              {t('cleaner_subtitle', 'Безопасная очистка кэша Rust, Корзины Windows и обзор библиотеки Steam')}
+              {t('cleaner_subtitle', 'Очистка кэша Rust, Корзины Windows и обзор игр Steam')}
             </p>
           </div>
         </div>
@@ -396,6 +398,7 @@ export default function Cleaner() {
                 ? t('cleaner_status_blocked', 'Игра запущена — очистка заблокирована')
                 : t('cleaner_status_safe', 'Защита EAC: очистка доступна')}
             </span>
+            <InfoTooltip text={t('cleaner_eac_tooltip', 'Операции удаления автоматически блокируются при запущенном Rust или другой игре в Steam.')} size="xs" />
           </div>
 
           <button
@@ -426,7 +429,7 @@ export default function Cleaner() {
               <p className="text-xs text-red-700/90 dark:text-red-300/80 mt-1 leading-relaxed">
                 {t(
                   'cleaner_anticheat_banner_desc',
-                  'Для защиты от срабатывания античита (EAC) и повреждения файлов все операции удаления временно заблокированы. Закройте игру и нажмите «Проверить снова».'
+                  'Закройте игру и нажмите «Проверить снова», чтобы разблокировать очистку.'
                 )}
               </p>
             </div>
@@ -443,7 +446,16 @@ export default function Cleaner() {
         </div>
       )}
 
-      {/* Summary Metrics Strip */}
+      {/* Summary Metrics Strip & Cards (show static structural skeleton during initial scan) */}
+      {isScanning && !scanData ? (
+        <CleanerSkeleton statusText={t('loading_scanning_rust_steam', 'Сканирование папок Rust и Steam...')} />
+      ) : (
+      <>
+      {isScanning && (
+        <div>
+          <LoadingStatusBadge text={t('loading_scanning_rust_steam', 'Сканирование папок Rust и Steam...')} />
+        </div>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -587,7 +599,7 @@ export default function Cleaner() {
               {t('cleaner_recycle_title', 'Корзина Windows')}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-              {t('cleaner_recycle_desc', 'Полная очистка Корзины на всех дисках через системный Win32 API.')}
+              {t('cleaner_recycle_desc', 'Полная очистка Корзины на всех дисках.')}
             </p>
           </div>
 
@@ -630,7 +642,7 @@ export default function Cleaner() {
                 {t('cleaner_safe_cache_title', 'Безопасный лишний кэш')}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t('cleaner_safe_cache_desc', 'Только проверенные пути, не затрагивающие настройки, сейвы и авторизацию.')}
+                {t('cleaner_safe_cache_desc', 'Только безопасные файлы без сброса настроек и авторизации.')}
               </p>
             </div>
           </div>
@@ -738,7 +750,7 @@ export default function Cleaner() {
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {t(
                   'cleaner_steam_games_desc',
-                  'Только просмотр: чужие игры не удаляются напрямую с диска — удаление выполняется штатно через клиент Steam.'
+                  'Просмотр объёма игр и штатное удаление через Steam.'
                 )}
               </p>
             </div>
@@ -859,6 +871,8 @@ export default function Cleaner() {
           </div>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }

@@ -2,14 +2,20 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '../contexts/NotificationContext';
 import { useAccount } from '../contexts/AccountContext';
-import { ArrowLeft, Copy, Trash2, Star, Plus, Settings, PlusCircle, Check, X, RefreshCw, Share2, DownloadCloud, Cloud, CloudOff, Loader2, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Copy, Trash2, Star, Plus, Settings, PlusCircle, Check, X, RefreshCw, Share2, DownloadCloud, Cloud, CloudOff, Loader2, AlertCircle, User, Users, Shield } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { useNavigate } from 'react-router-dom';
 import { getConfigKey, setConfigKey, subscribeConfig } from '../services/store';
 import ConveyorEditorModal from '../components/ConveyorEditorModal';
 import SupportTicketModal from '../components/SupportTicketModal';
+import InfoTooltip from '../components/InfoTooltip';
+import { ConveyorsSkeleton, LoadingStatusBadge } from '../components/SkeletonLoader';
 import { itemsDB } from '../data/itemsDB';
 import { defaultConveyors, defaultCategories } from '../data/defaultConveyors';
+import { CONVEYOR_PRESET_PROFILES, getPresetProfileById, applyPresetProfile, getLocalizedPresetCategoryLabel } from '../data/conveyorPresets';
+import { getRustCategoryLabel, mapSidebarCategoryToRustKey } from '../data/rustCategories';
+import { submitConveyorTemplateTelemetry } from '../utils/conveyorTelemetry';
+import RustCategoryIcon from '../components/RustCategoryIcon';
 
 const defaultCatKeys = {
   auto_craft: 'convCatAutoCraft',
@@ -84,6 +90,7 @@ export default function Conveyors() {
   
   const [conveyors, setConveyors] = useState([]);
   const [customCategories, setCustomCategories] = useState([]);
+  const [isLoadingInitial, setIsLoadingInitial] = useState(true);
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   
@@ -97,6 +104,8 @@ export default function Conveyors() {
   const [isTicketModalOpen, setIsTicketModalOpen] = useState(false);
   
   const [copiedId, setCopiedId] = useState(null);
+  const [activePresetProfile, setActivePresetProfile] = useState(() => getConfigKey('activePresetProfile') || null);
+  const [pendingPresetId, setPendingPresetId] = useState(null);
 
   const loadData = useCallback(() => {
     let savedConveyors = getConfigKey('conveyorTemplates');
@@ -146,6 +155,7 @@ export default function Conveyors() {
     }
     
     setCustomCategories(savedCategories);
+    setIsLoadingInitial(false);
   }, []);
 
   useEffect(() => { loadData() }, [loadData]);
@@ -186,7 +196,23 @@ export default function Conveyors() {
     setConveyors(updatedConveyors);
     setConfigKey('conveyorTemplates', updatedConveyors);
     scheduleCloudPush(updatedConveyors, customCategories);
+    const catObj = customCategories.find(c => c.id === conveyorData.categoryId);
+    submitConveyorTemplateTelemetry(conveyorData, catObj ? getCategoryLabel(catObj) : '');
     setIsEditing(false);
+  };
+
+  const handleApplyPreset = (profileId, mode) => {
+    const result = applyPresetProfile(profileId, mode, conveyors, customCategories, lang);
+    setConveyors(result.templates);
+    setCustomCategories(result.categories);
+    setConfigKey('conveyorTemplates', result.templates);
+    setConfigKey('conveyorCategories', result.categories);
+    setActivePresetProfile(profileId);
+    setConfigKey('activePresetProfile', profileId);
+    setActiveCategory('all');
+    scheduleCloudPush(result.templates, result.categories);
+    setPendingPresetId(null);
+    addNotification(t('conv_preset_applied', 'Пресет применён!'), 'success');
   };
 
   const handleDeleteConveyor = (id) => {
@@ -226,8 +252,11 @@ export default function Conveyors() {
     if (!Array.isArray(conveyor.items)) return;
 
     const rustJson = conveyor.items.map(i => ({
-      TargetItemName: i.itemShortname,
-      TargetCategory: null,
+      TargetItemName: i.itemShortname || '',
+      TargetCategory:
+        i.targetCategoryId !== undefined && i.targetCategoryId !== null
+          ? Number(i.targetCategoryId)
+          : null,
       MaxAmountInOutput: i.max || 0,
       BufferAmount: i.buffer || 0,
       MinAmountInInput: i.min || 0,
@@ -381,13 +410,7 @@ export default function Conveyors() {
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             {t('convTemplates')}
           </h1>
-          <div className="group relative">
-            <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-xs font-bold cursor-default text-slate-600 dark:text-slate-300">?</div>
-            <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-64 p-3 bg-slate-800 text-slate-100 text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-opacity z-50">
-              {t('convJsonHint')}
-              <div className="absolute top-1/2 -left-1 -translate-y-1/2 w-2 h-2 bg-slate-800 rotate-45"></div>
-            </div>
-          </div>
+          <InfoTooltip text={t('convJsonHint')} position="bottom" />
         </div>
         <div className="ml-auto flex items-center gap-6">
           <div className="flex gap-3">
@@ -485,6 +508,36 @@ export default function Conveyors() {
         </div>
       </div>
       
+      {/* Preset Profiles Switcher (available to guests and signed-in users) */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <span>{t('conv_presets_label', 'Профили пресетов')}:</span>
+          <InfoTooltip text={t('conv_presets_tooltip', 'Стартовые профили под размер команды. Можно добавить к своим шаблонам или заменить текущие.')} size="xs" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {CONVEYOR_PRESET_PROFILES.map((profile) => {
+            const Icon = profile.id === 'solo' ? User : profile.id === 'squad' ? Users : Shield;
+            const isActive = activePresetProfile === profile.id;
+            const label = t(profile.labelKey, profile.labelRu);
+            return (
+              <button
+                key={profile.id}
+                type="button"
+                onClick={() => setPendingPresetId(profile.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-orange-500 text-white border-orange-500 shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-orange-400 hover:text-orange-600 dark:hover:text-orange-400'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="flex gap-6 flex-1 min-h-[70vh] items-start">
         {/* Categories Sidebar */}
         <div className="w-56 sticky top-20 max-h-[calc(100vh-6rem)] bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col gap-3 flex-shrink-0">
@@ -517,27 +570,38 @@ export default function Conveyors() {
               
               <div className="h-px bg-slate-200 dark:bg-slate-800 my-2 mx-2 flex-shrink-0" />
               
-              {customCategories.map((cat) => (
-                <button 
-                  key={cat.id}
-                  onClick={() => setActiveCategory(cat.id)}
-                  className={`w-full text-left px-3 py-1.5 rounded-lg font-medium transition-colors ${
-                    activeCategory === cat.id 
-                      ? 'bg-orange-500/10 text-orange-600 dark:text-orange-500' 
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                  }`}
-                >
-                  {getCategoryLabel(cat)}
-                </button>
-              ))}
+              {customCategories.map((cat) => {
+                const rustCatKey = mapSidebarCategoryToRustKey(cat.id);
+                return (
+                  <button 
+                    key={cat.id}
+                    onClick={() => setActiveCategory(cat.id)}
+                    className={`w-full text-left px-3 py-1.5 rounded-lg font-medium transition-colors flex items-center gap-2 ${
+                      activeCategory === cat.id 
+                        ? 'bg-orange-500/10 text-orange-600 dark:text-orange-500' 
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                    }`}
+                  >
+                    {rustCatKey && <RustCategoryIcon categoryKey={rustCatKey} size="w-4 h-4" />}
+                    <span className="truncate">{getCategoryLabel(cat)}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
         
         {/* Templates Grid */}
         <div className="flex-1 bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col min-h-0">
+          {syncStatus === 'syncing' && (
+            <div className="mb-4">
+              <LoadingStatusBadge text={t('loading_syncing_cloud', 'Подключение к серверу...')} />
+            </div>
+          )}
           <div className="flex-1 overflow-y-auto pr-2">
-            {filteredConveyors.length === 0 ? (
+            {isLoadingInitial ? (
+              <ConveyorsSkeleton statusText={t('loading_data', 'Загрузка данных...')} />
+            ) : filteredConveyors.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-slate-400 dark:text-slate-500">
                 <p className="text-lg font-medium text-slate-600 dark:text-slate-400">{t('convNoTemplates')}</p>
               </div>
@@ -577,6 +641,18 @@ export default function Conveyors() {
                                 <div className="grid grid-cols-10 gap-1 sm:gap-1.5 w-full max-w-[560px]">
                                   {Array.isArray(tpl.items) && tpl.items.length > 0 ? (
                                     tpl.items.map((item, i) => {
+                                      if (item && item.targetCategory) {
+                                        const catLabel = getRustCategoryLabel(item.targetCategory, lang);
+                                        return (
+                                          <div
+                                            key={`cat-${item.targetCategory}-${i}`}
+                                            className="w-full aspect-square rounded-md border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 flex items-center justify-center p-1 hover:border-orange-400 dark:hover:border-orange-500 transition-colors"
+                                            title={`${t('conv_category_badge', 'Категория')}: ${catLabel}`}
+                                          >
+                                            <RustCategoryIcon categoryKey={item.targetCategory} size="w-6 h-6" alt={catLabel} />
+                                          </div>
+                                        );
+                                      }
                                       const dbItem = item ? itemsDB.find(db => db.shortname === item.itemShortname) : null;
                                       if (!dbItem) return null;
                                       return (
@@ -656,14 +732,19 @@ export default function Conveyors() {
             )}
           </div>
           
-          <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-950 p-4 rounded-xl shrink-0">
-            <p className="text-sm text-slate-500">{t('convSuggestText')}</p>
-            <button 
-              onClick={handleSuggestCorrection}
-              className="px-4 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-600 dark:text-slate-400 font-medium hover:bg-white dark:hover:bg-slate-800 transition-colors shadow-sm"
-            >
-              {t('suggest_correction')}
-            </button>
+          <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-3 bg-slate-50 dark:bg-slate-950 p-4 rounded-xl shrink-0">
+            <div className="flex flex-wrap justify-between items-center gap-3">
+              <p className="text-sm text-slate-500">{t('convSuggestText')}</p>
+              <button 
+                onClick={handleSuggestCorrection}
+                className="px-4 py-2 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-600 dark:text-slate-400 font-medium hover:bg-white dark:hover:bg-slate-800 transition-colors shadow-sm cursor-pointer"
+              >
+                {t('suggest_correction')}
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed border-t border-slate-200/70 dark:border-slate-800/70 pt-2.5">
+              {t('conv_telemetry_notice')}
+            </p>
           </div>
         </div>
       </div>
@@ -675,13 +756,7 @@ export default function Conveyors() {
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-slate-900 dark:text-white text-lg">{t('convCatSettingsTitle')}</h3>
-                <div className="group relative">
-                  <div className="w-4 h-4 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-[10px] font-bold cursor-default text-slate-600 dark:text-slate-300">?</div>
-                  <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-48 p-2 bg-slate-800 text-slate-100 text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-opacity z-50 text-center">
-                    {t('convCatSafeDelete')}
-                    <div className="absolute top-1/2 -left-1 -translate-y-1/2 w-2 h-2 bg-slate-800 rotate-45"></div>
-                  </div>
-                </div>
+                <InfoTooltip text={t('convCatSafeDelete')} position="bottom" size="xs" maxWidthClass="max-w-[220px]" />
               </div>
               <button className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-md transition-colors" onClick={() => setIsCatManagerOpen(false)}>
                 <X size={18} />
@@ -937,6 +1012,64 @@ export default function Conveyors() {
           </div>
         </div>
       )}
+      {/* Preset Profile Apply Modal */}
+      {pendingPresetId && (() => {
+        const profile = getPresetProfileById(pendingPresetId);
+        if (!profile) return null;
+        return (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 p-4" onClick={() => setPendingPresetId(null)}>
+            <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4" onClick={e => e.stopPropagation()}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-bold text-slate-900 dark:text-white text-lg">
+                    {t('conv_preset_modal_title', 'Применить профиль')}: {t(profile.labelKey, profile.labelRu)}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    {t('conv_preset_modal_desc', 'Выберите, добавить ли шаблоны этого профиля к текущим или полностью заменить список.')}
+                  </p>
+                </div>
+                <button type="button" onClick={() => setPendingPresetId(null)} className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-1.5">
+                {profile.categories.map((cat) => (
+                  <div key={cat.id} className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                    <span>{getLocalizedPresetCategoryLabel(cat, lang)}</span>
+                    <span className="text-slate-400 font-mono">
+                      {profile.templates.filter(tpl => tpl.categoryId === cat.id).length}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleApplyPreset(profile.id, 'merge')}
+                  className="w-full py-2.5 px-4 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-semibold text-sm transition-colors cursor-pointer"
+                >
+                  {t('convRestoreMerge', 'Объединить (добавить к моим)')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleApplyPreset(profile.id, 'replace')}
+                  className="w-full py-2.5 px-4 bg-red-50 hover:bg-red-100 text-red-600 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:text-red-400 rounded-xl font-semibold text-sm transition-colors cursor-pointer"
+                >
+                  {t('convRestoreReplace', 'Полностью заменить')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingPresetId(null)}
+                  className="w-full py-2 px-4 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl font-medium text-sm transition-colors cursor-pointer"
+                >
+                  {t('cancel', 'Отмена')}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       <SupportTicketModal 
         isOpen={isTicketModalOpen} 
         onClose={() => setIsTicketModalOpen(false)} 

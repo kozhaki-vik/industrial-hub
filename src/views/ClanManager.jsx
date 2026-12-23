@@ -3028,7 +3028,7 @@ export default function ClanManager() {
               {loadingDevGuilds ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {[1, 2, 3].map((i) => (
-                    <div key={i} className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-2xs animate-pulse space-y-4">
+                    <div key={i} className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-4">
                       <div className="flex items-center gap-3.5">
                         <div className="w-12 h-12 rounded-2xl bg-slate-200 dark:bg-slate-800" />
                         <div className="space-y-2 flex-1">
@@ -4300,7 +4300,7 @@ export default function ClanManager() {
 
       return {
         type: 'message',
-        tabTitle: aiPreviewOverride ? `${t('clan_rec_base', 'Набор в клан')} (${t('clan_ai_preview_badge', 'Предпросмотр ИИ')})` : t('clan_rec_sub_message', 'Панель набора'),
+        tabTitle: aiPreviewOverride ? `${t('clan_rec_base', 'Набор в клан')} (${t('clan_ai_preview_badge', 'Предпросмотр правок')})` : t('clan_rec_sub_message', 'Панель набора'),
         channelName,
         embed: {
           title: rConfig.title || (config?.name ? `${t('clan_recruit_title_prefix', 'Набор в клан')} ${config.name}` : t('clan_rec_base', 'Набор в клан')),

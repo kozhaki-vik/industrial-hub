@@ -385,7 +385,7 @@ export default function ReleaseNotesModal() {
         <div className="flex-1 overflow-y-auto min-h-[320px] max-h-[62vh] p-5 sm:p-6 bg-slate-50 dark:bg-slate-950/70 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-inner">
           {isLoading ? (
             <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 space-y-3">
-              <Activity className="w-8 h-8 animate-pulse text-orange-500" />
+              <Activity className="w-8 h-8 text-orange-500" />
               <p className="text-sm font-medium">{t('release_notes_loading', 'Загрузка списка изменений...')}</p>
             </div>
           ) : (

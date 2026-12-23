@@ -7,6 +7,8 @@ import { useAccount } from '../contexts/AccountContext';
 import { Globe, Moon, Sun, Code2, Users, Heart, Gamepad2, Sparkles, FolderOpen, Power, ChevronDown, ChevronRight, Palette, Bell, Activity, BatteryCharging, UserCircle, Cloud, RefreshCw, ExternalLink, LogOut, LogIn, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import ThemeSelector from '../components/ThemeSelector';
 import UaFlag from '../components/UaFlag';
+import InfoTooltip from '../components/InfoTooltip';
+import { AccountSettingsSkeleton } from '../components/SkeletonLoader';
 import { openLogFolder } from '../services/diagnostics';
 import { useNavigate } from 'react-router-dom';
 import { validateForm, scrollToAndHighlight } from '../utils/formValidation';
@@ -76,6 +78,7 @@ export default function Settings() {
   const {
     user: accountUser,
     isAuthenticated: isAccountLoggedIn,
+    loading: isAccountLoading,
     isOfflineSession,
     syncStatus,
     lastSyncedAt,
@@ -304,9 +307,10 @@ export default function Settings() {
                   <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
                     {t('settings_start_minimized_title', 'Запускать свернутой в трей')}
                   </h3>
+                  <InfoTooltip text={t('settings_start_minimized_tooltip', 'Срабатывает только при автозапуске Windows; вручную окно открывается как обычно.')} size="xs" />
                 </div>
                 <p className="text-sm text-slate-500">
-                  {t('settings_start_minimized_desc', 'Приложение будет запускаться сразу в системном трее, минуя отображение окна')}
+                  {t('settings_start_minimized_desc', 'Запуск сразу в системном трее без показа окна')}
                 </p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer select-none">
@@ -452,9 +456,10 @@ export default function Settings() {
                   <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
                     {t('settings_telemetry_title', 'Анонимная диагностическая телеметрия')}
                   </h3>
+                  <InfoTooltip text={t('settings_telemetry_tooltip', 'Отправляются только обезличенные характеристики ПК (CPU, RAM, ОС) для стабильности.')} size="xs" />
                 </div>
                 <p className="text-sm text-slate-500">
-                  {t('settings_telemetry_desc', 'Разрешить отправку анонимных характеристик ПК (модель CPU, GPU, RAM) для анализа стабильности и совместимости')}
+                  {t('settings_telemetry_desc', 'Анонимные данные о стабильности и совместимости')}
                 </p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer select-none">
@@ -473,7 +478,9 @@ export default function Settings() {
 
           {/* Website Account & Cloud Sync (Optional) */}
           <div>
-            {!isAccountLoggedIn ? (
+            {isAccountLoading ? (
+              <AccountSettingsSkeleton statusText={t('loading_connecting_server', 'Подключение к серверу...')} />
+            ) : !isAccountLoggedIn ? (
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2 mb-1">
@@ -616,11 +623,23 @@ export default function Settings() {
               </div>
               <button 
                 onClick={handleOpenDeveloper}
-                className="px-4 py-2 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 font-medium rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-colors"
+                className="px-4 py-2 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 font-medium rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-colors cursor-pointer"
               >
                 {t('developer_open', 'Открыть')}
               </button>
             </div>
+          </div>
+
+          <div className="border-t border-slate-100 dark:border-slate-800"></div>
+
+          {/* Terms of Use / Anonymized Conveyor Templates Notice */}
+          <div className="space-y-1.5">
+            <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300">
+              {t('settings_terms_title', 'Условия использования')}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              {t('conv_telemetry_notice')}
+            </p>
           </div>
         </div>
 

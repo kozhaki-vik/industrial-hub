@@ -33,6 +33,8 @@ import { useNotification } from '../../contexts/NotificationContext';
 import SchemeCanvas from './SchemeCanvas';
 import SchemeCalculatorPanel from './SchemeCalculatorPanel';
 import SchemePhotoImportModal from './SchemePhotoImportModal';
+import InfoTooltip from '../InfoTooltip';
+import { SchemesSidebarSkeleton } from '../SkeletonLoader';
 
 function formatCountLabel(t, key, fallback, count) {
   const txt = t(key, fallback, { count });
@@ -440,14 +442,17 @@ export default function SchemesTab() {
               <span>{t('elec_schemes_refresh_catalog', 'Обновить каталог')}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setIsPhotoImportOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-            >
-              <Camera className="w-4 h-4" />
-              <span>{t('elec_schemes_photo_btn', 'Импорт схемы по фото')}</span>
-            </button>
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsPhotoImportOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+              >
+                <Camera className="w-4 h-4" />
+                <span>{t('elec_schemes_photo_btn', 'Импорт схемы по фото')}</span>
+              </button>
+              <InfoTooltip text={t('elec_schemes_photo_tooltip', 'Загрузите скриншот из Rust или Rustrician.io — приложение построит интерактивную схему и расчёт.')} />
+            </div>
           </div>
         </div>
 
@@ -524,7 +529,10 @@ export default function SchemesTab() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Left Sidebar: Grouped Selectable Scheme List */}
         <div className="xl:col-span-4 2xl:col-span-3 space-y-4">
-          {groupedSchemes.length === 0 ? (
+          {isLoadingCatalog && catalogSchemes.length === 0 && (
+            <SchemesSidebarSkeleton statusText={t('loading_server_catalog', 'Подключение к серверу...')} count={2} />
+          )}
+          {groupedSchemes.length === 0 && !isLoadingCatalog ? (
             <div className="bg-slate-50 dark:bg-slate-950/60 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 text-center space-y-2">
               <div className="w-11 h-11 rounded-2xl bg-slate-200/70 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
                 <FolderOpen className="w-5 h-5" />

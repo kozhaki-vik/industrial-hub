@@ -2,7 +2,10 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { X, Save, Trash2, Search, Download } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { itemsDB } from '../data/itemsDB';
+import { RUST_ITEM_CATEGORIES, getRustCategoryById, getRustCategoryLabel } from '../data/rustCategories';
 import { scrollToAndHighlight } from '../utils/formValidation';
+import InfoTooltip from './InfoTooltip';
+import RustCategoryIcon from './RustCategoryIcon';
 
 // --- Lightweight Virtual Scroll ---
 function VirtualList({ items, itemHeight, renderItem }) {
@@ -130,6 +133,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
 
   const [selectedItems, setSelectedItems] = useState(getInitialItems());
   const [searchQuery, setSearchQuery] = useState('');
+  const [leftTab, setLeftTab] = useState('items'); // 'items' | 'categories'
   const [isReordering, setIsReordering] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -151,6 +155,8 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
     return scored.sort((a, b) => b.score - a.score).map(x => x.item);
   }, [searchQuery, lang]);
 
+  const getEntryKey = (entry) => (entry?.targetCategory ? `cat:${entry.targetCategory}` : `item:${entry?.itemShortname || ''}`);
+
   const handleDrop = useCallback((e) => {
     e.preventDefault();
     setIsDragOver(false);
@@ -160,9 +166,14 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
     try {
       const data = e.dataTransfer.getData('application/json');
       if (data) {
-        const item = JSON.parse(data);
-        if (!selectedItems.some(i => i.itemShortname === item.shortname)) {
-          setSelectedItems(prev => [...prev, { itemShortname: item.shortname, min: '', max: '', buffer: '' }]);
+        const parsed = JSON.parse(data);
+        if (parsed?.__type === 'rust_category' && parsed.key) {
+          setSelectedItems(prev => {
+            if (prev.some(i => i.targetCategory === parsed.key)) return prev;
+            return [...prev, { itemShortname: null, targetCategory: parsed.key, targetCategoryId: parsed.rustCategoryId, min: '', max: '', buffer: '' }];
+          });
+        } else if (parsed?.shortname && !selectedItems.some(i => i.itemShortname === parsed.shortname)) {
+          setSelectedItems(prev => [...prev, { itemShortname: parsed.shortname, min: '', max: '', buffer: '' }]);
         }
       }
     } catch(err) {
@@ -185,6 +196,20 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
             if (minVal === 0 || minVal === '0') minVal = '';
             if (maxVal === 0 || maxVal === '0') maxVal = '';
             if (bufferVal === 0 || bufferVal === '0') bufferVal = '';
+            const rawCat = i.TargetCategory !== undefined ? i.TargetCategory : i.targetCategoryId;
+            if (rawCat !== null && rawCat !== undefined && rawCat !== '') {
+              const rustCat = getRustCategoryById(rawCat);
+              if (rustCat) {
+                return {
+                  itemShortname: null,
+                  targetCategory: rustCat.key,
+                  targetCategoryId: rustCat.rustCategoryId,
+                  min: minVal,
+                  max: maxVal,
+                  buffer: bufferVal
+                };
+              }
+            }
             return {
               itemShortname: i.itemShortname || i.TargetItemName,
               min: minVal,
@@ -193,15 +218,21 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
             };
           });
           
-          const validItems = mappedItems.filter(i => i.itemShortname && itemsDB.some(db => db.shortname === i.itemShortname));
+          const validItems = mappedItems.filter(i =>
+            (i.targetCategory) ||
+            (i.itemShortname && itemsDB.some(db => db.shortname === i.itemShortname))
+          );
           
           if (validItems.length > 0) {
             setSelectedItems(prev => {
               const newItems = [...prev];
               validItems.forEach(vi => {
-                if (!newItems.some(existing => existing.itemShortname === vi.itemShortname) && newItems.length < maxLimit) {
+                const viKey = getEntryKey(vi);
+                if (!newItems.some(existing => getEntryKey(existing) === viKey) && newItems.length < maxLimit) {
                   newItems.push({
-                    itemShortname: vi.itemShortname,
+                    itemShortname: vi.targetCategory ? null : vi.itemShortname,
+                    targetCategory: vi.targetCategory || undefined,
+                    targetCategoryId: vi.targetCategory ? vi.targetCategoryId : undefined,
                     min: vi.min ?? '',
                     max: vi.max ?? '',
                     buffer: vi.buffer ?? ''
@@ -240,12 +271,24 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
     }
     setErrorMsg('');
     
-    const cleanedItems = selectedItems.map(i => ({
-      itemShortname: i.itemShortname,
-      min: i.min === '' ? 0 : Number(i.min),
-      max: i.max === '' ? 0 : Number(i.max),
-      buffer: i.buffer === '' || i.buffer === undefined ? 0 : Number(i.buffer)
-    }));
+    const cleanedItems = selectedItems.map(i => {
+      if (i.targetCategory) {
+        return {
+          itemShortname: null,
+          targetCategory: i.targetCategory,
+          targetCategoryId: Number(i.targetCategoryId),
+          min: i.min === '' ? 0 : Number(i.min),
+          max: i.max === '' ? 0 : Number(i.max),
+          buffer: i.buffer === '' || i.buffer === undefined ? 0 : Number(i.buffer)
+        };
+      }
+      return {
+        itemShortname: i.itemShortname,
+        min: i.min === '' ? 0 : Number(i.min),
+        max: i.max === '' ? 0 : Number(i.max),
+        buffer: i.buffer === '' || i.buffer === undefined ? 0 : Number(i.buffer)
+      };
+    });
 
     let newCopyCount = initialData?.copyCount || 0;
     if (initialData && Array.isArray(initialData.items) && initialData.items.length > 0) {
@@ -269,15 +312,15 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
     });
   };
 
-  const removeItem = (shortname) => {
-    setSelectedItems(prev => prev.filter(i => i.itemShortname !== shortname));
+  const removeItem = (entryKey) => {
+    setSelectedItems(prev => prev.filter(i => getEntryKey(i) !== entryKey));
   };
 
-  const updateItemLimit = (shortname, field, value) => {
+  const updateItemLimit = (entryKey, field, value) => {
     if (value !== '' && !/^\d+$/.test(value)) return;
     if (/^0+$/.test(value)) value = '';
     setSelectedItems(prev => prev.map(i => {
-      if (i.itemShortname === shortname) return { ...i, [field]: value };
+      if (getEntryKey(i) === entryKey) return { ...i, [field]: value };
       return i;
     }));
   };
@@ -353,13 +396,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2 mr-4">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('convEditorTitle')}</h2>
-              <div className="group relative">
-                <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-xs font-bold cursor-default text-slate-600 dark:text-slate-300">?</div>
-                <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-64 p-3 bg-slate-800 text-slate-100 text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-opacity z-50 text-center font-normal">
-                  {t('convEditorHintText')}
-                  <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-slate-800 rotate-45"></div>
-                </div>
-              </div>
+              <InfoTooltip text={t('convEditorHintText')} position="bottom" />
             </div>
             <input 
               ref={titleInputRef}
@@ -409,24 +446,88 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
                 )}
               </Droppable>
               
-              <div className="p-4 border-b border-slate-200 dark:border-slate-800 relative">
-                <Search className="w-4 h-4 absolute left-7 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input 
-                  type="text" 
-                  className="w-full pl-9 pr-4 py-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-colors"
-                  placeholder={t('convSearchItem') || "Search items..."} 
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                />
+              <div className="flex gap-1.5 px-4 pt-3 pb-2 border-b border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setLeftTab('items')}
+                  className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    leftTab === 'items'
+                      ? 'bg-orange-500 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-orange-500'
+                  }`}
+                >
+                  {t('conv_editor_tab_items', 'Предметы')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeftTab('categories')}
+                  className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    leftTab === 'categories'
+                      ? 'bg-orange-500 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-orange-500'
+                  }`}
+                >
+                  {t('conv_editor_tab_categories', 'Категории Rust')}
+                </button>
               </div>
-              
-              <div className="flex-1 overflow-hidden py-2">
-                <VirtualList 
-                  items={filteredItems} 
-                  itemHeight={58} 
-                  renderItem={renderDirItem} 
-                />
-              </div>
+
+              {leftTab === 'items' ? (
+                <>
+                  <div className="p-4 border-b border-slate-200 dark:border-slate-800 relative">
+                    <Search className="w-4 h-4 absolute left-7 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input 
+                      type="text" 
+                      className="w-full pl-9 pr-4 py-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-colors"
+                      placeholder={t('convSearchItem') || "Search items..."} 
+                      value={searchQuery}
+                      onChange={e => setSearchQuery(e.target.value)}
+                    />
+                  </div>
+                  
+                  <div className="flex-1 overflow-hidden py-2">
+                    <VirtualList 
+                      items={filteredItems} 
+                      itemHeight={58} 
+                      renderItem={renderDirItem} 
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="flex-1 overflow-y-auto py-2 px-2 space-y-1 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700">
+                  {RUST_ITEM_CATEGORIES.map((cat) => {
+                    const label = getRustCategoryLabel(cat, lang);
+                    const alreadyAdded = selectedItems.some(i => i.targetCategory === cat.key);
+                    return (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('application/json', JSON.stringify({ __type: 'rust_category', ...cat }));
+                          e.dataTransfer.effectAllowed = 'copy';
+                        }}
+                        onClick={() => {
+                          if (selectedItems.length >= maxLimit || alreadyAdded) return;
+                          setSelectedItems(prev => [...prev, { itemShortname: null, targetCategory: cat.key, targetCategoryId: cat.rustCategoryId, min: '', max: '', buffer: '' }]);
+                        }}
+                        className={`w-full flex items-center gap-3 p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                          alreadyAdded
+                            ? 'bg-emerald-500/10 border-emerald-500/30 opacity-75'
+                            : 'bg-slate-50/70 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 hover:border-orange-400'
+                        }`}
+                      >
+                        <div className="w-9 h-9 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0">
+                          <RustCategoryIcon categoryKey={cat.key} size="w-5 h-5" alt={label} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{label}</div>
+                          <div className="text-[11px] text-slate-500 font-mono">TargetCategory: {cat.rustCategoryId}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Right: Dropzone */}
@@ -458,9 +559,14 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
                         {...provided.droppableProps}
                       >
                         {selectedItems.map((selItem, idx) => {
-                          const dbItem = itemsDB.find(i => i.shortname === selItem.itemShortname);
+                          const entryKey = getEntryKey(selItem);
+                          const isCategory = Boolean(selItem.targetCategory);
+                          const dbItem = isCategory ? null : itemsDB.find(i => i.shortname === selItem.itemShortname);
+                          const displayLabel = isCategory
+                            ? getRustCategoryLabel(selItem.targetCategory, lang)
+                            : ((lang === 'en' ? dbItem?.nameEn : dbItem?.nameRu) || selItem.itemShortname);
                           return (
-                            <Draggable key={`${selItem.itemShortname}-${idx}`} draggableId={`${selItem.itemShortname}-${idx}`} index={idx}>
+                            <Draggable key={`${entryKey}-${idx}`} draggableId={`${entryKey}-${idx}`} index={idx}>
                               {(provided, snapshot) => (
                                 <div 
                                   ref={provided.innerRef}
@@ -469,14 +575,18 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
                                   className={`relative group bg-slate-50 dark:bg-slate-950 border rounded-xl p-3 flex flex-col items-center gap-2 transition-[border-color,box-shadow,transform] ${snapshot.isDragging ? 'border-orange-500 scale-[1.05] shadow-xl shadow-orange-500/20 z-50' : 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'}`}
                                   style={provided.draggableProps.style}
                                 >
-                                  <button className="absolute -top-2 -right-2 w-6 h-6 bg-red-100 hover:bg-red-500 text-red-600 hover:text-white dark:bg-slate-800 dark:hover:bg-red-500 dark:text-red-400 dark:hover:text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-[opacity,background-color,color] shadow-sm border border-red-200 dark:border-slate-700" onClick={() => removeItem(selItem.itemShortname)}>
+                                  <button className="absolute -top-2 -right-2 w-6 h-6 bg-red-100 hover:bg-red-500 text-red-600 hover:text-white dark:bg-slate-800 dark:hover:bg-red-500 dark:text-red-400 dark:hover:text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-[opacity,background-color,color] shadow-sm border border-red-200 dark:border-slate-700 cursor-pointer" onClick={() => removeItem(entryKey)}>
                                     <X size={12} strokeWidth={3} />
                                   </button>
                                   <div className="w-16 h-16 bg-white dark:bg-slate-900 rounded-lg p-0.5 shadow-sm border border-slate-100 dark:border-slate-800 flex items-center justify-center">
-                                    <img src={dbItem?.imageUrl || ''} alt="" className="max-w-full max-h-full object-contain drop-shadow-sm" onError={(e) => e.currentTarget.style.display = 'none'} />
+                                    {isCategory ? (
+                                      <RustCategoryIcon categoryKey={selItem.targetCategory} size="w-10 h-10" alt={displayLabel} />
+                                    ) : (
+                                      <img src={dbItem?.imageUrl || ''} alt="" className="max-w-full max-h-full object-contain drop-shadow-sm" onError={(e) => e.currentTarget.style.display = 'none'} />
+                                    )}
                                   </div>
-                                  <div className="text-xs font-semibold text-center text-slate-700 dark:text-slate-300 line-clamp-2 min-h-[32px] w-full px-1" title={(lang === 'en' ? dbItem?.nameEn : dbItem?.nameRu) || selItem.itemShortname}>
-                                    {(lang === 'en' ? dbItem?.nameEn : dbItem?.nameRu) || selItem.itemShortname}
+                                  <div className="text-xs font-semibold text-center text-slate-700 dark:text-slate-300 line-clamp-2 min-h-[32px] w-full px-1" title={displayLabel}>
+                                    {displayLabel}
                                   </div>
                                   <div className="flex w-full gap-1 mt-auto">
                                     {['buffer', 'min', 'max'].map(field => {
@@ -491,7 +601,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
                                             placeholder={label}
                                             title={label}
                                             value={value}
-                                            onChange={(e) => updateItemLimit(selItem.itemShortname, field, e.target.value)}
+                                            onChange={(e) => updateItemLimit(entryKey, field, e.target.value)}
                                           />
                                           {hasValue && (
                                             <span className="absolute left-1/2 -translate-x-1/2 top-0 text-[8px] text-slate-400 font-medium pointer-events-none bg-white dark:bg-slate-900 leading-tight px-0.5 rounded-sm" style={{marginTop: '-5px'}}>
@@ -518,9 +628,9 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
         </DragDropContext>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
-          <div className={`text-sm ${errorMsg ? 'text-red-500 font-medium' : 'text-slate-500'}`}>
-            {errorMsg || t('convJsonHint') || 'Drag an item here, or press Ctrl+V to paste JSON.'}
+        <div className="flex items-center justify-between gap-4 px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
+          <div className={`text-xs leading-relaxed ${errorMsg ? 'text-red-500 font-medium text-sm' : 'text-slate-500 dark:text-slate-400'}`}>
+            {errorMsg || t('conv_telemetry_notice')}
           </div>
           <div className="flex gap-3">
             <button className="px-4 py-2 font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg transition-colors" onClick={onClose}>

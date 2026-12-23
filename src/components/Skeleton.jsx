@@ -1,12 +1,12 @@
 import React from 'react';
 
 /**
- * Base atomic Skeleton component with pulse animation
+ * Base atomic Skeleton component (static, no animate-pulse for GPU performance)
  */
 export function Skeleton({ className = '', ...props }) {
   return (
     <div
-      className={`animate-pulse bg-slate-200/80 dark:bg-slate-800/80 rounded-md ${className}`}
+      className={`bg-slate-200/70 dark:bg-slate-800/60 rounded-lg ${className}`}
       {...props}
     />
   );
