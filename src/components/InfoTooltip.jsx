@@ -84,7 +84,7 @@ export default function InfoTooltip({
           e.stopPropagation();
           setOpen((prev) => !prev);
         }}
-        className={`${sizeClass} rounded-full bg-slate-200/80 dark:bg-slate-800 border border-slate-300/70 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-orange-500/15 hover:text-orange-500 dark:hover:text-orange-400 hover:border-orange-400/50 transition-colors font-bold leading-none inline-flex items-center justify-center cursor-help select-none focus:outline-none focus:ring-2 focus:ring-orange-500/30`}
+        className={`${sizeClass} rounded-full bg-slate-200/80 dark:bg-slate-800 border border-slate-300/70 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-orange-500/15 hover:text-orange-500 dark:hover:text-orange-400 hover:border-orange-400/50 transition-colors font-bold leading-none inline-flex items-center justify-center cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-orange-500/30`}
       >
         ?
       </button>
