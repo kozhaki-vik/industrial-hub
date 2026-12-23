@@ -11,7 +11,7 @@ const SERVER_ENDPOINTS = import.meta.env.DEV
   : ['wss://industrial-hub.duckdns.org'];
 
 export const NetworkProvider = ({ children }) => {
-  const { addNotification } = useNotification();
+  const { addAdminNotification } = useNotification();
   const [status, setStatus] = useState('offline'); // connecting, online, offline
   const [hwid, setHwid] = useState(null);
   const [onlineCount, setOnlineCount] = useState(0);
@@ -290,7 +290,7 @@ export const NetworkProvider = ({ children }) => {
           if (import.meta.env.DEV) {
             console.log('Received notification from server:', data);
           }
-          addNotification(data.message, data.notifType || 'info');
+          addAdminNotification(data.message, data.notifType || 'info', 10000);
           setUnreadAdminCount(prev => prev + 1);
           setTicketHistory(prev => [...prev, { sender: 'admin', message: data.message, created_at: new Date().toISOString() }]);
         } else if (data.type === 'ticket_history') {

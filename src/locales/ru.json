@@ -2169,6 +2169,7 @@
   "time_hours_short": "ч.",
   "time_mins": "м",
   "time_secs": "с",
+  "toast_admin_title": "Сообщение от администрации",
   "toast_error_default": "Ошибка",
   "toast_info_default": "Уведомление",
   "toast_success_default": "Успешно",

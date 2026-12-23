@@ -2169,6 +2169,7 @@
   "time_hours_short": "h.",
   "time_mins": "m",
   "time_secs": "s",
+  "toast_admin_title": "Message from Administration",
   "toast_error_default": "Error",
   "toast_info_default": "Notification",
   "toast_success_default": "Success",

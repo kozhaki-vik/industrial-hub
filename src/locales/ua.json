@@ -2169,6 +2169,7 @@
   "time_hours_short": "год.",
   "time_mins": "хв",
   "time_secs": "с",
+  "toast_admin_title": "Повідомлення від адміністрації",
   "toast_error_default": "Помилка",
   "toast_info_default": "Сповіщення",
   "toast_success_default": "Успішно",

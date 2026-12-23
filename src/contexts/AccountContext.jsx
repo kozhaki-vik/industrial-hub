@@ -51,6 +51,7 @@ export function AccountProvider({ children }) {
   const [pendingMerge, setPendingMerge] = useState(null);
 
   const pushTimerRef = useRef(null);
+  const lastSilentSyncAtRef = useRef(0);
   const userRef = useRef(null);
   const pendingMergeRef = useRef(null);
   const providersRef = useRef(DEFAULT_PROVIDERS);
@@ -130,8 +131,8 @@ export function AccountProvider({ children }) {
     }
   }, []);
 
-  // Silent reconciliation on app startup (never opens popups!)
-  const reconcileOnStartup = useCallback(async (loggedInUser) => {
+  // Silent reconciliation on app startup and background refresh (never opens popups!)
+  const reconcileOnStartup = useCallback(async (loggedInUser, { silent = true } = {}) => {
     if (!loggedInUser || !window.electronAPI?.account?.getCloudConveyors) return;
     const syncedUserId = await readStoreValue('accountSyncedUserId');
     if (syncedUserId !== loggedInUser.id) {
@@ -143,15 +144,18 @@ export function AccountProvider({ children }) {
     const isDirty = Boolean(await readStoreValue('accountConveyorsDirty'));
     if (storedLastSync) setLastSyncedAt(storedLastSync);
 
-    setSyncStatus('syncing');
     setSyncError(null);
 
     try {
       const cloud = await window.electronAPI.account.getCloudConveyors();
       if (!cloud || !cloud.success) {
         if (cloud?.unauthorized) return;
+        const errMsg = cloud?.error || t('conv_sync_error', 'Ошибка синхронизации');
         setSyncStatus('error');
-        setSyncError(cloud?.error || 'Sync failed');
+        setSyncError(errMsg);
+        if (!silent) {
+          addNotification(errMsg, 'error');
+        }
         return;
       }
 
@@ -169,7 +173,10 @@ export function AccountProvider({ children }) {
           saveSyncMeta(loggedInUser.id, pushRes.updatedAt, false);
           setSyncStatus('synced');
         } else {
+          const errMsg = pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации');
           setSyncStatus('error');
+          setSyncError(errMsg);
+          addNotification(errMsg, 'error');
         }
         return;
       }
@@ -198,7 +205,10 @@ export function AccountProvider({ children }) {
           saveSyncMeta(loggedInUser.id, pushRes.updatedAt, false);
           setSyncStatus('synced');
         } else {
+          const errMsg = pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации');
           setSyncStatus('error');
+          setSyncError(errMsg);
+          addNotification(errMsg, 'error');
         }
         return;
       }
@@ -211,10 +221,32 @@ export function AccountProvider({ children }) {
 
       setSyncStatus('synced');
     } catch (err) {
+      const errMsg = err?.message || t('conv_sync_error', 'Ошибка синхронизации');
       setSyncStatus('error');
-      setSyncError(err?.message || 'Sync failed');
+      setSyncError(errMsg);
+      if (!silent) {
+        addNotification(errMsg, 'error');
+      }
     }
-  }, [readLocalConveyors, saveSyncMeta, writeLocalConveyors]);
+  }, [addNotification, readLocalConveyors, saveSyncMeta, t, writeLocalConveyors]);
+
+  const syncSilently = useCallback(() => {
+    if (!userRef.current || pendingMergeRef.current || !window.electronAPI?.account?.getCloudConveyors) return;
+    const now = Date.now();
+    if (now - lastSilentSyncAtRef.current < 30000) return;
+    lastSilentSyncAtRef.current = now;
+    reconcileOnStartup(userRef.current, { silent: true });
+  }, [reconcileOnStartup]);
+
+  useEffect(() => {
+    const handleFocus = () => {
+      if (userRef.current) {
+        syncSilently();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [syncSilently]);
 
   // Explicit first-login / post-login sync (may open ConveyorSyncModal if local & cloud both have differing data)
   const handlePostLoginSync = useCallback(async (loggedInUser) => {
@@ -226,8 +258,10 @@ export function AccountProvider({ children }) {
       const cloud = await window.electronAPI.account.getCloudConveyors();
       if (!cloud || !cloud.success) {
         if (cloud?.unauthorized) return;
+        const errMsg = cloud?.error || t('conv_sync_error', 'Ошибка синхронизации');
         setSyncStatus('error');
-        setSyncError(cloud?.error || 'Sync failed');
+        setSyncError(errMsg);
+        addNotification(errMsg, 'error');
         return;
       }
 
@@ -245,10 +279,11 @@ export function AccountProvider({ children }) {
           if (pushRes?.success) {
             saveSyncMeta(loggedInUser.id, pushRes.updatedAt, false);
             setSyncStatus('synced');
-            addNotification(t('conv_sync_uploaded', 'Локальные шаблоны отправлены в облако'), 'success');
           } else {
+            const errMsg = pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации');
             setSyncStatus('error');
-            setSyncError(pushRes?.error || 'Upload failed');
+            setSyncError(errMsg);
+            addNotification(errMsg, 'error');
           }
         } else {
           saveSyncMeta(loggedInUser.id, null, false);
@@ -264,7 +299,6 @@ export function AccountProvider({ children }) {
         writeLocalConveyors(normTpls, normCats);
         saveSyncMeta(loggedInUser.id, cloud.updatedAt, false);
         setSyncStatus('synced');
-        addNotification(t('conv_sync_downloaded', 'Шаблоны загружены из аккаунта'), 'success');
         return;
       }
 
@@ -285,8 +319,10 @@ export function AccountProvider({ children }) {
       });
       setSyncStatus('conflict');
     } catch (err) {
+      const errMsg = err?.message || t('conv_sync_error', 'Ошибка синхронизации');
       setSyncStatus('error');
-      setSyncError(err?.message || 'Sync failed');
+      setSyncError(errMsg);
+      addNotification(errMsg, 'error');
     }
   }, [addNotification, readLocalConveyors, saveSyncMeta, t, writeLocalConveyors]);
 
@@ -566,7 +602,6 @@ export function AccountProvider({ children }) {
         if (pushRes?.success) {
           saveSyncMeta(activeUser.id, pushRes.updatedAt, false);
           setSyncStatus('synced');
-          addNotification(t('conv_sync_uploaded', 'Локальные шаблоны отправлены в облако'), 'success');
         } else {
           setSyncStatus('error');
           setSyncError(pushRes?.error || 'Upload failed');
@@ -581,21 +616,18 @@ export function AccountProvider({ children }) {
         writeLocalConveyors(normTpls, normCats);
         saveSyncMeta(activeUser.id, cloud.updatedAt, false);
         setSyncStatus('synced');
-        addNotification(t('conv_sync_downloaded', 'Шаблоны загружены из аккаунта'), 'success');
         return;
       }
 
       if (!cloudHasData && !localHasData) {
         saveSyncMeta(activeUser.id, null, false);
         setSyncStatus('synced');
-        addNotification(t('conv_sync_up_to_date', 'Шаблоны актуальны'), 'success');
         return;
       }
 
       if (isConveyorDataEqual(local.templates, local.categories, cloud.templates, cloud.categories)) {
         saveSyncMeta(activeUser.id, cloud.updatedAt || storedLastSync, false);
         setSyncStatus('synced');
-        addNotification(t('conv_sync_up_to_date', 'Шаблоны актуальны'), 'success');
         return;
       }
 
@@ -619,7 +651,6 @@ export function AccountProvider({ children }) {
         writeLocalConveyors(normTpls, normCats);
         saveSyncMeta(activeUser.id, cloud.updatedAt, false);
         setSyncStatus('synced');
-        addNotification(t('conv_sync_downloaded', 'Шаблоны загружены из аккаунта'), 'success');
         return;
       }
 
@@ -631,7 +662,6 @@ export function AccountProvider({ children }) {
       if (pushRes?.success) {
         saveSyncMeta(activeUser.id, pushRes.updatedAt, false);
         setSyncStatus('synced');
-        addNotification(t('conv_sync_uploaded', 'Локальные шаблоны отправлены в облако'), 'success');
       } else {
         setSyncStatus('error');
         setSyncError(pushRes?.error || 'Upload failed');
@@ -670,15 +700,19 @@ export function AccountProvider({ children }) {
           setIsOfflineSession(false);
           setSyncStatus('synced');
         } else if (!res?.unauthorized) {
+          const errMsg = res?.error || t('conv_sync_error', 'Ошибка синхронизации');
           setSyncStatus('error');
-          setSyncError(res?.error || 'Sync failed');
+          setSyncError(errMsg);
+          addNotification(errMsg, 'error');
         }
       } catch (err) {
+        const errMsg = err?.message || t('conv_sync_error', 'Ошибка синхронизации');
         setSyncStatus('error');
-        setSyncError(err?.message || 'Sync failed');
+        setSyncError(errMsg);
+        addNotification(errMsg, 'error');
       }
     }, 800);
-  }, [saveSyncMeta]);
+  }, [addNotification, saveSyncMeta, t]);
 
   const openWebCabinet = useCallback(() => {
     if (window.electronAPI?.account?.openWebCabinet) {
@@ -716,6 +750,7 @@ export function AccountProvider({ children }) {
         resolveMerge,
         cancelMerge,
         syncNow,
+        syncSilently,
         scheduleCloudPush,
         openWebCabinet
       }}

@@ -4,7 +4,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useNetwork } from '../contexts/NetworkContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { useAccount } from '../contexts/AccountContext';
-import { Globe, Code2, Users, Heart, Gamepad2, Sparkles, Power, ChevronDown, ChevronRight, Palette, Bell, Activity, BatteryCharging, UserCircle, Cloud, RefreshCw, ExternalLink, LogOut, LogIn, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Globe, Code2, Users, Heart, Gamepad2, Sparkles, Power, ChevronDown, ChevronRight, Palette, Bell, Activity, BatteryCharging, UserCircle, Cloud, RefreshCw, ExternalLink, LogOut, LogIn, AlertCircle } from 'lucide-react';
 import ThemeSelector from '../components/ThemeSelector';
 import UaFlag from '../components/UaFlag';
 import InfoTooltip from '../components/InfoTooltip';
@@ -514,18 +514,6 @@ export default function Settings() {
                     </h3>
                   </div>
                   <div className="flex items-center gap-1.5 text-xs">
-                    {syncStatus === 'syncing' && (
-                      <span className="inline-flex items-center gap-1 text-orange-500 font-medium">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        {t('conv_sync_status_syncing', 'Синхронизация...')}
-                      </span>
-                    )}
-                    {syncStatus === 'synced' && (
-                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        {t('conv_sync_status_synced', 'Синхронизировано')}
-                      </span>
-                    )}
                     {(syncStatus === 'error' || syncStatus === 'conflict') && (
                       <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
                         <AlertCircle className="w-3.5 h-3.5" />
@@ -534,7 +522,7 @@ export default function Settings() {
                           : t('conv_sync_status_error', 'Ошибка синхронизации')}
                       </span>
                     )}
-                    {isOfflineSession && syncStatus === 'idle' && (
+                    {isOfflineSession && syncStatus !== 'error' && syncStatus !== 'conflict' && (
                       <span className="text-slate-400 font-medium">
                         {t('account_offline_session', 'Офлайн-сессия')}
                       </span>
@@ -577,15 +565,16 @@ export default function Settings() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                    <button
-                      type="button"
-                      disabled={syncStatus === 'syncing'}
-                      onClick={syncNow}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-orange-500 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin text-orange-500' : ''}`} />
-                      <span>{t('conv_sync_now', 'Синхронизировать сейчас')}</span>
-                    </button>
+                    {(syncStatus === 'error' || syncStatus === 'conflict') && (
+                      <button
+                        type="button"
+                        onClick={syncNow}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-400/70 hover:border-orange-500 text-amber-600 dark:text-amber-400 text-xs font-medium transition-colors cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>{t('conv_sync_now', 'Синхронизировать сейчас')}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={openWebCabinet}

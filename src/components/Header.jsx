@@ -172,9 +172,7 @@ export default function Header() {
                     className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-slate-950 ${
                       syncStatus === 'error' || syncStatus === 'conflict'
                         ? 'bg-amber-500'
-                        : syncStatus === 'syncing'
-                          ? 'bg-orange-500'
-                          : 'bg-emerald-500'
+                        : 'bg-emerald-500'
                     }`}
                   />
                 </button>
@@ -189,17 +187,19 @@ export default function Header() {
                         {accountUser?.email || (accountUser?.username ? `@${accountUser.username}` : '')}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsProfileOpen(false);
-                        syncNow();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 text-slate-400 ${syncStatus === 'syncing' ? 'animate-spin text-orange-500' : ''}`} />
-                      <span>{t('conv_sync_now', 'Синхронизировать сейчас')}</span>
-                    </button>
+                    {(syncStatus === 'error' || syncStatus === 'conflict') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsProfileOpen(false);
+                          syncNow();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>{syncStatus === 'conflict' ? t('conv_sync_status_conflict', 'Требуется выбор') : t('conv_sync_retry', 'Повторить')}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {

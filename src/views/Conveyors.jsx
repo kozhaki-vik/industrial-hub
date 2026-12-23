@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '../contexts/NotificationContext';
 import { useAccount } from '../contexts/AccountContext';
-import { ArrowLeft, Copy, Trash2, Star, Plus, Minus, Settings, PlusCircle, Check, X, RefreshCw, Share2, DownloadCloud, Cloud, CloudOff, Loader2, AlertCircle, User, Globe, Bookmark, BadgeCheck } from 'lucide-react';
+import { ArrowLeft, Copy, Trash2, Star, Plus, Minus, Settings, PlusCircle, Check, X, Share2, DownloadCloud, AlertCircle, User, Globe, Bookmark, BadgeCheck } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { useNavigate } from 'react-router-dom';
 import { getConfigKey, setConfigKey, subscribeConfig } from '../services/store';
@@ -10,7 +10,7 @@ import ConveyorEditorModal from '../components/ConveyorEditorModal';
 import SupportTicketModal from '../components/SupportTicketModal';
 import InfoTooltip from '../components/InfoTooltip';
 import { ConveyorsSkeleton } from '../components/SkeletonLoader';
-import { itemsDB } from '../data/itemsDB';
+import { itemsByShortname } from '../data/itemsDB';
 import { defaultConveyors, defaultCategories, CONVEYOR_CATALOG_VERSION, CONVEYOR_CATALOG_UPDATED_AT } from '../data/defaultConveyors';
 import { CONVEYOR_VIEW_TABS, normalizeCatalogPayload, fetchCloudConveyorCatalog, getLocalizedCategoryLabel } from '../data/conveyorPresets';
 import { getRustCategoryLabel, mapSidebarCategoryToRustKey } from '../data/rustCategories';
@@ -36,7 +36,6 @@ const defaultCatKeys = {
 const SYSTEM_CAT_IDS = new Set(['all', 'favorites', 'popular', 'uncategorized']);
 const LEGACY_TOOLS_CAT_ID = 'cat_1798062967130';
 const defaultCategoryById = new Map(defaultCategories.map((c) => [c.id, c]));
-const itemsByShortname = new Map(itemsDB.map((db) => [db.shortname, db]));
 
 const BUILTIN_CATALOG = {
   version: CONVEYOR_CATALOG_VERSION,
@@ -54,17 +53,6 @@ function isUpdatedAtAtLeast(candidate, baseline) {
     return cTime >= bTime;
   }
   return String(candidate) >= String(baseline);
-}
-
-function isUpdatedAtNewer(candidate, baseline) {
-  if (!candidate) return false;
-  if (!baseline) return true;
-  const cTime = Date.parse(String(candidate));
-  const bTime = Date.parse(String(baseline));
-  if (!Number.isNaN(cTime) && !Number.isNaN(bTime)) {
-    return cTime > bTime;
-  }
-  return String(candidate) > String(baseline);
 }
 
 function migratePersonalTemplates(rawList) {
@@ -183,16 +171,20 @@ export default function Conveyors() {
   const { t, i18n } = useTranslation();
   const { addNotification } = useNotification();
   const {
-    user: accountUser,
     isAuthenticated: isAccountLoggedIn,
     syncStatus,
-    lastSyncedAt,
-    openAuthModal,
     syncNow,
+    syncSilently,
     scheduleCloudPush
   } = useAccount();
   const navigate = useNavigate();
   const lang = i18n.language || 'ru';
+
+  useEffect(() => {
+    if (isAccountLoggedIn) {
+      syncSilently?.();
+    }
+  }, [isAccountLoggedIn, syncSilently]);
 
   useEffect(() => {
     // Trigger lazy sync of assets when Conveyors tab is opened
@@ -207,7 +199,6 @@ export default function Conveyors() {
   });
   const [sharedCatalog, setSharedCatalog] = useState(BUILTIN_CATALOG);
   const [sharedCopyCounts, setSharedCopyCounts] = useState({});
-  const [isRefreshingCatalog, setIsRefreshingCatalog] = useState(false);
 
   const [conveyors, setConveyors] = useState([]);
   const [customCategories, setCustomCategories] = useState([]);
@@ -216,7 +207,6 @@ export default function Conveyors() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [isCatManagerOpen, setIsCatManagerOpen] = useState(false);
-  const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
   const [highlightedCatId, setHighlightedCatId] = useState(null);
   const catListRef = React.useRef(null);
 
@@ -257,16 +247,6 @@ export default function Conveyors() {
     }
     return tpl.title || (def && def.title) || '';
   }, [lang, sharedCatalog.templates]);
-
-  const applyNormalizedCatalog = useCallback((rawPayload) => {
-    const normalized = normalizeCatalogPayload(rawPayload);
-    if (!normalized || !Array.isArray(normalized.templates) || normalized.templates.length === 0) {
-      return null;
-    }
-    setSharedCatalog(normalized);
-    setConfigKey('sharedConveyorCatalogCache', normalized);
-    return normalized;
-  }, []);
 
   const loadData = useCallback(async () => {
     let storeSnapshot = null;
@@ -446,46 +426,6 @@ export default function Conveyors() {
     const nextTab = tabId === 'personal' ? 'personal' : 'shared';
     setActiveViewTab(nextTab);
     setConfigKey('activeConveyorTab', nextTab);
-  };
-
-  const handleRefreshSharedCatalog = async () => {
-    if (isRefreshingCatalog) return;
-    setIsRefreshingCatalog(true);
-    try {
-      const cloudPayload = await fetchCloudConveyorCatalog();
-      const normalized = cloudPayload ? normalizeCatalogPayload(cloudPayload) : null;
-      if (
-        normalized &&
-        Array.isArray(normalized.templates) &&
-        normalized.templates.length > 0 &&
-        isUpdatedAtAtLeast(normalized.updatedAt, CONVEYOR_CATALOG_UPDATED_AT) &&
-        isUpdatedAtAtLeast(normalized.updatedAt, sharedCatalog.updatedAt)
-      ) {
-        const hasNewer =
-          isUpdatedAtNewer(normalized.updatedAt, sharedCatalog.updatedAt) ||
-          normalized.version !== sharedCatalog.version ||
-          normalized.templates.length !== sharedCatalog.templates.length;
-        applyNormalizedCatalog(normalized);
-        addNotification(
-          hasNewer
-            ? t('conv_catalog_refreshed', 'Общий каталог обновлён')
-            : t('conv_catalog_up_to_date', 'Используется актуальный встроенный каталог'),
-          hasNewer ? 'success' : 'info'
-        );
-      } else {
-        addNotification(
-          t('conv_catalog_up_to_date', 'Используется актуальный встроенный каталог'),
-          'info'
-        );
-      }
-    } catch {
-      addNotification(
-        t('conv_catalog_up_to_date', 'Используется актуальный встроенный каталог'),
-        'info'
-      );
-    } finally {
-      setIsRefreshingCatalog(false);
-    }
   };
 
   const handleSaveConveyor = (conveyorData) => {
@@ -1002,25 +942,6 @@ export default function Conveyors() {
           <div className="flex gap-3">
             <button
               type="button"
-              onClick={() => {
-                if (activeViewTab === 'shared') {
-                  handleRefreshSharedCatalog();
-                } else {
-                  setIsRestoreModalOpen(true);
-                }
-              }}
-              disabled={activeViewTab === 'shared' && isRefreshingCatalog}
-              title={
-                activeViewTab === 'shared'
-                  ? t('conv_refresh_catalog', 'Обновить общий каталог')
-                  : t('conveyors_restore_title', 'Восстановить стандартные шаблоны')
-              }
-              className="flex items-center justify-center p-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-orange-500 dark:hover:text-orange-500 rounded-lg transition-colors shadow-sm disabled:opacity-60 cursor-pointer"
-            >
-              <RefreshCw className={`w-5 h-5 ${activeViewTab === 'shared' && isRefreshingCatalog ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              type="button"
               onClick={() => setIsCatManagerOpen(true)}
               className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 rounded-lg font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm cursor-pointer"
             >
@@ -1055,50 +976,22 @@ export default function Conveyors() {
               <Share2 className="w-5 h-5" />
             </button>
 
-            {/* Cloud Sync Status */}
-            {!isAccountLoggedIn ? (
+            {/* Show compact sync control ONLY on error or conflict */}
+            {isAccountLoggedIn && (syncStatus === 'error' || syncStatus === 'conflict') && (
               <button
                 type="button"
-                onClick={() => openAuthModal('login')}
-                title={t('conv_sync_login_tooltip', 'Войти в аккаунт для синхронизации шаблонов с сайтом (необязательно)')}
-                className="flex items-center gap-1.5 px-2.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-orange-500 dark:hover:text-orange-400 hover:border-orange-400/50 rounded-lg transition-colors shadow-sm text-xs font-medium cursor-pointer"
-              >
-                <CloudOff className="w-4 h-4" />
-                <span className="hidden xl:inline">{t('conv_sync_cloud_btn', 'Облако')}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={syncStatus === 'syncing'}
                 onClick={syncNow}
-                title={
-                  `${accountUser?.displayName || accountUser?.username || ''}` +
-                  (lastSyncedAt ? ` · ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '') +
-                  ` — ${t('conv_sync_now', 'Синхронизировать сейчас')}`
-                }
-                className={`flex items-center gap-1.5 px-2.5 py-2 bg-white dark:bg-slate-900 border rounded-lg transition-colors shadow-sm text-xs font-medium disabled:opacity-60 cursor-pointer ${
-                  syncStatus === 'error' || syncStatus === 'conflict'
+                className={`flex items-center gap-1.5 px-2.5 py-2 bg-white dark:bg-slate-900 border rounded-lg transition-colors shadow-sm text-xs font-medium cursor-pointer ${
+                  syncStatus === 'conflict'
                     ? 'border-amber-400/70 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30'
-                    : syncStatus === 'synced'
-                      ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/20'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-orange-400/60 hover:text-orange-500'
+                    : 'border-red-400/70 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30'
                 }`}
               >
-                {syncStatus === 'syncing' ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
-                ) : syncStatus === 'error' || syncStatus === 'conflict' ? (
-                  <AlertCircle className="w-4 h-4" />
-                ) : (
-                  <Cloud className="w-4 h-4" />
-                )}
-                <span className="hidden xl:inline">
-                  {syncStatus === 'syncing'
-                    ? t('conv_sync_status_syncing', 'Синхронизация...')
-                    : syncStatus === 'conflict'
-                      ? t('conv_sync_status_conflict', 'Выбрать')
-                      : syncStatus === 'error'
-                        ? t('conv_sync_retry', 'Повторить')
-                        : t('conv_sync_btn_short', 'Синхр.')}
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  {syncStatus === 'conflict'
+                    ? t('conv_sync_status_conflict', 'Требуется выбор')
+                    : t('conv_sync_status_error', 'Ошибка синхронизации')}
                 </span>
               </button>
             )}
@@ -1604,86 +1497,6 @@ export default function Conveyors() {
           onClose={() => setIsEditing(false)}
           onSave={handleSaveConveyor}
         />
-      )}
-
-      {/* Restore Defaults Modal */}
-      {isRestoreModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 animate-in fade-in duration-200" onClick={() => setIsRestoreModalOpen(false)}>
-          <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 p-6" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-bold text-slate-900 dark:text-white text-lg mb-2">{t('convRestoreTitle')}</h3>
-            <p className="text-slate-500 dark:text-slate-400 text-sm mb-6">
-              {t('convRestoreDesc')}
-            </p>
-            <div className="flex flex-col gap-3">
-              <button
-                type="button"
-                className="w-full py-2 px-4 bg-orange-500 text-white rounded-lg font-medium hover:bg-orange-600 transition-colors shadow-sm cursor-pointer"
-                onClick={() => {
-                  const catalogTpls = sharedCatalog.templates || defaultConveyors;
-                  const catalogCats = sharedCatalog.categories || defaultCategories;
-
-                  const current = [...conveyors];
-                  const missing = catalogTpls
-                    .filter((def) => !current.some((c) => (c.sourceCatalogId || c.id) === def.id))
-                    .map((def, i) => ({
-                      ...def,
-                      sourceCatalogId: def.id,
-                      items: Array.isArray(def.items) ? def.items.map((it) => ({ ...it })) : [],
-                      isFavorite: false,
-                      sortOrder: current.length + i,
-                      copyCount: 0
-                    }));
-                  const updated = [...current, ...missing];
-                  setConveyors(updated);
-                  setConfigKey('conveyorTemplates', updated);
-
-                  const currentCats = [...customCategories];
-                  const missingCats = catalogCats
-                    .filter((def) => !currentCats.some((c) => c.id === def.id))
-                    .map(({ isCustomLabel: _cl, ...rest }) => ({ ...rest }));
-                  const updatedCats = [...currentCats, ...missingCats];
-                  setCustomCategories(updatedCats);
-                  setConfigKey('conveyorCategories', updatedCats);
-                  scheduleCloudPush(updated, updatedCats);
-
-                  setIsRestoreModalOpen(false);
-                }}
-              >
-                {t('convRestoreMerge')}
-              </button>
-              <button
-                type="button"
-                className="w-full py-2 px-4 bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-500 rounded-lg font-medium hover:bg-red-100 dark:hover:bg-red-500/20 transition-colors cursor-pointer"
-                onClick={() => {
-                  const catalogTpls = (sharedCatalog.templates || defaultConveyors).map((def, i) => ({
-                    ...def,
-                    sourceCatalogId: def.id,
-                    items: Array.isArray(def.items) ? def.items.map((it) => ({ ...it })) : [],
-                    isFavorite: false,
-                    sortOrder: i,
-                    copyCount: 0
-                  }));
-                  const catalogCats = (sharedCatalog.categories || defaultCategories).map(({ isCustomLabel: _cl, ...rest }) => ({ ...rest }));
-                  setConveyors(catalogTpls);
-                  setConfigKey('conveyorTemplates', catalogTpls);
-                  setCustomCategories(catalogCats);
-                  setConfigKey('conveyorCategories', catalogCats);
-                  scheduleCloudPush(catalogTpls, catalogCats);
-                  setIsRestoreModalOpen(false);
-                }}
-              >
-                {t('convRestoreReplace')}
-              </button>
-              <button
-                type="button"
-                className="w-full py-2 px-4 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg font-medium hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors mt-2 cursor-pointer"
-                onClick={() => setIsRestoreModalOpen(false)}
-              >
-                {t('cancel')}
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* Share Modal */}
