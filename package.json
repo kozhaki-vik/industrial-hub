@@ -1,7 +1,7 @@
 {
     "name": "industrial-hub",
     "private": false,
-    "version": "2.24.35",
+    "version": "2.24.36",
     "author": "Kozhaki",
     "license": "MIT",
     "description": "Industrial Hub - Desktop Companion Application",
@@ -62,7 +62,13 @@
                 "nsis",
                 "portable"
             ],
-            "icon": "icon256.png"
+            "icon": "icon256.png",
+            "signtoolOptions": {
+                "signingHashAlgorithms": [
+                    "sha256"
+                ],
+                "sign": "./scripts/sign-windows.cjs"
+            }
         },
         "nsis": {
             "oneClick": true,

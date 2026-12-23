@@ -2906,7 +2906,25 @@ instanceLockPromise.then(() => {
         'if (-not $p -or -not (Test-Path -LiteralPath $p -PathType Leaf)) { exit 1 }',
         '$s = Get-AuthenticodeSignature -LiteralPath $p;',
         '$cert = $s.SignerCertificate;',
-        '@{ status = [string]$s.Status; thumbprint = $(if ($cert) { [string]$cert.Thumbprint } else { "" }); subject = $(if ($cert) { [string]$cert.Subject } else { "" }) } | ConvertTo-Json -Compress'
+        '$ts = $s.TimeStamperCertificate;',
+        '$chainStatuses = @();',
+        'if ($cert) {',
+        '  $ch = New-Object System.Security.Cryptography.X509Certificates.X509Chain;',
+        '  $ch.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck;',
+        '  [void]$ch.Build($cert);',
+        '  $chainStatuses = @($ch.ChainStatus | ForEach-Object { [string]$_.Status });',
+        '}',
+        '@{',
+        '  status = [string]$s.Status;',
+        '  signatureType = [string]$s.SignatureType;',
+        '  thumbprint = $(if ($cert) { [string]$cert.Thumbprint } else { "" });',
+        '  subject = $(if ($cert) { [string]$cert.Subject } else { "" });',
+        '  issuer = $(if ($cert) { [string]$cert.Issuer } else { "" });',
+        '  notBefore = $(if ($cert) { $cert.NotBefore.ToUniversalTime().ToString("o") } else { "" });',
+        '  notAfter = $(if ($cert) { $cert.NotAfter.ToUniversalTime().ToString("o") } else { "" });',
+        '  hasTimestamp = [bool]$ts;',
+        '  chainStatuses = $chainStatuses;',
+        '} | ConvertTo-Json -Compress'
       ].join(' ');
 
       child_process.execFile(
@@ -2923,14 +2941,30 @@ instanceLockPromise.then(() => {
             return resolve(false);
           }
           let status = '';
+          let signatureType = '';
           let thumbprint = '';
           let subject = '';
+          let issuer = '';
+          let notBefore = '';
+          let notAfter = '';
+          let hasTimestamp = false;
+          let chainStatuses = [];
 
           try {
             const parsed = JSON.parse((stdout || '').trim());
             status = String(parsed.status || '').trim();
+            signatureType = String(parsed.signatureType || '').trim();
             thumbprint = String(parsed.thumbprint || '').trim().toUpperCase();
             subject = String(parsed.subject || '').trim();
+            issuer = String(parsed.issuer || '').trim();
+            notBefore = String(parsed.notBefore || '').trim();
+            notAfter = String(parsed.notAfter || '').trim();
+            hasTimestamp = Boolean(parsed.hasTimestamp);
+            if (Array.isArray(parsed.chainStatuses)) {
+              chainStatuses = parsed.chainStatuses.map((st) => String(st || '').trim()).filter(Boolean);
+            } else if (parsed.chainStatuses) {
+              chainStatuses = [String(parsed.chainStatuses).trim()].filter(Boolean);
+            }
           } catch {
             const raw = (stdout || '').trim();
             logger.warn(`Failed to parse signature JSON for ${filePath}: ${raw}`);
@@ -2941,24 +2975,44 @@ instanceLockPromise.then(() => {
           const cnMatch = subject.match(/(?:^|,\s*)CN=("[^"]+"|[^,]+)/i);
           const cnValue = cnMatch ? cnMatch[1].replace(/^"|"$/g, '').trim().toLowerCase() : '';
 
+          const isAuthenticode = signatureType === 'Authenticode';
           const isSignPathCert =
+            isAuthenticode &&
             status === 'Valid' &&
             (cnValue === 'signpath foundation' ||
               (subject.toLowerCase().includes('o=signpath foundation') &&
                 (cnValue.includes('industrial hub') || cnValue.includes('dmytro kondratenko') || cnValue.includes('kozhaki'))));
 
           const isKnownThumbprint = Boolean(thumbprint) && TRUSTED_THUMBPRINTS.includes(thumbprint);
-          const isValidTrustedLocal = status === 'Valid' && isKnownThumbprint;
-          // For transitional self-signed certs in our explicit thumbprint whitelist, allow ONLY Valid or NotTrusted
-          // (strictly reject Revoked, HashMismatch, NotSigned, UnknownError, Incompatible, etc.)
-          const isTransitionLocalCert = isKnownThumbprint && status === 'NotTrusted';
+          const isValidTrustedLocal = isAuthenticode && status === 'Valid' && isKnownThumbprint;
+
+          // Windows returns UnknownError (CERT_E_UNTRUSTEDROOT) or NotTrusted for self-signed certs
+          // not installed in Trusted Root CA store. Allow ONLY when X509Chain reports solely UntrustedRoot
+          // (strictly rejecting HashMismatch, NotSigned, Revoked, NotTimeValid, NotSignatureValid, etc.).
+          const now = Date.now();
+          const notBeforeMs = Date.parse(notBefore);
+          const notAfterMs = Date.parse(notAfter);
+          const isWithinValidity =
+            hasTimestamp ||
+            (Number.isFinite(notBeforeMs) && Number.isFinite(notAfterMs) && now >= notBeforeMs && now <= notAfterMs);
+          const isOnlyUntrustedRoot =
+            chainStatuses.length > 0 && chainStatuses.every((st) => st === 'UntrustedRoot');
+          const isTransitionLocalCert =
+            isAuthenticode &&
+            isKnownThumbprint &&
+            (status === 'NotTrusted' || status === 'UnknownError') &&
+            isOnlyUntrustedRoot &&
+            Boolean(subject) &&
+            subject === issuer &&
+            isWithinValidity;
 
           const isTrusted = isSignPathCert || isValidTrustedLocal || isTransitionLocalCert;
+          const chainInfo = `chain=[${chainStatuses.join(',')}]`;
 
           if (!isTrusted) {
-            logger.warn(`Untrusted signature for ${filePath}: status=${status}, thumbprint=${thumbprint}, subject=${subject}`);
+            logger.warn(`Untrusted signature for ${filePath}: status=${status}, thumbprint=${thumbprint}, subject=${subject}, ${chainInfo}`);
           } else {
-            logger.info(`Verified signature for ${filePath}: status=${status}, thumbprint=${thumbprint}, subject=${subject} (Trusted)`);
+            logger.info(`Verified signature for ${filePath}: status=${status}, thumbprint=${thumbprint}, subject=${subject}, ${chainInfo} (Trusted)`);
           }
           resolve(isTrusted);
         }
