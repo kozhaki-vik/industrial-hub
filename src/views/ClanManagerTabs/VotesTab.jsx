@@ -14,6 +14,7 @@ import { normalizeImageUrl } from '../../utils/urlHelper';
 import { resolveDiscordEmoji } from '../../utils/discordEmojis';
 import { showConfirm } from '../../components/ConfirmModal';
 import { getPresetBanners } from '../../services/aiService';
+import { LoadingStatusBadge, SkeletonCard } from '../../components/SkeletonLoader';
 
 function LocalEmoji({ name, fallback, className = "w-4 h-4 inline-block object-contain shrink-0" }) {
   const resolved = resolveDiscordEmoji(name);
@@ -1140,9 +1141,10 @@ export default function VotesTab() {
           </div>
 
           {loadingHistory && voteHistory.length === 0 ? (
-            <div className="py-12 text-center text-slate-400">
-              <Loader2 className="w-8 h-8 animate-spin mx-auto text-emerald-500 mb-2" />
-              <span className="text-xs">{t('clan_vote_history_loading', 'Загрузка истории голосований...')}</span>
+            <div className="space-y-3 py-2">
+              <LoadingStatusBadge text={t('clan_vote_history_loading', 'Загрузка истории голосований...')} />
+              <SkeletonCard lines={3} hasFooter />
+              <SkeletonCard lines={3} hasFooter />
             </div>
           ) : voteHistory.length === 0 ? (
             <div className="py-12 text-center bg-slate-50/50 dark:bg-slate-800/30 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">

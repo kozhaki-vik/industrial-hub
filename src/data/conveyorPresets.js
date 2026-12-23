@@ -171,7 +171,7 @@ export function applyPresetProfile(
   mode = 'merge',
   currentTemplates = [],
   currentCategories = [],
-  lang = 'ru'
+  _lang = 'ru'
 ) {
   const profile = getPresetProfileById(profileId);
   if (!profile) {
@@ -180,7 +180,9 @@ export function applyPresetProfile(
 
   const presetCats = profile.categories.map((c) => ({
     id: c.id,
-    label: getLocalizedPresetCategoryLabel(c, lang),
+    label: c.label,
+    labelUa: c.labelUa,
+    labelEn: c.labelEn,
   }));
 
   const presetTpls = profile.templates.map((tpl) => ({

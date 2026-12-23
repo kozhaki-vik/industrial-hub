@@ -39,6 +39,13 @@ const SIDEBAR_TO_RUST_KEY = {
   farming: 'food',
   auto_craft: 'items',
   misc_category: 'misc',
+  preset_solo_weapons: 'weapons',
+  preset_solo_attire: 'attire',
+  preset_squad_t3: 'weapons',
+  preset_squad_t2: 'weapons',
+  preset_squad_t1: 'weapons',
+  preset_clan_helmets: 'attire',
+  preset_clan_chests: 'attire',
 };
 
 export function getRustCategoryByKey(key) {

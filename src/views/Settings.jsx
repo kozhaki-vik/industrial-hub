@@ -4,14 +4,13 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useNetwork } from '../contexts/NetworkContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { useAccount } from '../contexts/AccountContext';
-import { Globe, Moon, Sun, Code2, Users, Heart, Gamepad2, Sparkles, FolderOpen, Power, ChevronDown, ChevronRight, Palette, Bell, Activity, BatteryCharging, UserCircle, Cloud, RefreshCw, ExternalLink, LogOut, LogIn, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Globe, Code2, Users, Heart, Gamepad2, Sparkles, Power, ChevronDown, ChevronRight, Palette, Bell, Activity, BatteryCharging, UserCircle, Cloud, RefreshCw, ExternalLink, LogOut, LogIn, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import ThemeSelector from '../components/ThemeSelector';
 import UaFlag from '../components/UaFlag';
 import InfoTooltip from '../components/InfoTooltip';
 import { AccountSettingsSkeleton } from '../components/SkeletonLoader';
-import { openLogFolder } from '../services/diagnostics';
 import { useNavigate } from 'react-router-dom';
-import { validateForm, scrollToAndHighlight } from '../utils/formValidation';
+import { validateForm } from '../utils/formValidation';
 import { getConfigKey, setConfigKey, subscribeConfig } from '../services/store';
 
 import kozhakiAvatar from '../assets/team/kozhaki.jpg';

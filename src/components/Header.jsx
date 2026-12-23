@@ -98,7 +98,7 @@ export default function Header() {
           {status === 'online' && (
             <div 
               className="hidden sm:flex items-center gap-2 px-2.5 py-1 bg-slate-100/80 dark:bg-slate-800/50 rounded-full text-xs text-slate-600 dark:text-slate-300 transition-colors"
-              title={isDownloading ? `Загрузка обновления: ${downloadPercent}%` : undefined}
+              title={isDownloading ? t('header_downloading_update', 'Загрузка обновления: {{percent}}%', { percent: downloadPercent }) : undefined}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${isDownloading ? 'bg-blue-500' : 'bg-emerald-500'}`} />
               <span className="font-medium">
@@ -109,7 +109,7 @@ export default function Header() {
           {status === 'connecting' && (
             <div 
               className="hidden sm:flex items-center gap-2 px-2.5 py-1 bg-slate-100/80 dark:bg-slate-800/50 rounded-full text-xs text-amber-600 dark:text-amber-400 transition-colors"
-              title={isDownloading ? `Загрузка обновления: ${downloadPercent}%` : undefined}
+              title={isDownloading ? t('header_downloading_update', 'Загрузка обновления: {{percent}}%', { percent: downloadPercent }) : undefined}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${isDownloading ? 'bg-blue-500' : 'bg-amber-500'}`} />
               <span className="font-medium">
@@ -120,7 +120,7 @@ export default function Header() {
           {status === 'offline' && (
             <div 
               className="hidden sm:flex items-center gap-2 px-2.5 py-1 bg-slate-100/80 dark:bg-slate-800/50 rounded-full text-xs text-slate-400 dark:text-slate-500 transition-colors"
-              title={isDownloading ? `Загрузка обновления: ${downloadPercent}%` : undefined}
+              title={isDownloading ? t('header_downloading_update', 'Загрузка обновления: {{percent}}%', { percent: downloadPercent }) : undefined}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${isDownloading ? 'bg-blue-500' : 'bg-slate-400'}`} />
               <span className="font-medium">

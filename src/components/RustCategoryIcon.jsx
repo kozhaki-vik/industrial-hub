@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Crosshair,
   Hammer,
@@ -49,6 +49,10 @@ export default function RustCategoryIcon({
 
   const [failed, setFailed] = useState(() => !url || failedIconUrls.has(url));
 
+  useEffect(() => {
+    setFailed(!url || failedIconUrls.has(url));
+  }, [url]);
+
   const FallbackIcon = FALLBACK_ICONS[cleanKey] || Box;
 
   if (!cleanKey || failed || failedIconUrls.has(url)) {
@@ -57,6 +61,7 @@ export default function RustCategoryIcon({
 
   return (
     <img
+      key={url}
       src={url}
       alt={alt}
       loading="lazy"

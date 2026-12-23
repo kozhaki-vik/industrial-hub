@@ -67,32 +67,41 @@ export function levenshteinDistance(a, b) {
   if (al === 0) return bl;
   if (bl === 0) return al;
 
-  let prev = new Array(bl + 1);
-  let curr = new Array(bl + 1);
-  for (let j = 0; j <= bl; j++) prev[j] = j;
+  // Optimal String Alignment (Damerau-Levenshtein) so adjacent transpositions cost 1
+  const dp = Array.from({ length: al + 1 }, () => new Array(bl + 1).fill(0));
+  for (let i = 0; i <= al; i++) dp[i][0] = i;
+  for (let j = 0; j <= bl; j++) dp[0][j] = j;
 
   for (let i = 1; i <= al; i++) {
-    curr[0] = i;
     const ca = a.charCodeAt(i - 1);
     for (let j = 1; j <= bl; j++) {
-      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
-      const del = prev[j] + 1;
-      const ins = curr[j - 1] + 1;
-      const sub = prev[j - 1] + cost;
-      curr[j] = del < ins ? (del < sub ? del : sub) : (ins < sub ? ins : sub);
+      const cb = b.charCodeAt(j - 1);
+      const cost = ca === cb ? 0 : 1;
+      let val = Math.min(
+        dp[i - 1][j] + 1,       // deletion
+        dp[i][j - 1] + 1,       // insertion
+        dp[i - 1][j - 1] + cost // substitution
+      );
+      if (i > 1 && j > 1 && ca === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === cb) {
+        val = Math.min(val, dp[i - 2][j - 2] + 1); // transposition
+      }
+      dp[i][j] = val;
     }
-    const tmp = prev;
-    prev = curr;
-    curr = tmp;
   }
-  return prev[bl];
+  return dp[al][bl];
+}
+
+function isAnagram(a, b) {
+  if (a.length !== b.length) return false;
+  return a.split('').sort().join('') === b.split('').sort().join('');
 }
 
 function scoreWordAgainstTokens(qWord, tokens) {
   if (!qWord || tokens.length === 0) return 0;
   let best = 0;
   const qLen = qWord.length;
-  const maxAllowedDist = qLen <= 2 ? 0 : qLen <= 4 ? 1 : 2;
+  const maxAllowedDist = qLen <= 3 ? 0 : qLen === 4 ? 1 : 2;
+  const maxDistRatio = qLen === 4 ? 0.35 : 0.4;
 
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
@@ -107,11 +116,20 @@ function scoreWordAgainstTokens(qWord, tokens) {
       best = Math.max(best, 72 + (qLen / tok.length) * 8);
       continue;
     }
+    // For 3-letter words, only allow pure adjacent transposition (e.g. фсп -> фпс, ека -> еак)
+    // to prevent false positives like "еак" matching "как", "так", "вам".
+    if (qLen === 3 && tok.length === 3 && isAnagram(qWord, tok)) {
+      const dist = levenshteinDistance(qWord, tok);
+      if (dist === 1) {
+        best = Math.max(best, 52);
+      }
+      continue;
+    }
     if (maxAllowedDist > 0) {
       const maxLen = Math.max(qLen, tok.length);
       if (Math.abs(tok.length - qLen) <= maxAllowedDist) {
         const dist = levenshteinDistance(qWord, tok);
-        if (dist <= maxAllowedDist && dist / maxLen <= 0.42) {
+        if (dist <= maxAllowedDist && dist / maxLen <= maxDistRatio) {
           best = Math.max(best, 60 - dist * 14);
         }
       }

@@ -26,7 +26,7 @@ import { showConfirm } from '../components/ConfirmModal';
 import { useNotification } from '../contexts/NotificationContext';
 import { formatStorageSize } from '../utils/formatSize';
 import InfoTooltip from '../components/InfoTooltip';
-import { CleanerSkeleton, LoadingStatusBadge } from '../components/SkeletonLoader';
+import { CleanerSkeleton, LoadingStatusBadge, SkeletonRow } from '../components/SkeletonLoader';
 
 const DEFAULT_SELECTED_CACHES = ['rust_logs_dumps', 'steam_web_cache', 'windows_temp_old'];
 const EMPTY_ARRAY = [];
@@ -704,9 +704,10 @@ export default function Cleaner() {
           })}
 
           {isScanning && safeCaches.length === 0 && (
-            <div className="py-8 flex items-center justify-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-              <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
-              <span>{t('cleaner_scanning', 'Сканирование папок...')}</span>
+            <div className="space-y-2.5 py-1">
+              <LoadingStatusBadge text={t('cleaner_scanning', 'Сканирование папок...')} />
+              <SkeletonRow />
+              <SkeletonRow />
             </div>
           )}
         </div>
@@ -785,9 +786,11 @@ export default function Cleaner() {
         </div>
 
         {isScanning && steamGames.length === 0 ? (
-          <div className="py-10 flex items-center justify-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-            <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
-            <span>{t('cleaner_scanning_steam', 'Чтение библиотек Steam...')}</span>
+          <div className="space-y-2.5 py-1">
+            <LoadingStatusBadge text={t('cleaner_scanning_steam', 'Чтение библиотек Steam...')} />
+            <SkeletonRow hasIcon={false} />
+            <SkeletonRow hasIcon={false} />
+            <SkeletonRow hasIcon={false} />
           </div>
         ) : filteredAndSortedGames.length === 0 ? (
           <div className="py-10 text-center space-y-2">

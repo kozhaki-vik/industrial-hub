@@ -67,8 +67,13 @@ export default function Conveyors() {
     if (cat && defaultCatKeys[cat.id]) {
       return t(defaultCatKeys[cat.id], cat.label);
     }
+    if (cat) {
+      const l = String(lang || 'ru').toLowerCase();
+      if (l.startsWith('en') && cat.labelEn) return cat.labelEn;
+      if ((l.startsWith('ua') || l.startsWith('uk')) && cat.labelUa) return cat.labelUa;
+    }
     return cat?.label || '';
-  }, [t]);
+  }, [t, lang]);
 
   const getConveyorTitle = useCallback((tpl) => {
     if (!tpl) return '';
@@ -367,11 +372,18 @@ export default function Conveyors() {
   const filteredConveyors = useMemo(() => {
     let filtered = conveyors.filter(c => {
       const currentTitle = getConveyorTitle(c);
+      const q = searchQuery.toLowerCase();
       const matchesSearch = !searchQuery ||
-                           currentTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                           (c.title && c.title.toLowerCase().includes(searchQuery.toLowerCase())) ||
-                           (c.titleEn && c.titleEn.toLowerCase().includes(searchQuery.toLowerCase())) ||
-                           (c.titleUa && c.titleUa.toLowerCase().includes(searchQuery.toLowerCase()));
+                           currentTitle.toLowerCase().includes(q) ||
+                           (c.title && c.title.toLowerCase().includes(q)) ||
+                           (c.titleEn && c.titleEn.toLowerCase().includes(q)) ||
+                           (c.titleUa && c.titleUa.toLowerCase().includes(q)) ||
+                           (Array.isArray(c.items) && c.items.some(item =>
+                             item?.targetCategory && (
+                               item.targetCategory.toLowerCase().includes(q) ||
+                               getRustCategoryLabel(item.targetCategory, lang).toLowerCase().includes(q)
+                             )
+                           ));
 
       if (activeCategory === 'popular') {
         return matchesSearch && (c.copyCount > 0);
@@ -393,7 +405,7 @@ export default function Conveyors() {
     } else {
       return filtered.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
     }
-  }, [conveyors, searchQuery, activeCategory, customCategories, getConveyorTitle]);
+  }, [conveyors, searchQuery, activeCategory, customCategories, getConveyorTitle, lang]);
 
   return (
     <div className="space-y-6 animate-main-fade-in h-full flex flex-col relative">
@@ -801,10 +813,11 @@ export default function Conveyors() {
                             <input 
                               type="text" 
                               className="flex-1 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-orange-500"
-                              value={cat.label}
+                              value={getCategoryLabel(cat)}
                               onChange={e => {
                                 const newCats = [...customCategories];
-                                newCats[idx] = { ...newCats[idx], label: e.target.value };
+                                const { labelUa: _u, labelEn: _e, ...rest } = newCats[idx];
+                                newCats[idx] = { ...rest, label: e.target.value };
                                 saveCategories(newCats);
                               }}
                             />

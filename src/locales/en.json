@@ -3216,5 +3216,9 @@
   "conv_editor_tab_categories": "Rust Categories",
   "conv_category_badge": "Category",
   "settings_terms_title": "Terms of Use",
-  "conv_telemetry_notice": "Conveyor templates you create are automatically sent to the server in anonymized form to improve the preset library and app experience. They contain no personal or confidential data — only Rust item filter settings."
+  "conv_telemetry_notice": "Conveyor templates you create are automatically sent to the server in anonymized form to improve the preset library and app experience. They contain no personal or confidential data — only Rust item filter settings.",
+  "header_downloading_update": "Downloading update: {{percent}}%",
+  "rust_modal_invalid_dir": "Selected folder is not a valid Rust installation (RustClient.exe not found)",
+  "dev_key_electron_only": "Saving the developer key is only available in the desktop application.",
+  "dev_key_saved_placeholder": "Key saved in DPAPI — enter a new one to replace..."
 }

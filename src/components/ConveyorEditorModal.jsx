@@ -292,8 +292,8 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
 
     let newCopyCount = initialData?.copyCount || 0;
     if (initialData && Array.isArray(initialData.items) && initialData.items.length > 0) {
-      const oldNames = initialData.items.map((i) => i.itemShortname);
-      const newNames = cleanedItems.map(i => i.itemShortname);
+      const oldNames = initialData.items.map((i) => getEntryKey(i));
+      const newNames = cleanedItems.map((i) => getEntryKey(i));
       const commonCount = newNames.filter(name => oldNames.includes(name)).length;
       const similarity = commonCount / Math.max(oldNames.length, newNames.length);
       if (similarity < 0.5) newCopyCount = 0;
