@@ -38,10 +38,11 @@ import ConveyorSyncModal from './components/ConveyorSyncModal';
 function RouteTracker() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { sendTelemetry } = useNetwork();
+  const network = useNetwork();
+  const sendTelemetry = network?.sendTelemetry;
   
   useEffect(() => {
-    sendTelemetry({ 
+    sendTelemetry?.({ 
       route: location.pathname,
       timestamp: Date.now()
     });

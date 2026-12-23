@@ -3065,6 +3065,11 @@ instanceLockPromise.then(() => {
   }
 
   handleSecureIpc('network:apply-exe-update', async (event, exeUrl, newVersion, applyImmediately = true, force = false) => {
+    if (!app.isPackaged) {
+      logger.info('[Updater] Skipping in-place EXE auto-update in development mode (!app.isPackaged).');
+      return { success: false, skipped: true, error: 'Автообновление отключено в режиме разработки.' };
+    }
+
     if (!newVersion || !/^\d+\.\d+\.\d+(-[a-zA-Z0-9.-]+)?$/.test(newVersion)) {
       throw new Error('Некорректный формат версии');
     }
@@ -3179,20 +3184,37 @@ instanceLockPromise.then(() => {
       }
 
       const sameDir = path.resolve(rootReal, `app-${newVersion}`) === path.resolve(appPath);
-      const newAppDirName = sameDir
+      const baseAppDirName = sameDir
         ? `app-${newVersion}-reinstall-${Date.now()}`
         : `app-${newVersion}`;
-      const newAppDir = path.join(rootReal, newAppDirName);
-      const exeName = 'Industrial Hub.exe';
-      const targetExePath = path.join(newAppDir, exeName);
+      let newAppDirName = baseAppDirName;
+      let newAppDir = path.join(rootReal, newAppDirName);
 
       if (fs.existsSync(newAppDir) && !sameDir) {
         const existingStat = fs.lstatSync(newAppDir);
         if (!existingStat.isSymbolicLink() && isPathInsideDir(newAppDir, rootReal)) {
-          fs.rmSync(newAppDir, { recursive: true, force: true });
+          try {
+            fs.rmSync(newAppDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+          } catch (rmErr) {
+            logger.warn(`[Updater] Could not remove existing ${newAppDirName} (${rmErr.code || rmErr.message}); will use unique fallback folder.`);
+          }
         }
       }
-      fs.mkdirSync(newAppDir, { recursive: true });
+
+      try {
+        fs.mkdirSync(newAppDir, { recursive: true });
+      } catch (mkdirErr) {
+        if (mkdirErr && (mkdirErr.code === 'EPERM' || mkdirErr.code === 'EBUSY' || mkdirErr.code === 'EEXIST')) {
+          newAppDirName = `app-${newVersion}-${Date.now()}`;
+          newAppDir = path.join(rootReal, newAppDirName);
+          logger.warn(`[Updater] Fallback directory due to ${mkdirErr.code}: ${newAppDirName}`);
+          fs.mkdirSync(newAppDir, { recursive: true });
+        } else {
+          throw mkdirErr;
+        }
+      }
+      const exeName = 'Industrial Hub.exe';
+      const targetExePath = path.join(newAppDir, exeName);
 
       try {
         fs.renameSync(stagingExePath, targetExePath);

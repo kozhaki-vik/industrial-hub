@@ -32,6 +32,8 @@ releases/
 test_extract/
 testzip/
 test.zip
+app-*/
+.staging/
 
 # Precompiled native binaries and local certificates
 resources/IndustrialHubDisplay.exe

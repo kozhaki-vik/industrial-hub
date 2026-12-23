@@ -1350,9 +1350,6 @@ export default function Conveyors() {
                 {t('suggest_correction')}
               </button>
             </div>
-            <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed border-t border-slate-200/70 dark:border-slate-800/70 pt-2.5">
-              {t('conv_telemetry_notice')}
-            </p>
           </div>
         </div>
       </div>

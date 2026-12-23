@@ -895,7 +895,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
         {/* Footer */}
         <div className="flex items-center justify-between gap-4 px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
           <div className={`text-xs leading-relaxed ${errorMsg ? 'text-red-500 font-medium text-sm' : 'text-slate-500 dark:text-slate-400'}`}>
-            {errorMsg || t('conv_telemetry_notice')}
+            {errorMsg}
           </div>
           <div className="flex gap-3">
             <button type="button" className="px-4 py-2 font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer" onClick={onClose}>

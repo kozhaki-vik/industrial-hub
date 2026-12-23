@@ -16,6 +16,12 @@ export async function checkUpdates(addLog = () => {}, force = false) {
     return null;
   }
 
+  if (import.meta.env.DEV && !force) {
+    addLog('Development mode detected; skipping background auto-update.');
+    isFirstCheck = false;
+    return null;
+  }
+
   isUpdating = true;
   addLog("Getting local app version...");
   let localVersion = '1.0.0';
