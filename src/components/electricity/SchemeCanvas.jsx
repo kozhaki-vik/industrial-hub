@@ -512,14 +512,14 @@ export default function SchemeCanvas({
         >
           {/* Hint Pill */}
           {!compact && (
-            <div className="absolute bottom-2.5 left-3 z-20 pointer-events-none px-2.5 py-1 rounded-lg bg-white/85 dark:bg-slate-900/85 backdrop-blur-xs border border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="absolute bottom-2.5 left-3 z-20 pointer-events-none px-2.5 py-1 rounded-lg bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
               {t('elec_schemes_canvas_hint', 'Колёсико — масштаб, перетаскивание — обзор, клик — инспектор узла')}
             </div>
           )}
 
           {/* Synchronized World Container (SVG Wires + HTML Node Cards) */}
           <div
-            className="absolute top-0 left-0 origin-top-left will-change-transform"
+            className={`absolute top-0 left-0 origin-top-left ${isPanning ? 'will-change-transform' : ''}`}
             style={{
               width: WORLD_W,
               height: WORLD_H,
@@ -670,7 +670,7 @@ export default function SchemeCanvas({
                     top: `${node.y}px`,
                     transform: 'translate(-50%, -50%)',
                   }}
-                  className={`absolute w-[124px] min-h-[68px] rounded-xl border text-left p-2 flex flex-col items-center justify-center gap-1 transition-all duration-150 cursor-pointer overflow-visible ${
+                  className={`absolute w-[124px] min-h-[68px] rounded-xl border text-left p-2 flex flex-col items-center justify-center gap-1 transition-[border-color,box-shadow,transform,opacity] duration-150 cursor-pointer overflow-visible ${
                     isSelected
                       ? 'z-30 bg-white dark:bg-slate-900 border-orange-500 ring-2 ring-orange-500/45 shadow-lg scale-[1.04]'
                       : isNeighbor && selectedNodeId

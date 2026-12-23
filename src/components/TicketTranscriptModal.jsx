@@ -72,12 +72,16 @@ export default function TicketTranscriptModal({
     }
   };
 
-  const handleOpenNewWindow = () => {
+  const handleOpenNewWindow = async () => {
     if (!processedHtml) return;
     try {
-      const blob = new Blob([processedHtml], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
+      const title = app?.username ? `Transcript — ${app.username}` : 'Discord Ticket Transcript';
+      if (window.electronAPI?.shell?.openSanitizedTranscript) {
+        await window.electronAPI.shell.openSanitizedTranscript(processedHtml, title);
+      } else {
+        // Fallback outside Electron: trigger safe file download instead of window.open(blobUrl)
+        handleDownload();
+      }
     } catch (e) {
       console.error('Open transcript window error:', e);
     }
@@ -233,7 +237,8 @@ export default function TicketTranscriptModal({
             <iframe
               srcDoc={processedHtml}
               title="Discord Ticket Transcript"
-              sandbox="allow-scripts allow-same-origin"
+              sandbox=""
+              referrerPolicy="no-referrer"
               className="w-full h-full border-0 bg-[#313338]"
             />
           ) : (

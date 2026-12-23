@@ -170,7 +170,7 @@ export default function CustomThemeModal({ isOpen, onClose }) {
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-md animate-main-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 animate-main-fade-in">
       <div 
         className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200"
         role="dialog"
@@ -227,7 +227,7 @@ export default function CustomThemeModal({ isOpen, onClose }) {
                     key={tmpl.id}
                     type="button"
                     onClick={() => handleApplyPreset(tmpl)}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-all cursor-pointer text-left ${
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-colors cursor-pointer text-left ${
                       isCurrent
                         ? 'border-orange-500 bg-orange-500/10 text-orange-500 font-bold shadow-xs'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
@@ -451,7 +451,7 @@ export default function CustomThemeModal({ isOpen, onClose }) {
                   <div 
                     key={field.key}
                     onClick={() => setActiveFieldKey(field.key)}
-                    className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 cursor-pointer ${
+                    className={`p-4 rounded-2xl border transition-colors flex flex-col justify-between gap-3 cursor-pointer ${
                       isActiveField
                         ? 'border-orange-500 bg-orange-500/5 ring-2 ring-orange-500/20 shadow-sm'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 hover:border-slate-300 dark:hover:border-slate-700'
@@ -642,7 +642,7 @@ export default function CustomThemeModal({ isOpen, onClose }) {
             <button
               type="button"
               onClick={handleSave}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 active:scale-95 text-white text-sm font-bold shadow-md shadow-orange-500/20 transition-all cursor-pointer"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 active:scale-95 text-white text-sm font-bold shadow-md shadow-orange-500/20 transition-[background-color,transform] cursor-pointer"
             >
               <Check className="w-4 h-4 stroke-[3]" />
               <span>{t('custom_theme_btn_save', 'Сохранить')}</span>

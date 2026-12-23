@@ -2,7 +2,7 @@ import React, { useContext, useState, useMemo, useCallback } from 'react';
 import { ClanManagerContext } from '../ClanManagerContext';
 import {
   Megaphone, RefreshCw, Trash2, Search, ExternalLink, X,
-  ChevronLeft, ChevronRight, Hash, ScrollText, Lock, AlertCircle
+  ChevronLeft, ChevronRight, Hash, ScrollText, Lock
 } from 'lucide-react';
 import { ApplicationsTableSkeleton } from '../../components/Skeleton';
 import { showConfirm } from '../../components/ConfirmModal';
@@ -18,7 +18,7 @@ const AdTicketRow = React.memo(function AdTicketRow({
 }) {
   const user = ticket.user || {};
   const displayName = user.displayName || user.username || `User ${String(ticket.userId).slice(-4)}`;
-  const initials = (displayName || 'Р').slice(0, 2).toUpperCase();
+  const initials = (displayName || 'U').slice(0, 2).toUpperCase();
   const isOpen = ticket.status === 'OPEN';
 
   const channelUrl = guildId && ticket.channelId
@@ -76,7 +76,7 @@ const AdTicketRow = React.memo(function AdTicketRow({
                 }
               }}
               className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 border border-slate-200 dark:border-slate-700 transition-colors text-[11px] font-medium group cursor-pointer"
-              title={`Открыть канал в Discord: #${ticket.channelId}`}
+              title={t('clan_ad_ticket_open_discord_hint', 'Открыть канал в Discord: #{{channelId}}', { channelId: ticket.channelId })}
             >
               <Hash className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-blue-500" />
               <span className="font-mono">#{String(ticket.channelId).slice(-6)}</span>
@@ -108,7 +108,7 @@ const AdTicketRow = React.memo(function AdTicketRow({
             userId: ticket.userId,
             appliedAt: ticket.createdAt
           })}
-          className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-600 hover:text-white dark:hover:bg-blue-600 dark:hover:text-white border border-slate-200 dark:border-slate-700 transition-all text-[11px] font-medium shadow-2xs group cursor-pointer"
+          className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-600 hover:text-white dark:hover:bg-blue-600 dark:hover:text-white border border-slate-200 dark:border-slate-700 transition-colors text-[11px] font-medium shadow-2xs group cursor-pointer"
           title={t('clan_recruitment_app_view_transcript') || 'Просмотр транскрипта'}
         >
           <ScrollText className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100" />
@@ -143,10 +143,6 @@ export default function AdTicketsTab() {
     fetchAdTickets,
     openExternalUrl,
     handleViewTranscript,
-    transcriptModalData,
-    handleCloseTranscript,
-    handleCopyTranscript,
-    handleOpenTranscriptInBrowser,
     guildId,
     config,
     handleCloseAdTicket,
@@ -198,32 +194,28 @@ export default function AdTicketsTab() {
     return filteredAdTickets.slice(start, start + pageSize);
   }, [filteredAdTickets, adPage, pageSize]);
 
-  const handleClearAdTicketsConfirm = () => {
-    showConfirm({
+  const handleClearAdTicketsConfirm = async () => {
+    const confirmed = await showConfirm({
       title: t('clan_ad_tickets_clear', 'Очистить тикеты'),
       message: t('clan_ad_tickets_clear_confirm', 'Вы действительно хотите удалить все тикеты заявок на рекламу из журнала?'),
       confirmText: t('clan_delete', 'Удалить'),
-      type: 'danger',
-      onConfirm: () => {
-        if (typeof sendClanProxy === 'function') {
-          sendClanProxy('clear_ad_tickets', { action: 'clear_ad_tickets' });
-        }
-      }
+      danger: true
     });
+    if (confirmed && typeof sendClanProxy === 'function') {
+      sendClanProxy('clear_ad_tickets', { action: 'clear_ad_tickets' });
+    }
   };
 
-  const handleCloseTicketWithConfirm = useCallback((ticket) => {
-    showConfirm({
+  const handleCloseTicketWithConfirm = useCallback(async (ticket) => {
+    const confirmed = await showConfirm({
       title: t('clan_ad_ticket_close_title', 'Закрытие тикета'),
       message: t('clan_ad_tickets_close_confirm', 'Вы уверены, что хотите закрыть этот тикет рекламы?'),
       confirmText: t('clan_close', 'Закрыть'),
-      type: 'warning',
-      onConfirm: () => {
-        if (typeof handleCloseAdTicket === 'function') {
-          handleCloseAdTicket(ticket.id, ticket.channelId);
-        }
-      }
+      danger: true
     });
+    if (confirmed && typeof handleCloseAdTicket === 'function') {
+      handleCloseAdTicket(ticket.id, ticket.channelId);
+    }
   }, [handleCloseAdTicket, t]);
 
   return (
@@ -241,7 +233,7 @@ export default function AdTicketsTab() {
             type="button"
             onClick={fetchAdTickets}
             disabled={loadingAdTickets}
-            className="px-3.5 py-2 text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700/60 shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-3.5 py-2 text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700/60 shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingAdTickets ? 'animate-spin text-blue-500' : ''}`} />
             <span>{t('clan_recruitment_apps_refresh') || 'Обновить'}</span>
@@ -250,7 +242,7 @@ export default function AdTicketsTab() {
             type="button"
             onClick={handleClearAdTicketsConfirm}
             disabled={loadingAdTickets || adTicketsCounts.ALL === 0}
-            className="px-3.5 py-2 text-xs font-semibold bg-white dark:bg-slate-800 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-900/50 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            className="px-3.5 py-2 text-xs font-semibold bg-white dark:bg-slate-800 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-900/50 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             title={t('clan_ad_tickets_clear', 'Очистить тикеты')}
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -266,7 +258,7 @@ export default function AdTicketsTab() {
           <button
             type="button"
             onClick={() => { setAdViewMode('ALL'); setAdPage(1); }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               adViewMode === 'ALL'
                 ? 'bg-blue-500 text-white shadow-xs'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -281,7 +273,7 @@ export default function AdTicketsTab() {
           <button
             type="button"
             onClick={() => { setAdViewMode('OPEN'); setAdPage(1); }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               adViewMode === 'OPEN'
                 ? 'bg-emerald-600 text-white shadow-xs'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -296,7 +288,7 @@ export default function AdTicketsTab() {
           <button
             type="button"
             onClick={() => { setAdViewMode('CLOSED'); setAdPage(1); }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               adViewMode === 'CLOSED'
                 ? 'bg-slate-700 text-white shadow-xs'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -386,11 +378,7 @@ export default function AdTicketsTab() {
         {filteredAdTickets.length > pageSize && (
           <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500">
             <span>
-              {t('clan_pagination_showing', 'Показано {{from}}–{{to}} из {{total}}', {
-                from: (adPage - 1) * pageSize + 1,
-                to: Math.min(adPage * pageSize, filteredAdTickets.length),
-                total: filteredAdTickets.length
-              })}
+              {t('clan_pagination_showing', 'Показано')} {(adPage - 1) * pageSize + 1}–{Math.min(adPage * pageSize, filteredAdTickets.length)} {t('clan_pagination_of', 'из')} {filteredAdTickets.length}
             </span>
             <div className="flex items-center gap-1.5">
               <button
@@ -416,76 +404,6 @@ export default function AdTicketsTab() {
           </div>
         )}
       </div>
-
-      {/* Transcript Modal */}
-      {transcriptModalData?.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
-              <div className="flex items-center space-x-2.5 min-w-0">
-                <ScrollText className="w-4 h-4 text-blue-500 shrink-0" />
-                <h3 className="font-bold text-sm text-slate-800 dark:text-white truncate">
-                  {t('clan_recruitment_app_transcript_title') || 'Транскрипт тикета'}
-                  {transcriptModalData.username && ` — ${transcriptModalData.username}`}
-                </h3>
-              </div>
-              <div className="flex items-center space-x-2 shrink-0">
-                {transcriptModalData.content && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={handleCopyTranscript}
-                      className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
-                    >
-                      {t('copy', 'Копировать')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleOpenTranscriptInBrowser}
-                      className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-400 border border-blue-200/60 dark:border-blue-800/40 transition-colors flex items-center space-x-1 cursor-pointer"
-                    >
-                      <span>{t('clan_recruitment_app_transcript_open_browser') || 'В браузере'}</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={handleCloseTranscript}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-4 overflow-y-auto flex-1 min-h-[300px]">
-              {transcriptModalData.loading ? (
-                <div className="flex flex-col items-center justify-center h-48 space-y-3">
-                  <RefreshCw className="w-6 h-6 animate-spin text-blue-500" />
-                  <p className="text-xs text-slate-400">
-                    {t('clan_recruitment_app_transcript_loading') || 'Загрузка транскрипта тикета...'}
-                  </p>
-                </div>
-              ) : transcriptModalData.content ? (
-                <div
-                  className="prose prose-xs dark:prose-invert max-w-none font-mono text-xs leading-relaxed whitespace-pre-wrap select-text"
-                  dangerouslySetInnerHTML={{ __html: transcriptModalData.content }}
-                />
-              ) : (
-                <div className="flex flex-col items-center justify-center h-48 space-y-2 text-center">
-                  <AlertCircle className="w-8 h-8 text-amber-500 opacity-60" />
-                  <p className="text-xs text-slate-400">
-                    {t('clan_recruitment_app_transcript_not_found') || 'Транскрипт тикета не найден или еще формируется.'}
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -105,7 +105,7 @@ const RosterTableRow = React.memo(function RosterTableRow({
               }}
             />
             {isInVoice && (
-              <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 border-2 border-white dark:border-slate-900 rounded-full animate-pulse" title={t('clan_roster_in_voice_now', 'Сейчас в голосовом канале')} />
+              <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 border-2 border-white dark:border-slate-900 rounded-full" title={t('clan_roster_in_voice_now', 'Сейчас в голосовом канале')} />
             )}
           </div>
           <div className="min-w-0 max-w-[220px]">
@@ -156,10 +156,7 @@ const RosterTableRow = React.memo(function RosterTableRow({
       <td className="px-4 py-3.5 whitespace-nowrap">
         {isInVoice ? (
           <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 text-xs font-semibold">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-            </span>
+            <span className="inline-flex rounded-full h-2 w-2 bg-emerald-500 shrink-0" />
             <Volume2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <span className="truncate max-w-[200px]" title={voiceChannelName}>
               {voiceChannelName || t('clan_voice_active', 'В голосовом канале')}
@@ -180,7 +177,7 @@ const RosterTableRow = React.memo(function RosterTableRow({
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onOpenWarns({ userId: mId, displayName: member.displayName || member.username, username: member.username, avatarUrl: member.avatarUrl, warnCount }); }}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-all border shadow-2xs ${
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors border shadow-2xs ${
             warnCount > 0
               ? 'bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 dark:text-amber-300 border-amber-300 dark:border-amber-700'
               : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:hover:bg-slate-750 dark:text-slate-400 border-slate-200 dark:border-slate-700/60'
@@ -366,7 +363,7 @@ const HistoryTableRow = React.memo(function HistoryTableRow({
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onOpenDossier(dossier.userId, { ...dossier, displayName, username }); }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-500 text-orange-700 hover:text-white dark:bg-orange-950/40 dark:hover:bg-orange-500 dark:text-orange-300 dark:hover:text-white text-xs font-semibold border border-orange-200/80 dark:border-orange-800/60 transition-all cursor-pointer shadow-2xs group/btn"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-500 text-orange-700 hover:text-white dark:bg-orange-950/40 dark:hover:bg-orange-500 dark:text-orange-300 dark:hover:text-white text-xs font-semibold border border-orange-200/80 dark:border-orange-800/60 transition-colors cursor-pointer shadow-2xs group/btn"
           title={t('clan_dossier_open_btn') || 'Открыть карточку'}
         >
           <Archive className="w-3.5 h-3.5 opacity-80 group-hover/btn:opacity-100" />
@@ -379,7 +376,7 @@ const HistoryTableRow = React.memo(function HistoryTableRow({
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onOpenWarns && onOpenWarns({ userId: dossier.userId, displayName, username, avatarUrl: dossier.avatar, warnCount: 0 }); }}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-600 dark:bg-slate-800 dark:hover:bg-slate-750 dark:text-slate-400 border border-slate-200 dark:border-slate-700/60 transition-all cursor-pointer shadow-2xs"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-600 dark:bg-slate-800 dark:hover:bg-slate-750 dark:text-slate-400 border border-slate-200 dark:border-slate-700/60 transition-colors cursor-pointer shadow-2xs"
           title={t('clan_stats_warns_tooltip', 'Нажмите для управления предупреждениями')}
         >
           <AlertTriangle className="w-3.5 h-3.5 text-slate-400" />
@@ -874,7 +871,7 @@ export default function RosterTab() {
           <button
             type="button"
             onClick={() => setRosterViewMode('active')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
               rosterViewMode === 'active'
                 ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-2xs font-semibold'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -894,7 +891,7 @@ export default function RosterTab() {
               setRosterViewMode('archive');
               if (typeof fetchDossiers === 'function') fetchDossiers();
             }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
               rosterViewMode === 'archive'
                 ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-2xs font-semibold'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -1012,7 +1009,7 @@ export default function RosterTab() {
           <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 flex items-center justify-between">
             <div>
               <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 {t('clan_roster_in_voice', 'В голосовом')}
               </div>
               <div className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-300 mt-0.5">

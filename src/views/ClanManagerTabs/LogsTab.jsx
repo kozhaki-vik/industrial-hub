@@ -58,7 +58,7 @@ const LogEventRow = React.memo(function LogEventRow({
           value={channelId}
           onChange={handleChange}
           disabled={!isEnabled}
-          className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           <option value="">
             {defaultChName ? `(${t('clan_by_default_prefix', 'По умолч.:')} #${defaultChName})` : `(${t('clan_by_default', 'По умолчанию')})`}
@@ -211,7 +211,7 @@ export default function LogsTab() {
             <select
               value={defaultChId}
               onChange={e => handleDefaultChannelChange(e.target.value)}
-              className="flex-1 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 outline-none shadow-xs transition-all cursor-pointer"
+              className="flex-1 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 outline-none shadow-xs transition-colors cursor-pointer"
             >
               <option value="">{t('clan_logs_select_channel_ph') || '-- Выберите канал --'}</option>
               {textChannels.map(ch => (
@@ -223,7 +223,7 @@ export default function LogsTab() {
               type="button"
               onClick={handleCreateDiscordLogChannel}
               disabled={creatingLogChannel}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs hover:shadow transition-all disabled:opacity-50 cursor-pointer shrink-0"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs hover:shadow transition-[background-color,box-shadow] disabled:opacity-50 cursor-pointer shrink-0"
             >
               {creatingLogChannel ? (
                 <>
@@ -254,7 +254,7 @@ export default function LogsTab() {
             <button
               type="button"
               onClick={handleEnableAll}
-              className="px-3 py-1.5 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-700/70 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400 rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
+              className="px-3 py-1.5 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-700/70 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400 rounded-xl text-xs font-semibold shadow-xs transition-[background-color,border-color,color,transform] cursor-pointer flex items-center gap-1.5 active:scale-95"
             >
               <CheckCheck className="w-3.5 h-3.5 text-emerald-500" />
               <span>{t('clan_logs_enable_all')}</span>
@@ -262,7 +262,7 @@ export default function LogsTab() {
             <button
               type="button"
               onClick={handleDisableAll}
-              className="px-3 py-1.5 bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 hover:border-rose-300 dark:hover:border-rose-700/70 text-slate-700 dark:text-slate-200 hover:text-rose-700 dark:hover:text-rose-400 rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
+              className="px-3 py-1.5 bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700 hover:border-rose-300 dark:hover:border-rose-700/70 text-slate-700 dark:text-slate-200 hover:text-rose-700 dark:hover:text-rose-400 rounded-xl text-xs font-semibold shadow-xs transition-[background-color,border-color,color,transform] cursor-pointer flex items-center gap-1.5 active:scale-95"
             >
               <Ban className="w-3.5 h-3.5 text-rose-500" />
               <span>{t('clan_logs_disable_all')}</span>
@@ -270,7 +270,7 @@ export default function LogsTab() {
             <button
               type="button"
               onClick={handleResetChannelsToDefault}
-              className="px-3 py-1.5 bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-700/70 text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400 rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
+              className="px-3 py-1.5 bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-700/70 text-slate-700 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400 rounded-xl text-xs font-semibold shadow-xs transition-[background-color,border-color,color,transform] cursor-pointer flex items-center gap-1.5 active:scale-95"
             >
               <RotateCcw className="w-3.5 h-3.5 text-blue-500" />
               <span>{t('clan_logs_reset_channels')}</span>

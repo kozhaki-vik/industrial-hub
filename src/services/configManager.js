@@ -151,16 +151,38 @@ export const applyGraphicsPreset = async (presetName) => {
   return { success };
 };
 
-export const saveBind = async (key, command) => {
+export const removeBind = async (key) => {
   if (await isRustRunning()) return { success: false, error: 'rust_running' };
-  if (!key || !command) return { success: false };
-  
-  let currentKeys = await readConfig('keys.cfg') || '';
-  const bindLine = `bind ${key.toLowerCase()} "${command}"`;
-  const escapedKey = key.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(`^bind\\s+${escapedKey}\\s+.*$`, 'igm');
-  
-  if (currentKeys.match(regex)) {
+  if (!key) return { success: false };
+
+  const currentKeys = (await readConfig('keys.cfg')) || '';
+  const escapedKey = String(key).trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const lineRegex = new RegExp(`^\\s*bind\\s+${escapedKey}(?:\\s+.*)?$`, 'i');
+  const nextContent = currentKeys
+    .split(/\r?\n/)
+    .filter((line) => !lineRegex.test(line))
+    .join('\n')
+    .trim();
+
+  const success = await writeConfig('keys.cfg', nextContent ? `${nextContent}\n` : '');
+  return { success, removed: true };
+};
+
+export const saveBind = async (key, command) => {
+  if (!key) return { success: false };
+  const trimmedCommand = typeof command === 'string' ? command.trim() : '';
+  if (!trimmedCommand) {
+    return await removeBind(key);
+  }
+  if (await isRustRunning()) return { success: false, error: 'rust_running' };
+
+  let currentKeys = (await readConfig('keys.cfg')) || '';
+  const normalizedKey = String(key).trim().toLowerCase();
+  const bindLine = `bind ${normalizedKey} "${trimmedCommand}"`;
+  const escapedKey = normalizedKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`^\\s*bind\\s+${escapedKey}\\s+.*$`, 'igm');
+
+  if (regex.test(currentKeys)) {
     currentKeys = currentKeys.replace(regex, bindLine);
   } else {
     currentKeys += `\n${bindLine}`;

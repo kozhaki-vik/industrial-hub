@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   X,
   Upload,
-  Sparkles,
+  Camera,
   ImagePlus,
   Loader2,
   AlertCircle,
@@ -12,7 +12,7 @@ import {
   RotateCcw,
   Cpu,
 } from 'lucide-react';
-import { analyzeSchemeImage } from '../../services/schemesService';
+import { importSchemeFromPhoto } from '../../services/schemesService';
 import { getLocalizedText } from '../../utils/schemeCalculator';
 import SchemeCanvas from './SchemeCanvas';
 
@@ -28,7 +28,7 @@ function formatCountPill(t, key, fallback, count) {
 }
 
 function formatCompressedInfo(t, width, height, sizeKb) {
-  const txt = t('elec_schemes_ai_compressed_info', 'Сжато', {
+  const txt = t('elec_schemes_photo_compressed_info', 'Сжато', {
     width,
     height,
     kb: sizeKb,
@@ -38,18 +38,6 @@ function formatCompressedInfo(t, width, height, sizeKb) {
   if (/\{\{/.test(txt) || !txt.includes(String(width))) {
     const base = /\{\{/.test(txt) ? 'Сжато' : txt;
     return `${base}: ${width}×${height} (${sizeKb} KB)`;
-  }
-  return txt;
-}
-
-function formatProviderBadge(t, providerName) {
-  const txt = t('elec_schemes_ai_provider_used', 'Провайдер', {
-    provider: providerName,
-    name: providerName,
-  });
-  if (/\{\{/.test(txt) || !txt.includes(providerName)) {
-    const base = /\{\{/.test(txt) ? 'Провайдер' : txt;
-    return `${base}: ${providerName}`;
   }
   return txt;
 }
@@ -141,7 +129,7 @@ async function compressImageFile(file) {
   }
 }
 
-export default function SchemeAiUploadModal({
+export default function SchemePhotoImportModal({
   isOpen,
   onClose,
   onSaveScheme,
@@ -155,7 +143,7 @@ export default function SchemeAiUploadModal({
   const [imageData, setImageData] = useState(null);
   const [hint, setHint] = useState('');
   const [isDraggingOver, setIsDraggingOver] = useState(false);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [resultData, setResultData] = useState(null);
@@ -164,7 +152,7 @@ export default function SchemeAiUploadModal({
     setImageData(null);
     setHint('');
     setIsDraggingOver(false);
-    setIsAnalyzing(false);
+    setIsImporting(false);
     setIsPublishing(false);
     setErrorMsg('');
     setResultData(null);
@@ -174,10 +162,10 @@ export default function SchemeAiUploadModal({
   }, []);
 
   const handleClose = useCallback(() => {
-    if (isAnalyzing || isPublishing) return;
+    if (isImporting || isPublishing) return;
     resetAll();
     onClose();
-  }, [isAnalyzing, isPublishing, resetAll, onClose]);
+  }, [isImporting, isPublishing, resetAll, onClose]);
 
   const handleIncomingFile = useCallback(
     async (file) => {
@@ -189,7 +177,7 @@ export default function SchemeAiUploadModal({
         setImageData(compressed);
       } catch {
         setErrorMsg(
-          t('elec_schemes_ai_err_invalid_file', 'Поддерживаются только изображения PNG, JPEG или WebP.')
+          t('elec_schemes_photo_err_invalid_file', 'Поддерживаются только изображения PNG, JPEG или WebP.')
         );
       }
     },
@@ -251,13 +239,13 @@ export default function SchemeAiUploadModal({
     }
   };
 
-  const handleAnalyze = async () => {
-    if (!imageData || isAnalyzing) return;
-    setIsAnalyzing(true);
+  const handleImportPhoto = async () => {
+    if (!imageData || isImporting) return;
+    setIsImporting(true);
     setErrorMsg('');
 
     try {
-      const res = await analyzeSchemeImage({
+      const res = await importSchemeFromPhoto({
         imageBase64: imageData.base64,
         mimeType: imageData.mimeType,
         hint,
@@ -265,21 +253,24 @@ export default function SchemeAiUploadModal({
       });
 
       if (!res.success || !res.scheme) {
-        if (res.code === 'NO_AI_KEYS') {
+        if (res.code === 'SERVICE_UNAVAILABLE') {
           setErrorMsg(
-            t('elec_schemes_ai_err_no_keys', 'ИИ-провайдеры не настроены на сервере.')
+            t(
+              'elec_schemes_photo_err_unavailable',
+              'Сервис импорта схем по фото временно недоступен на сервере.'
+            )
           );
         } else if (res.code === 'RATE_LIMIT') {
           setErrorMsg(
             t(
-              'elec_schemes_ai_err_rate_limit',
+              'elec_schemes_photo_err_rate_limit',
               'Слишком много запросов (лимит 5 в минуту). Подождите немного и попробуйте снова.'
             )
           );
         } else {
           setErrorMsg(
             res.error ||
-              t('elec_schemes_ai_err_generic', 'Не удалось распознать схему по изображению.')
+              t('elec_schemes_photo_err_generic', 'Не удалось импортировать схему по изображению.')
           );
         }
         return;
@@ -287,10 +278,9 @@ export default function SchemeAiUploadModal({
 
       setResultData({
         scheme: res.scheme,
-        providerName: res.providerName || res.provider || 'Vision AI',
       });
     } finally {
-      setIsAnalyzing(false);
+      setIsImporting(false);
     }
   };
 
@@ -316,11 +306,11 @@ export default function SchemeAiUploadModal({
     }
   };
 
-  const recognizedScheme = resultData?.scheme || null;
+  const importedScheme = resultData?.scheme || null;
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 backdrop-blur-xs p-3 sm:p-5"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/75 p-3 sm:p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
@@ -330,16 +320,16 @@ export default function SchemeAiUploadModal({
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50 dark:bg-slate-950/50 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-orange-500/15 text-orange-500 flex items-center justify-center shrink-0">
-              <Sparkles className="w-5 h-5" />
+              <Camera className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <h3 className="font-bold text-base sm:text-lg text-slate-900 dark:text-slate-100 truncate">
-                {t('elec_schemes_ai_modal_title', 'Распознавание схемы по фото (ИИ)')}
+                {t('elec_schemes_photo_modal_title', 'Импорт схемы по фото')}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 {t(
-                  'elec_schemes_ai_modal_subtitle',
-                  'Загрузите скриншот из Rustrician или игры — ИИ построит интерактивную схему и расчёт.'
+                  'elec_schemes_photo_modal_subtitle',
+                  'Загрузите скриншот из Rust или Rustrician.io — система построит интерактивную схему и расчёты.'
                 )}
               </p>
             </div>
@@ -348,7 +338,7 @@ export default function SchemeAiUploadModal({
           <button
             type="button"
             onClick={handleClose}
-            disabled={isAnalyzing || isPublishing}
+            disabled={isImporting || isPublishing}
             className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
             title={t('elec_schemes_close', 'Закрыть')}
             aria-label={t('elec_schemes_close', 'Закрыть')}
@@ -375,7 +365,7 @@ export default function SchemeAiUploadModal({
             className="hidden"
           />
 
-          {!recognizedScheme ? (
+          {!importedScheme ? (
             <>
               {/* Dropzone / Uploaded Image Preview */}
               {!imageData ? (
@@ -398,7 +388,7 @@ export default function SchemeAiUploadModal({
                     setIsDraggingOver(false);
                   }}
                   onDrop={handleDrop}
-                  className={`flex flex-col items-center justify-center text-center p-8 sm:p-10 rounded-2xl border-2 border-dashed transition-all cursor-pointer ${
+                  className={`flex flex-col items-center justify-center text-center p-8 sm:p-10 rounded-2xl border-2 border-dashed transition-colors cursor-pointer ${
                     isDraggingOver
                       ? 'border-orange-500 bg-orange-500/10'
                       : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 hover:border-orange-400 dark:hover:border-orange-500/70'
@@ -409,13 +399,13 @@ export default function SchemeAiUploadModal({
                   </div>
                   <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
                     {t(
-                      'elec_schemes_ai_dropzone_title',
+                      'elec_schemes_photo_dropzone_title',
                       'Перетащите скриншот сюда, выберите файл или нажмите Ctrl+V'
                     )}
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     {t(
-                      'elec_schemes_ai_dropzone_hint',
+                      'elec_schemes_photo_dropzone_hint',
                       'PNG, JPEG или WebP — изображение автоматически сожмётся перед отправкой'
                     )}
                   </p>
@@ -429,11 +419,11 @@ export default function SchemeAiUploadModal({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      disabled={isAnalyzing}
+                      disabled={isImporting}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-orange-400 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <ImagePlus className="w-3.5 h-3.5" />
-                      {t('elec_schemes_ai_change_image', 'Выбрать другое фото')}
+                      {t('elec_schemes_photo_change_image', 'Выбрать другое фото')}
                     </button>
                   </div>
 
@@ -451,82 +441,82 @@ export default function SchemeAiUploadModal({
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label
-                    htmlFor="scheme-ai-hint"
+                    htmlFor="scheme-photo-hint"
                     className="text-xs font-bold text-slate-700 dark:text-slate-300"
                   >
-                    {t('elec_schemes_ai_hint_label', 'Подсказка для ИИ (необязательно)')}
+                    {t('elec_schemes_photo_hint_label', 'Комментарий / подсказка (необязательно)')}
                   </label>
                   <span className="text-[11px] font-mono text-slate-400">{hint.length}/500</span>
                 </div>
                 <textarea
-                  id="scheme-ai-hint"
+                  id="scheme-photo-hint"
                   value={hint}
                   onChange={(e) => setHint(e.target.value.slice(0, 500))}
                   maxLength={500}
-                  disabled={isAnalyzing}
+                  disabled={isImporting}
                   rows={3}
                   placeholder={t(
-                    'elec_schemes_ai_hint_placeholder',
+                    'elec_schemes_photo_hint_placeholder',
                     'Например: авто-плавка на 6 электропечей, 2 конвейера и ветряк...'
                   )}
                   className="w-full rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-500 resize-none disabled:opacity-60"
                 />
               </div>
 
-              {/* Analyze Action */}
+              {/* Import Action */}
               <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={handleClose}
-                  disabled={isAnalyzing}
+                  disabled={isImporting}
                   className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {t('elec_schemes_close', 'Закрыть')}
                 </button>
                 <button
                   type="button"
-                  onClick={handleAnalyze}
-                  disabled={!imageData || isAnalyzing}
+                  onClick={handleImportPhoto}
+                  disabled={!imageData || isImporting}
                   className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {isAnalyzing ? (
+                  {isImporting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>{t('elec_schemes_ai_analyzing', 'ИИ анализирует схему...')}</span>
+                      <span>{t('elec_schemes_photo_importing', 'Обработка компонентов и соединений...')}</span>
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-4 h-4" />
-                      <span>{t('elec_schemes_ai_analyze_btn', 'Распознать схему')}</span>
+                      <Camera className="w-4 h-4" />
+                      <span>{t('elec_schemes_photo_import_btn', 'Импортировать схему')}</span>
                     </>
                   )}
                 </button>
               </div>
             </>
           ) : (
-            /* Recognized Scheme Result Preview */
+            /* Imported Scheme Result Preview */
             <div className="space-y-4">
               <div className="bg-slate-50 dark:bg-slate-950/60 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Cpu className="w-4 h-4 text-orange-500" />
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      {t('elec_schemes_ai_preview_title', 'Распознанная схема')}
+                      {t('elec_schemes_photo_preview_title', 'Предпросмотр импортированной схемы')}
                     </span>
                   </div>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-orange-500/12 border border-orange-500/25 text-[11px] font-bold text-orange-600 dark:text-orange-400">
-                    <Sparkles className="w-3 h-3" />
-                    {formatProviderBadge(t, resultData.providerName)}
+                    <Camera className="w-3 h-3" />
+                    {t('elec_schemes_photo_source_badge', 'Импорт по фото')}
                   </span>
                 </div>
 
                 <h4 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  {getLocalizedText(recognizedScheme.title, lang)}
+                  {getLocalizedText(importedScheme.title, lang)}
                 </h4>
 
-                {recognizedScheme.description && (
+                {importedScheme.description && (
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {getLocalizedText(recognizedScheme.description, lang)}
+                    {getLocalizedText(importedScheme.description, lang)}
                   </p>
                 )}
 
@@ -536,7 +526,7 @@ export default function SchemeAiUploadModal({
                       t,
                       'elec_schemes_nodes_count',
                       'Узлов',
-                      recognizedScheme.nodes?.length || 0
+                      importedScheme.nodes?.length || 0
                     )}
                   </span>
                   <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-mono font-semibold text-slate-700 dark:text-slate-200">
@@ -544,14 +534,14 @@ export default function SchemeAiUploadModal({
                       t,
                       'elec_schemes_wires_count',
                       'Связей',
-                      recognizedScheme.edges?.length || 0
+                      importedScheme.edges?.length || 0
                     )}
                   </span>
                 </div>
               </div>
 
               {/* Mini Interactive Scheme Preview */}
-              <SchemeCanvas scheme={recognizedScheme} lang={lang} compact />
+              <SchemeCanvas scheme={importedScheme} lang={lang} compact />
 
               {/* Result Action Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -565,7 +555,7 @@ export default function SchemeAiUploadModal({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{t('elec_schemes_ai_retry_btn', 'Попробовать другое фото')}</span>
+                  <span>{t('elec_schemes_photo_retry_btn', 'Попробовать другое фото')}</span>
                 </button>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -592,7 +582,7 @@ export default function SchemeAiUploadModal({
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <Save className="w-4 h-4" />
-                    <span>{t('elec_schemes_ai_save_btn', 'Сохранить в Мои схемы')}</span>
+                    <span>{t('elec_schemes_photo_save_btn', 'Сохранить в «Мои схемы»')}</span>
                   </button>
                 </div>
               </div>

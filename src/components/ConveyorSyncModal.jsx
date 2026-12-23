@@ -18,7 +18,7 @@ export default function ConveyorSyncModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-main-fade-in"
+      className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-900/75 animate-main-fade-in"
       onClick={!isBusy ? cancelMerge : undefined}
     >
       <div

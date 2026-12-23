@@ -615,7 +615,7 @@ export default function SchemeCalculatorPanel({
 
               <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-all duration-300 ${conveyorBarColor}`}
+                  className={`h-full rounded-full transition-[width,background-color] duration-300 ${conveyorBarColor}`}
                   style={{ width: `${conveyorUtilClamped}%` }}
                 />
               </div>

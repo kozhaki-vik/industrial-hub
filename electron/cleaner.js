@@ -841,8 +841,29 @@ export async function cleanSafeCache({ rustPath, ids }) {
 
 export async function validateSteamGamePath(targetPath, rustPathOverride = null) {
   if (!targetPath || typeof targetPath !== 'string') return null;
+  if (targetPath.includes('\0') || targetPath.startsWith('\\\\') || targetPath.startsWith('//')) {
+    return null;
+  }
+
   const resolvedTarget = path.resolve(targetPath);
-  if (!fs.existsSync(resolvedTarget)) return null;
+  if (resolvedTarget.startsWith('\\\\')) return null;
+
+  let lstat;
+  try {
+    lstat = fs.lstatSync(resolvedTarget);
+  } catch {
+    return null;
+  }
+  if (lstat.isSymbolicLink() || !lstat.isDirectory()) return null;
+
+  let realTarget;
+  try {
+    realTarget = fs.realpathSync(resolvedTarget);
+    if (realTarget.startsWith('\\\\')) return null;
+    if (!fs.lstatSync(realTarget).isDirectory()) return null;
+  } catch {
+    return null;
+  }
 
   const { libraries } = await getSteamLibraries(rustPathOverride);
   const allowedRoots = [];
@@ -855,13 +876,19 @@ export async function validateSteamGamePath(targetPath, rustPathOverride = null)
     allowedRoots.push(path.resolve(rustPathOverride, 'maps'));
   }
 
-  const targetLower = resolvedTarget.toLowerCase();
+  const targetLower = realTarget.toLowerCase();
   const isAllowed = allowedRoots.some((root) => {
-    const rootLower = root.toLowerCase();
-    return targetLower === rootLower || targetLower.startsWith(rootLower + path.sep);
+    try {
+      if (!fs.existsSync(root)) return false;
+      const realRoot = fs.realpathSync(root);
+      const rel = path.relative(realRoot.toLowerCase(), targetLower);
+      return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+    } catch {
+      return false;
+    }
   });
 
-  return isAllowed ? resolvedTarget : null;
+  return isAllowed ? realTarget : null;
 }
 
 export function validateSteamAppId(appid) {

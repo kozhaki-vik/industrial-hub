@@ -1,4 +1,4 @@
-import { BrowserWindow, screen } from 'electron';
+import { BrowserWindow, screen, powerMonitor } from 'electron';
 import child_process from 'child_process';
 import fs from 'fs';
 import path from 'path';
@@ -8,17 +8,20 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const STORE_KEY = 'seasonalEffects';
-const GAME_POLL_INTERVAL_MS = 2500;
+const GAME_POLL_INTERVAL_MS = 5000;
 const CLOCK_TICK_INTERVAL_MS = 1000;
 const FIREWORKS_DURATION_MS = 120000; // 2 minutes (00:00:00 - 00:02:00)
 const DISPLAY_REBUILD_DEBOUNCE_MS = 300;
+const INTERACTION_RESUME_DEBOUNCE_MS = 180;
 const VALID_MODES = new Set(['auto', 'snow', 'leaves', 'off']);
+const VALID_FPS_OPTIONS = new Set([30, 60, 120]);
 
 export const DEFAULT_SEASONAL_SETTINGS = {
   enabled: false,
   mode: 'auto',
   intensity: 60,
   maxSnowHeightPx: 34,
+  targetFps: 60,
   fireworksEnabled: true,
   fireworksVolume: 70,
   lastFireworksYear: null
@@ -37,6 +40,9 @@ function sanitizeSettings(raw) {
   // Strictly cap at 38 CSS px (~1.0 cm at 96 DPI, scales automatically with devicePixelRatio)
   maxSnowHeightPx = Math.max(8, Math.min(38, Math.round(maxSnowHeightPx)));
 
+  let targetFps = Number(src.targetFps);
+  if (!VALID_FPS_OPTIONS.has(targetFps)) targetFps = DEFAULT_SEASONAL_SETTINGS.targetFps;
+
   let fireworksVolume = Number(src.fireworksVolume);
   if (!Number.isFinite(fireworksVolume)) fireworksVolume = DEFAULT_SEASONAL_SETTINGS.fireworksVolume;
   fireworksVolume = Math.max(0, Math.min(100, Math.round(fireworksVolume)));
@@ -48,6 +54,7 @@ function sanitizeSettings(raw) {
     mode,
     intensity,
     maxSnowHeightPx,
+    targetFps,
     fireworksEnabled: src.fireworksEnabled !== false,
     fireworksVolume,
     lastFireworksYear
@@ -112,19 +119,39 @@ export class SeasonalOverlayManager {
 
     this.pausedByGame = false;
     this.pausedGameName = null;
+    this.pausedBySystem = false;
+    this.hostWindowInteracting = false;
+    this.interactionResumeTimer = null;
     this.isCheckingGame = false;
     this.gamePollTimer = null;
     this.clockTimer = null;
     this.displayRebuildTimer = null;
     this.trackerRestartTimer = null;
 
-    this.overlays = new Map(); // displayId -> { win, display, physRect, scaleFactor, isPrimary, ready }
+    this.overlays = new Map(); // displayId -> { win, display, physRect, scaleFactor, isPrimary, ready, lastSentWindowsSig }
     this.trackerProcess = null;
     this.trackerBuffer = '';
     this.lastPhysicalWindows = [];
     this.reconcileInProgress = false;
     this.reconcilePending = false;
     this.destroyed = false;
+
+    this._onSystemPause = () => {
+      if (this.destroyed || this.pausedBySystem) return;
+      this.pausedBySystem = true;
+      this._stopWindowTracker();
+      this._sendActionToOverlays({ type: 'pause-system' });
+    };
+
+    this._onSystemResume = () => {
+      if (this.destroyed || !this.pausedBySystem) return;
+      this.pausedBySystem = false;
+      for (const entry of this.overlays.values()) {
+        entry.lastSentWindowsSig = null;
+      }
+      this._reconcile();
+      this._sendActionToOverlays({ type: 'resume-system' });
+    };
 
     this._onDisplayChange = () => {
       if (this.destroyed) return;
@@ -157,9 +184,40 @@ export class SeasonalOverlayManager {
     screen.on('display-added', this._onDisplayChange);
     screen.on('display-removed', this._onDisplayChange);
     screen.on('display-metrics-changed', this._onDisplayChange);
+    try {
+      powerMonitor.on('suspend', this._onSystemPause);
+      powerMonitor.on('lock-screen', this._onSystemPause);
+      powerMonitor.on('resume', this._onSystemResume);
+      powerMonitor.on('unlock-screen', this._onSystemResume);
+    } catch {}
 
     this._syncBackgroundTimers();
     this._reconcile();
+  }
+
+  notifyHostWindowInteraction(debounceMs = INTERACTION_RESUME_DEBOUNCE_MS) {
+    if (this.destroyed || this.overlays.size === 0) return;
+
+    if (!this.hostWindowInteracting) {
+      this.hostWindowInteracting = true;
+      this._sendActionToOverlays({ type: 'pause-interaction' });
+    }
+
+    if (this.interactionResumeTimer) {
+      clearTimeout(this.interactionResumeTimer);
+    }
+    this.interactionResumeTimer = setTimeout(() => {
+      this.interactionResumeTimer = null;
+      if (this.destroyed) return;
+      this.hostWindowInteracting = false;
+      if (this.lastPhysicalWindows.length > 0) {
+        for (const entry of this.overlays.values()) {
+          entry.lastSentWindowsSig = null;
+        }
+        this._broadcastWindowsToOverlays(this.lastPhysicalWindows);
+      }
+      this._sendActionToOverlays({ type: 'resume-interaction' });
+    }, debounceMs);
   }
 
   getSettings() {
@@ -168,6 +226,7 @@ export class SeasonalOverlayManager {
 
   updateSettings(patch = {}) {
     if (this.destroyed) return this.getSettings();
+    const prev = this.settings;
     const merged = sanitizeSettings({
       ...this.settings,
       ...(patch && typeof patch === 'object' ? patch : {})
@@ -176,8 +235,15 @@ export class SeasonalOverlayManager {
     if (this.store) {
       this.store.set(STORE_KEY, this.settings);
     }
+    const structuralChange =
+      prev.enabled !== merged.enabled ||
+      prev.mode !== merged.mode ||
+      prev.fireworksEnabled !== merged.fireworksEnabled;
+
     this._syncBackgroundTimers();
-    this._reconcile();
+    if (structuralChange || (this._needsOverlayVisible() && this.overlays.size === 0)) {
+      this._reconcile();
+    }
     this._broadcastStateToOverlays();
     this._emitStatus();
     return this.getSettings();
@@ -227,7 +293,7 @@ export class SeasonalOverlayManager {
   }
 
   _needsWindowTracker() {
-    if (this.pausedByGame || this.destroyed) return false;
+    if (this.pausedByGame || this.pausedBySystem || this.destroyed) return false;
     const effective = resolveEffectiveEffect(this.settings, this.previewMode);
     return effective === 'snow' || effective === 'leaves';
   }
@@ -574,6 +640,24 @@ export class SeasonalOverlayManager {
       }
 
       const win = new BrowserWindow(winOptions);
+      const seasonalHtmlPath = path.resolve(__dirname, 'seasonalOverlay.html');
+      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      win.webContents.on('will-navigate', (event, navigationUrl) => {
+        try {
+          const parsed = new URL(navigationUrl);
+          if (
+            parsed.protocol === 'file:' &&
+            path.resolve(fileURLToPath(parsed)).toLowerCase() === seasonalHtmlPath.toLowerCase()
+          ) {
+            return;
+          }
+        } catch {}
+        event.preventDefault();
+      });
+      win.webContents.on('will-attach-webview', (event) => {
+        event.preventDefault();
+      });
+
       win.setAlwaysOnTop(true, 'screen-saver');
       try {
         win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -588,7 +672,8 @@ export class SeasonalOverlayManager {
         physRect,
         scaleFactor,
         isPrimary: display.id === primaryDisplay.id,
-        ready: false
+        ready: false,
+        lastSentWindowsSig: null
       };
 
       this.overlays.set(display.id, entry);
@@ -669,6 +754,7 @@ export class SeasonalOverlayManager {
       effectiveEffect,
       intensity: this.settings.intensity,
       maxSnowHeightPx: this.settings.maxSnowHeightPx,
+      targetFps: this.settings.targetFps,
       fireworksActive: this.fireworksActive,
       fireworksRemainingMs: remainingMs,
       fireworksVolume: this.settings.fireworksVolume,
@@ -818,7 +904,9 @@ export class SeasonalOverlayManager {
       const parsed = JSON.parse(line);
       if (!Array.isArray(parsed)) return;
       this.lastPhysicalWindows = parsed;
-      this._broadcastWindowsToOverlays(parsed);
+      if (!this.hostWindowInteracting && !this.pausedBySystem) {
+        this._broadcastWindowsToOverlays(parsed);
+      }
     } catch {
       // Ignore malformed partial line
     }
@@ -832,20 +920,32 @@ export class SeasonalOverlayManager {
     const physBottom = phys.y + phys.height;
 
     const localWindows = [];
+    let sig = '';
     for (let i = 0; i < physicalWindows.length; i++) {
       const w = physicalWindows[i];
       if (w.right <= phys.x || w.left >= physRight || w.bottom <= phys.y || w.top >= physBottom) {
         continue;
       }
+      const left = Math.round((w.left - phys.x) / sf);
+      const top = Math.round((w.top - phys.y) / sf);
+      const right = Math.round((w.right - phys.x) / sf);
+      const bottom = Math.round((w.bottom - phys.y) / sf);
+      const hwnd = String(w.hwnd);
+      sig += `${hwnd}:${left},${top},${right},${bottom}|`;
       localWindows.push({
-        hwnd: String(w.hwnd),
-        left: (w.left - phys.x) / sf,
-        top: (w.top - phys.y) / sf,
-        right: (w.right - phys.x) / sf,
-        bottom: (w.bottom - phys.y) / sf,
+        hwnd,
+        left,
+        top,
+        right,
+        bottom,
         zIndex: w.zIndex
       });
     }
+
+    if (entry.lastSentWindowsSig === sig) {
+      return;
+    }
+    entry.lastSentWindowsSig = sig;
 
     try {
       entry.win.webContents.send('seasonal:windows', localWindows);
@@ -866,7 +966,16 @@ export class SeasonalOverlayManager {
       screen.removeListener('display-added', this._onDisplayChange);
       screen.removeListener('display-removed', this._onDisplayChange);
       screen.removeListener('display-metrics-changed', this._onDisplayChange);
+      powerMonitor.removeListener('suspend', this._onSystemPause);
+      powerMonitor.removeListener('lock-screen', this._onSystemPause);
+      powerMonitor.removeListener('resume', this._onSystemResume);
+      powerMonitor.removeListener('unlock-screen', this._onSystemResume);
     } catch {}
+
+    if (this.interactionResumeTimer) {
+      clearTimeout(this.interactionResumeTimer);
+      this.interactionResumeTimer = null;
+    }
 
     if (this.gamePollTimer) {
       clearInterval(this.gamePollTimer);

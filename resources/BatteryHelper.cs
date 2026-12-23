@@ -174,7 +174,7 @@ namespace IndustrialHubBattery {
 
         [StructLayout(LayoutKind.Sequential)]
         public struct BTH_LE_UUID {
-            [MarshalAs(UnmanagedType.Bool)]
+            [MarshalAs(UnmanagedType.U1)]
             public bool IsShortUuid;
             public BTH_LE_UUID_VALUE Value;
         }
@@ -351,16 +351,16 @@ namespace IndustrialHubBattery {
         public static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern bool CancelIoEx(IntPtr hFile, ref NATIVE_OVERLAPPED lpOverlapped);
+        public static extern bool CancelIoEx(IntPtr hFile, IntPtr lpOverlapped);
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern bool GetOverlappedResult(IntPtr hFile, ref NATIVE_OVERLAPPED lpOverlapped, out uint lpNumberOfBytesTransferred, bool bWait);
+        public static extern bool GetOverlappedResult(IntPtr hFile, IntPtr lpOverlapped, out uint lpNumberOfBytesTransferred, bool bWait);
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern bool ReadFile(IntPtr hFile, byte[] lpBuffer, uint nNumberOfBytesToRead, out uint lpNumberOfBytesRead, ref NATIVE_OVERLAPPED lpOverlapped);
+        public static extern bool ReadFile(IntPtr hFile, IntPtr lpBuffer, uint nNumberOfBytesToRead, out uint lpNumberOfBytesRead, IntPtr lpOverlapped);
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern bool WriteFile(IntPtr hFile, byte[] lpBuffer, uint nNumberOfBytesToWrite, out uint lpNumberOfBytesWritten, ref NATIVE_OVERLAPPED lpOverlapped);
+        public static extern bool WriteFile(IntPtr hFile, IntPtr lpBuffer, uint nNumberOfBytesToWrite, out uint lpNumberOfBytesWritten, IntPtr lpOverlapped);
 
         [DllImport("BluetoothAPIs.dll", SetLastError = true)]
         public static extern int BluetoothGATTGetCharacteristics(
@@ -480,51 +480,113 @@ namespace IndustrialHubBattery {
             return false;
         }
 
+        private static IntPtr AllocZeroedOverlapped(IntPtr hEvent) {
+            int ovSize = Marshal.SizeOf(typeof(NATIVE_OVERLAPPED));
+            IntPtr ovPtr = Marshal.AllocHGlobal(ovSize);
+            for (int i = 0; i < ovSize; i++) {
+                Marshal.WriteByte(ovPtr, i, 0);
+            }
+            NATIVE_OVERLAPPED ov = new NATIVE_OVERLAPPED();
+            ov.EventHandle = hEvent;
+            Marshal.StructureToPtr(ov, ovPtr, false);
+            return ovPtr;
+        }
+
         public static bool OverlappedWrite(IntPtr handle, byte[] data, int timeoutMs) {
+            if (data == null || data.Length == 0) return false;
             IntPtr hEvent = CreateEventW(IntPtr.Zero, true, false, null);
             if (hEvent == IntPtr.Zero) return false;
+            GCHandle pinned = new GCHandle();
+            IntPtr ovPtr = IntPtr.Zero;
+            bool ioPending = false;
             try {
-                NATIVE_OVERLAPPED ov = new NATIVE_OVERLAPPED();
-                ov.EventHandle = hEvent;
+                pinned = GCHandle.Alloc(data, GCHandleType.Pinned);
+                ovPtr = AllocZeroedOverlapped(hEvent);
                 uint written = 0;
-                bool ok = WriteFile(handle, data, (uint)data.Length, out written, ref ov);
+                bool ok = WriteFile(handle, pinned.AddrOfPinnedObject(), (uint)data.Length, out written, ovPtr);
                 if (!ok) {
                     int err = Marshal.GetLastWin32Error();
                     if (err != ERROR_IO_PENDING) return false;
-                    uint wait = WaitForSingleObject(hEvent, (uint)timeoutMs);
+                    ioPending = true;
+                    uint wait = WaitForSingleObject(hEvent, (uint)Math.Max(0, timeoutMs));
                     if (wait != WAIT_OBJECT_0) {
-                        CancelIoEx(handle, ref ov);
+                        CancelIoEx(handle, ovPtr);
+                        uint dummy = 0;
+                        GetOverlappedResult(handle, ovPtr, out dummy, true);
+                        ioPending = false;
                         return false;
                     }
-                    return GetOverlappedResult(handle, ref ov, out written, false) && written > 0;
+                    bool completed = GetOverlappedResult(handle, ovPtr, out written, true);
+                    ioPending = false;
+                    return completed && written > 0;
                 }
                 return written > 0;
             } finally {
+                if (ioPending && ovPtr != IntPtr.Zero) {
+                    try {
+                        CancelIoEx(handle, ovPtr);
+                        uint dummy = 0;
+                        GetOverlappedResult(handle, ovPtr, out dummy, true);
+                    } catch {
+                        // Ignore cleanup error
+                    }
+                }
+                if (ovPtr != IntPtr.Zero) {
+                    Marshal.FreeHGlobal(ovPtr);
+                }
+                if (pinned.IsAllocated) {
+                    pinned.Free();
+                }
                 CloseHandle(hEvent);
             }
         }
 
         public static int OverlappedRead(IntPtr handle, byte[] buffer, int timeoutMs) {
+            if (buffer == null || buffer.Length == 0) return -1;
             IntPtr hEvent = CreateEventW(IntPtr.Zero, true, false, null);
             if (hEvent == IntPtr.Zero) return -1;
+            GCHandle pinned = new GCHandle();
+            IntPtr ovPtr = IntPtr.Zero;
+            bool ioPending = false;
             try {
-                NATIVE_OVERLAPPED ov = new NATIVE_OVERLAPPED();
-                ov.EventHandle = hEvent;
+                pinned = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+                ovPtr = AllocZeroedOverlapped(hEvent);
                 uint read = 0;
-                bool ok = ReadFile(handle, buffer, (uint)buffer.Length, out read, ref ov);
+                bool ok = ReadFile(handle, pinned.AddrOfPinnedObject(), (uint)buffer.Length, out read, ovPtr);
                 if (!ok) {
                     int err = Marshal.GetLastWin32Error();
                     if (err != ERROR_IO_PENDING) return -1;
-                    uint wait = WaitForSingleObject(hEvent, (uint)timeoutMs);
+                    ioPending = true;
+                    uint wait = WaitForSingleObject(hEvent, (uint)Math.Max(0, timeoutMs));
                     if (wait != WAIT_OBJECT_0) {
-                        CancelIoEx(handle, ref ov);
+                        CancelIoEx(handle, ovPtr);
+                        uint dummy = 0;
+                        GetOverlappedResult(handle, ovPtr, out dummy, true);
+                        ioPending = false;
                         return -1;
                     }
-                    if (!GetOverlappedResult(handle, ref ov, out read, false)) return -1;
+                    bool completed = GetOverlappedResult(handle, ovPtr, out read, true);
+                    ioPending = false;
+                    if (!completed) return -1;
                     return (int)read;
                 }
                 return (int)read;
             } finally {
+                if (ioPending && ovPtr != IntPtr.Zero) {
+                    try {
+                        CancelIoEx(handle, ovPtr);
+                        uint dummy = 0;
+                        GetOverlappedResult(handle, ovPtr, out dummy, true);
+                    } catch {
+                        // Ignore cleanup error
+                    }
+                }
+                if (ovPtr != IntPtr.Zero) {
+                    Marshal.FreeHGlobal(ovPtr);
+                }
+                if (pinned.IsAllocated) {
+                    pinned.Free();
+                }
                 CloseHandle(hEvent);
             }
         }
@@ -663,14 +725,39 @@ namespace IndustrialHubBattery {
     }
 
     internal class BluetoothPnpContext {
+        public readonly object SyncRoot = new object();
         public Dictionary<Guid, BluetoothContainerInfo> Containers = new Dictionary<Guid, BluetoothContainerInfo>();
         public List<BatteryDeviceInfo> PnpBatteryDevices = new List<BatteryDeviceInfo>();
         public List<DiagPnpCandidate> DiagCandidates = new List<DiagPnpCandidate>();
+
+        public BluetoothContainerInfo TryGetContainer(Guid containerId) {
+            lock (SyncRoot) {
+                BluetoothContainerInfo ci;
+                if (Containers.TryGetValue(containerId, out ci)) {
+                    return ci;
+                }
+                return null;
+            }
+        }
+
+        public List<BatteryDeviceInfo> GetPnpBatteryDevicesSnapshot() {
+            lock (SyncRoot) {
+                return new List<BatteryDeviceInfo>(PnpBatteryDevices);
+            }
+        }
+
+        public List<DiagPnpCandidate> GetDiagCandidatesSnapshot() {
+            lock (SyncRoot) {
+                return new List<DiagPnpCandidate>(DiagCandidates);
+            }
+        }
 
         public void Scan() {
             IntPtr devInfo = NativeWin32.SetupDiGetClassDevsW(IntPtr.Zero, null, IntPtr.Zero, NativeWin32.DIGCF_ALLCLASSES | NativeWin32.DIGCF_PRESENT);
             if (devInfo == IntPtr.Zero || devInfo == NativeWin32.INVALID_HANDLE_VALUE) return;
 
+            Dictionary<Guid, BluetoothContainerInfo> localContainers = new Dictionary<Guid, BluetoothContainerInfo>();
+            List<BatteryDeviceInfo> localDevices = new List<BatteryDeviceInfo>();
             List<PnpBatteryCandidate> candidates = new List<PnpBatteryCandidate>();
 
             try {
@@ -687,12 +774,12 @@ namespace IndustrialHubBattery {
 
                     bool isBth = instanceId.StartsWith("BTH", StringComparison.OrdinalIgnoreCase);
 
-                    if (hasContainer && (isBth || Containers.ContainsKey(containerId))) {
+                    if (hasContainer && (isBth || localContainers.ContainsKey(containerId))) {
                         BluetoothContainerInfo ci;
-                        if (!Containers.TryGetValue(containerId, out ci)) {
+                        if (!localContainers.TryGetValue(containerId, out ci)) {
                             ci = new BluetoothContainerInfo();
                             ci.ContainerId = containerId;
-                            Containers[containerId] = ci;
+                            localContainers[containerId] = ci;
                         }
 
                         string friendly = NativeWin32.GetDevicePropertyString(devInfo, ref data, NativeWin32.DEVPKEY_Device_FriendlyName);
@@ -774,7 +861,7 @@ namespace IndustrialHubBattery {
                 PnpBatteryCandidate c = candidates[i];
                 BluetoothContainerInfo ci = null;
                 if (c.ContainerId != Guid.Empty) {
-                    Containers.TryGetValue(c.ContainerId, out ci);
+                    localContainers.TryGetValue(c.ContainerId, out ci);
                 }
 
                 if (ci != null && ci.IsConnectedKnown && !ci.IsConnected) {
@@ -799,7 +886,12 @@ namespace IndustrialHubBattery {
                 d.ConnectionType = "bluetooth";
                 d.Provider = "bluetooth_pnp";
                 d.Vendor = "Bluetooth";
-                PnpBatteryDevices.Add(d);
+                localDevices.Add(d);
+            }
+
+            lock (SyncRoot) {
+                Containers = localContainers;
+                PnpBatteryDevices = localDevices;
             }
         }
 
@@ -848,8 +940,8 @@ namespace IndustrialHubBattery {
 
         // Pure read-only SetupDi PnP/Bluetooth diagnostic scan (zero CreateFile calls, zero serials/MACs emitted)
         public void ScanDiagnostics() {
-            DiagCandidates.Clear();
-            Containers.Clear();
+            List<DiagPnpCandidate> localDiagCandidates = new List<DiagPnpCandidate>();
+            Dictionary<Guid, BluetoothContainerInfo> localContainers = new Dictionary<Guid, BluetoothContainerInfo>();
 
             List<DiagRawPnpNode> rawNodes = new List<DiagRawPnpNode>();
             HashSet<Guid> bleBatteryContainers = new HashSet<Guid>();
@@ -873,12 +965,12 @@ namespace IndustrialHubBattery {
                         string busDesc = NativeWin32.GetDevicePropertyString(devInfo, ref data, NativeWin32.DEVPKEY_Device_BusReportedDeviceDesc);
                         string devDesc = NativeWin32.GetDevicePropertyString(devInfo, ref data, NativeWin32.DEVPKEY_Device_DeviceDesc);
 
-                        if (hasContainer && (isBth || Containers.ContainsKey(containerId))) {
+                        if (hasContainer && (isBth || localContainers.ContainsKey(containerId))) {
                             BluetoothContainerInfo ci;
-                            if (!Containers.TryGetValue(containerId, out ci)) {
+                            if (!localContainers.TryGetValue(containerId, out ci)) {
                                 ci = new BluetoothContainerInfo();
                                 ci.ContainerId = containerId;
-                                Containers[containerId] = ci;
+                                localContainers[containerId] = ci;
                             }
 
                             string[] nameCandidates = new string[] { friendly, busDesc, devDesc };
@@ -972,7 +1064,7 @@ namespace IndustrialHubBattery {
                         BluetoothContainerInfo ci = null;
                         if (hasContainer) {
                             bleBatteryContainers.Add(containerId);
-                            Containers.TryGetValue(containerId, out ci);
+                            localContainers.TryGetValue(containerId, out ci);
                         }
 
                         bool nodeConn;
@@ -1012,7 +1104,7 @@ namespace IndustrialHubBattery {
                 DiagRawPnpNode n = rawNodes[i];
                 BluetoothContainerInfo ci = null;
                 if (n.ContainerId != Guid.Empty) {
-                    Containers.TryGetValue(n.ContainerId, out ci);
+                    localContainers.TryGetValue(n.ContainerId, out ci);
                 }
 
                 string name = (ci != null && !string.IsNullOrEmpty(ci.BestName)) ? ci.BestName : n.NodeName;
@@ -1054,7 +1146,7 @@ namespace IndustrialHubBattery {
                 cand.Status = status;
                 cand.BatteryPercent = battPct;
                 cand.ProviderMatched = providerMatched;
-                DiagCandidates.Add(cand);
+                localDiagCandidates.Add(cand);
             }
 
             for (int i = 0; i < bleServiceCandidates.Count; i++) {
@@ -1067,7 +1159,12 @@ namespace IndustrialHubBattery {
                     b.Status,
                     b.ProviderMatched);
                 if (!seen.Add(dedupKey)) continue;
-                DiagCandidates.Add(b);
+                localDiagCandidates.Add(b);
+            }
+
+            lock (SyncRoot) {
+                Containers = localContainers;
+                DiagCandidates = localDiagCandidates;
             }
         }
     }
@@ -1080,7 +1177,7 @@ namespace IndustrialHubBattery {
 
         public List<BatteryDeviceInfo> Query() {
             _ctx.Scan();
-            return new List<BatteryDeviceInfo>(_ctx.PnpBatteryDevices);
+            return _ctx.GetPnpBatteryDevicesSnapshot();
         }
     }
 
@@ -1133,7 +1230,7 @@ namespace IndustrialHubBattery {
                     bool hasContainer = NativeWin32.TryGetDevicePropertyGuid(devInfo, ref devData, NativeWin32.DEVPKEY_Device_ContainerId, out containerId) && containerId != Guid.Empty;
                     BluetoothContainerInfo ci = null;
                     if (hasContainer) {
-                        _ctx.Containers.TryGetValue(containerId, out ci);
+                        ci = _ctx.TryGetContainer(containerId);
                         if (ci != null && ci.IsConnectedKnown && !ci.IsConnected) continue;
                     }
 
@@ -1245,9 +1342,23 @@ namespace IndustrialHubBattery {
     }
 
     internal class HidInventory {
+        public readonly object SyncRoot = new object();
         public List<HidDeviceEntry> Devices = new List<HidDeviceEntry>();
         public List<DiagHidInterface> DiagInterfaces = new List<DiagHidInterface>();
         public int DiagSkippedStandardInputCount = 0;
+
+        public List<HidDeviceEntry> GetDevicesSnapshot() {
+            lock (SyncRoot) {
+                return new List<HidDeviceEntry>(Devices);
+            }
+        }
+
+        public List<DiagHidInterface> GetDiagInterfacesSnapshot(out int skippedCount) {
+            lock (SyncRoot) {
+                skippedCount = DiagSkippedStandardInputCount;
+                return new List<DiagHidInterface>(DiagInterfaces);
+            }
+        }
 
         private static bool ContainsStandardInputHidId(string[] ids) {
             if (ids == null) return false;
@@ -1369,6 +1480,8 @@ namespace IndustrialHubBattery {
             } else if (vid == RazerHidProvider.VID_RAZER) {
                 if (!RazerHidProvider.IsKnownProductId(pid)) {
                     vendorSkipReason = "pid_not_whitelisted";
+                } else if (usagePage < 0xFF00) {
+                    vendorSkipReason = "usage_page_mismatch";
                 } else if (featLen < 91) {
                     vendorSkipReason = "report_length_mismatch";
                 } else {
@@ -1487,7 +1600,9 @@ namespace IndustrialHubBattery {
                         entry.ProductName = ReadHidString(h, 0);
                         entry.Manufacturer = ReadHidString(h, 1);
                         entry.SerialNumber = ReadHidString(h, 2);
-                        Devices.Add(entry);
+                        lock (SyncRoot) {
+                            Devices.Add(entry);
+                        }
                     } finally {
                         NativeWin32.CloseHandle(h);
                     }
@@ -1502,14 +1617,20 @@ namespace IndustrialHubBattery {
         // - Never opens with GENERIC_READ/GENERIC_WRITE; never calls ReadFile/WriteFile/GetFeature/SetOutputReport
         // - Never reads or emits serial numbers or device paths
         public void ScanDiagnostics() {
-            DiagInterfaces.Clear();
-            DiagSkippedStandardInputCount = 0;
+            List<DiagHidInterface> localDiagInterfaces = new List<DiagHidInterface>();
+            int localSkippedCount = 0;
 
             Guid hidGuid;
             NativeWin32.HidD_GetHidGuid(out hidGuid);
 
             IntPtr devInfo = NativeWin32.SetupDiGetClassDevsW(ref hidGuid, null, IntPtr.Zero, NativeWin32.DIGCF_PRESENT | NativeWin32.DIGCF_DEVICEINTERFACE);
-            if (devInfo == IntPtr.Zero || devInfo == NativeWin32.INVALID_HANDLE_VALUE) return;
+            if (devInfo == IntPtr.Zero || devInfo == NativeWin32.INVALID_HANDLE_VALUE) {
+                lock (SyncRoot) {
+                    DiagInterfaces = localDiagInterfaces;
+                    DiagSkippedStandardInputCount = localSkippedCount;
+                }
+                return;
+            }
 
             HashSet<string> seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1544,7 +1665,7 @@ namespace IndustrialHubBattery {
 
                     // Pre-filter standard mouse/keyboard input collections via SetupDi without calling CreateFileW
                     if (IsStandardInputPnpDevice(devInfo, ref devData)) {
-                        DiagSkippedStandardInputCount++;
+                        localSkippedCount++;
                         continue;
                     }
 
@@ -1580,7 +1701,7 @@ namespace IndustrialHubBattery {
                         if (!gotCaps) continue;
 
                         if (caps.UsagePage == 0x0001 && (caps.Usage == 0x0002 || caps.Usage == 0x0006)) {
-                            DiagSkippedStandardInputCount++;
+                            localSkippedCount++;
                             continue;
                         }
 
@@ -1612,13 +1733,18 @@ namespace IndustrialHubBattery {
                         diagItem.ProductName = productName;
                         diagItem.ProviderMatched = providerMatched;
                         diagItem.SkipReason = skipReason;
-                        DiagInterfaces.Add(diagItem);
+                        localDiagInterfaces.Add(diagItem);
                     } finally {
                         NativeWin32.CloseHandle(h);
                     }
                 }
             } finally {
                 NativeWin32.SetupDiDestroyDeviceInfoList(devInfo);
+            }
+
+            lock (SyncRoot) {
+                DiagInterfaces = localDiagInterfaces;
+                DiagSkippedStandardInputCount = localSkippedCount;
             }
         }
 
@@ -1644,8 +1770,9 @@ namespace IndustrialHubBattery {
 
         public List<BatteryDeviceInfo> Query() {
             List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
-            for (int i = 0; i < _inv.Devices.Count; i++) {
-                HidDeviceEntry dev = _inv.Devices[i];
+            List<HidDeviceEntry> devices = _inv.GetDevicesSnapshot();
+            for (int i = 0; i < devices.Count; i++) {
+                HidDeviceEntry dev = devices[i];
                 // Never touch standard mouse/keyboard input collections
                 if (dev.UsagePage == 0x0001 && (dev.Usage == 0x0002 || dev.Usage == 0x0006)) continue;
                 // Skip UPS power devices
@@ -1752,9 +1879,10 @@ namespace IndustrialHubBattery {
         public List<BatteryDeviceInfo> Query() {
             List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
             HashSet<string> probedPaths = new HashSet<string>();
+            List<HidDeviceEntry> devices = _inv.GetDevicesSnapshot();
 
-            for (int i = 0; i < _inv.Devices.Count; i++) {
-                HidDeviceEntry dev = _inv.Devices[i];
+            for (int i = 0; i < devices.Count; i++) {
+                HidDeviceEntry dev = devices[i];
                 if (dev.VendorId != VID_LOGITECH) continue;
                 // Strictly Logitech vendor HID++ collection (0xFF00), never mouse/keyboard input
                 if (dev.UsagePage != 0xFF00) continue;
@@ -2118,9 +2246,10 @@ namespace IndustrialHubBattery {
             List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
             HashSet<ushort> foundPids = new HashSet<ushort>();
             List<HidDeviceEntry> candidates = new List<HidDeviceEntry>();
+            List<HidDeviceEntry> devices = _inv.GetDevicesSnapshot();
 
-            for (int i = 0; i < _inv.Devices.Count; i++) {
-                HidDeviceEntry dev = _inv.Devices[i];
+            for (int i = 0; i < devices.Count; i++) {
+                HidDeviceEntry dev = devices[i];
                 if (dev.VendorId != VID_STEELSERIES) continue;
                 if (!KnownModels.ContainsKey(dev.ProductId)) continue;
                 // Never touch standard mouse/keyboard/consumer/system input collections
@@ -2278,9 +2407,10 @@ namespace IndustrialHubBattery {
         public List<BatteryDeviceInfo> Query() {
             List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
             HashSet<uint> found = new HashSet<uint>();
+            List<HidDeviceEntry> devices = _inv.GetDevicesSnapshot();
 
-            for (int i = 0; i < _inv.Devices.Count; i++) {
-                HidDeviceEntry dev = _inv.Devices[i];
+            for (int i = 0; i < devices.Count; i++) {
+                HidDeviceEntry dev = devices[i];
                 if (dev.VendorId != VID_KINGSTON && dev.VendorId != VID_HP_HYPERX) continue;
                 uint key = ((uint)dev.VendorId << 16) | dev.ProductId;
                 HxModel model;
@@ -2421,9 +2551,10 @@ namespace IndustrialHubBattery {
         public List<BatteryDeviceInfo> Query() {
             List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
             HashSet<ushort> foundPids = new HashSet<ushort>();
+            List<HidDeviceEntry> devices = _inv.GetDevicesSnapshot();
 
-            for (int i = 0; i < _inv.Devices.Count; i++) {
-                HidDeviceEntry dev = _inv.Devices[i];
+            for (int i = 0; i < devices.Count; i++) {
+                HidDeviceEntry dev = devices[i];
                 if (dev.VendorId != VID_CORSAIR) continue;
                 CorModel model;
                 if (!KnownModels.TryGetValue(dev.ProductId, out model)) continue;
@@ -2556,14 +2687,16 @@ namespace IndustrialHubBattery {
         public List<BatteryDeviceInfo> Query() {
             List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
             HashSet<ushort> foundPids = new HashSet<ushort>();
+            List<HidDeviceEntry> devices = _inv.GetDevicesSnapshot();
 
-            for (int i = 0; i < _inv.Devices.Count; i++) {
-                HidDeviceEntry dev = _inv.Devices[i];
+            for (int i = 0; i < devices.Count; i++) {
+                HidDeviceEntry dev = devices[i];
                 if (dev.VendorId != VID_RAZER) continue;
                 RzModel model;
                 if (!KnownModels.TryGetValue(dev.ProductId, out model)) continue;
                 if (foundPids.Contains(dev.ProductId)) continue;
-                // Strictly feature-report control interface (91 bytes = 1 reportId + 90 payload), never mouse/keyboard input
+                // Strictly vendor-defined HID collection (UsagePage >= 0xFF00) & feature-report control interface (91 bytes = 1 reportId + 90 payload)
+                if (dev.UsagePage < 0xFF00) continue;
                 if (dev.FeatureReportLength < 91) continue;
                 if (dev.UsagePage == 0x0001 && (dev.Usage == 0x0002 || dev.Usage == 0x0006)) continue;
 
@@ -2812,14 +2945,25 @@ namespace IndustrialHubBattery {
 
                 for (int i = 0; i < providers.Count; i++) {
                     IBatteryProvider provider = providers[i];
+                    object foundLock = new object();
                     List<BatteryDeviceInfo> found = null;
-                    RunWithTimeout(provider.Name, provider.TimeoutMs, delegate() {
-                        found = provider.Query();
+                    bool completed = RunWithTimeout(provider.Name, provider.TimeoutMs, delegate() {
+                        List<BatteryDeviceInfo> queryRes = provider.Query();
+                        lock (foundLock) {
+                            found = queryRes;
+                        }
                     }, errors, debug);
 
-                    if (found != null) {
-                        for (int j = 0; j < found.Count; j++) {
-                            BatteryDeviceInfo item = found[j];
+                    List<BatteryDeviceInfo> safeFound = null;
+                    if (completed) {
+                        lock (foundLock) {
+                            safeFound = found;
+                        }
+                    }
+
+                    if (safeFound != null) {
+                        for (int j = 0; j < safeFound.Count; j++) {
+                            BatteryDeviceInfo item = safeFound[j];
                             if (item == null || string.IsNullOrEmpty(item.DeviceId)) continue;
                             if (item.BatteryLevel < 0) item.BatteryLevel = 0;
                             if (item.BatteryLevel > 100) item.BatteryLevel = 100;
@@ -2871,13 +3015,16 @@ namespace IndustrialHubBattery {
                 errors.Add("fatal: " + ex.Message);
             }
 
-            btCtx.DiagCandidates.Sort(delegate(DiagPnpCandidate a, DiagPnpCandidate b) {
+            List<DiagPnpCandidate> pnpSnapshot = btCtx.GetDiagCandidatesSnapshot();
+            pnpSnapshot.Sort(delegate(DiagPnpCandidate a, DiagPnpCandidate b) {
                 int cmp = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
                 if (cmp != 0) return cmp;
                 return string.Compare(a.ClassName, b.ClassName, StringComparison.OrdinalIgnoreCase);
             });
 
-            hidInv.DiagInterfaces.Sort(delegate(DiagHidInterface a, DiagHidInterface b) {
+            int skippedCount;
+            List<DiagHidInterface> hidSnapshot = hidInv.GetDiagInterfacesSnapshot(out skippedCount);
+            hidSnapshot.Sort(delegate(DiagHidInterface a, DiagHidInterface b) {
                 int cmp = a.VendorId.CompareTo(b.VendorId);
                 if (cmp != 0) return cmp;
                 cmp = a.ProductId.CompareTo(b.ProductId);
@@ -2889,20 +3036,23 @@ namespace IndustrialHubBattery {
 
             sw.Stop();
             Console.WriteLine(JsonHelper.SerializeDiagResult(
-                btCtx.DiagCandidates,
-                hidInv.DiagInterfaces,
-                hidInv.DiagSkippedStandardInputCount,
+                pnpSnapshot,
+                hidSnapshot,
+                skippedCount,
                 sw.ElapsedMilliseconds,
                 errors));
         }
 
-        private static void RunWithTimeout(string name, int timeoutMs, ThreadStart action, List<string> errors, bool debug) {
+        private static bool RunWithTimeout(string name, int timeoutMs, ThreadStart action, List<string> errors, bool debug) {
+            object stateLock = new object();
             Exception caught = null;
             Thread t = new Thread(delegate() {
                 try {
                     action();
                 } catch (Exception ex) {
-                    caught = ex;
+                    lock (stateLock) {
+                        caught = ex;
+                    }
                 }
             });
             t.IsBackground = true;
@@ -2910,9 +3060,16 @@ namespace IndustrialHubBattery {
             bool finished = t.Join(timeoutMs);
             if (!finished) {
                 errors.Add(name + ": timeout after " + timeoutMs + "ms");
-            } else if (caught != null && debug) {
-                errors.Add(name + ": " + caught.Message);
+                return false;
             }
+            Exception localCaught;
+            lock (stateLock) {
+                localCaught = caught;
+            }
+            if (localCaught != null && debug) {
+                errors.Add(name + ": " + localCaught.Message);
+            }
+            return true;
         }
     }
 }

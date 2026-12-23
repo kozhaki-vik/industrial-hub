@@ -154,7 +154,7 @@ function DayTimelineCard({
       case 'possible':
         return 'bg-amber-400/85 dark:bg-amber-500/80 hover:bg-amber-500';
       case 'emergency':
-        return 'bg-red-600/90 dark:bg-red-600/90 animate-pulse';
+        return 'bg-red-600/90 dark:bg-red-600/90';
       case 'waiting':
         return 'bg-slate-200 dark:bg-slate-800';
       case 'on':
@@ -282,7 +282,7 @@ function DayTimelineCard({
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
                       isActive
-                        ? 'bg-white animate-pulse'
+                        ? 'bg-white'
                         : isPossible
                           ? 'bg-amber-400'
                           : 'bg-rose-500'
@@ -590,9 +590,9 @@ export default function PowerOutages() {
         return {
           label: t('power_outages_status_emergency', 'Экстренные отключения'),
           icon: ShieldAlert,
-          badgeBg: 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/40 animate-pulse',
+          badgeBg: 'bg-red-500/15 text-red-600 dark:text-red-400 border-red-500/40',
           cardGlow: 'border-red-300 dark:border-red-500/40',
-          iconBox: 'bg-red-600 text-white shadow-red-600/30 animate-pulse'
+          iconBox: 'bg-red-600 text-white shadow-red-600/30'
         };
       default:
         return {
@@ -842,7 +842,7 @@ export default function PowerOutages() {
                       key={q}
                       type="button"
                       onClick={() => handleQueueChange(q)}
-                      className={`py-2 px-2 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                      className={`py-2 px-2 rounded-xl text-xs font-mono font-bold border transition-colors cursor-pointer ${
                         selected
                           ? 'bg-orange-500 text-white border-orange-500 shadow-sm'
                           : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-orange-400'
@@ -970,7 +970,7 @@ export default function PowerOutages() {
               onChange={(e) => updateConfigPatch({ remindersEnabled: e.target.checked })}
               className="sr-only peer"
             />
-            <div className="w-12 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-6 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500" />
+            <div className="w-12 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-6 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-orange-500 transition-colors" />
           </label>
         </div>
 
@@ -1095,7 +1095,7 @@ export default function PowerOutages() {
             type="button"
             onClick={handleTestOverlay}
             disabled={testingOverlay}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 active:scale-[0.98] text-white text-sm font-semibold shadow-sm transition-all disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 active:scale-[0.98] text-white text-sm font-semibold shadow-sm transition-[background-color,transform] disabled:opacity-60 cursor-pointer"
           >
             <Send className="w-4 h-4" />
             <span>{t('power_outages_test_btn', 'Проверить уведомление')}</span>

@@ -40,6 +40,10 @@ export const saveConfig = (newConfig) => {
   
   if (window.electronAPI?.store) {
     for (const [k, v] of Object.entries(newConfig)) {
+      // rustPath and encrypted secrets are managed exclusively via dedicated validated IPC handlers in main
+      if (k === 'rustPath' || k === 'dev_encrypted_key' || k === 'device_token_encrypted' || k === 'clan_secret_encrypted') {
+        continue;
+      }
       window.electronAPI.store.set(k, v);
     }
   } else {

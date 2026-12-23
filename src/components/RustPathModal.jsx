@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FolderSearch, FolderOpen, CheckCircle, AlertCircle, Sparkles } from 'lucide-react';
-import { autoDetectRustPath, browseForRustPath } from '../services/rustPath';
+import { autoDetectRustPath, browseForRustPath, setValidatedRustPath } from '../services/rustPath';
 import { setConfigKey, getConfigKey } from '../services/store';
 import { scrollToAndHighlight } from '../utils/formValidation';
 
@@ -49,28 +49,46 @@ export default function RustPathModal({ isOpen, onClose }) {
       const selected = await browseForRustPath();
       if (selected) {
         setCurrentPath(selected);
-        setStatusMsg({ type: 'info', text: t('rust_modal_selected') });
+        setConfigKey('rustPath', selected);
+        setStatusMsg({ type: 'success', text: t('rust_modal_selected') });
+      } else {
+        setStatusMsg({ type: 'error', text: t('rust_modal_invalid_dir', 'Выбранная папка не является установленной папкой Rust (не найден RustClient.exe)') });
       }
     } catch (e) {
       console.error(e);
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!currentPath || !currentPath.trim()) {
       if (inputRef.current) {
         scrollToAndHighlight(inputRef.current);
       }
       return;
     }
-    setConfigKey('rustPath', currentPath);
-    onClose();
+    try {
+      const res = await setValidatedRustPath(currentPath.trim());
+      if (!res || !res.success) {
+        setStatusMsg({
+          type: 'error',
+          text: res?.error || t('rust_modal_invalid_dir', 'Некорректная папка Rust')
+        });
+        if (inputRef.current) {
+          scrollToAndHighlight(inputRef.current);
+        }
+        return;
+      }
+      setConfigKey('rustPath', res.path || currentPath.trim());
+      onClose();
+    } catch (e) {
+      setStatusMsg({ type: 'error', text: e?.message || t('rust_modal_error') });
+    }
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 animate-fade-in">
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
         
         <div className="flex items-center gap-3">
@@ -141,7 +159,7 @@ export default function RustPathModal({ isOpen, onClose }) {
             >{t('rust_path_skip', 'Пропустить')}</button>
             <button
               onClick={handleSave}
-              className="flex-1 sm:flex-none px-5 py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold text-xs shadow-md shadow-orange-500/20 transition-all hover:scale-105"
+              className="flex-1 sm:flex-none px-5 py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold text-xs shadow-md shadow-orange-500/20 transition-[background-color,transform] hover:scale-105"
             >{t('rust_path_save', 'Сохранить')}</button>
           </div>
         </div>

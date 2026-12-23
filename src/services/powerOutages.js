@@ -43,13 +43,34 @@ const STANDARD_QUEUES = [
   '4.1', '4.2', '5.1', '5.2', '6.1', '6.2'
 ];
 
+const CHERNIVTSI_QUEUES = [
+  '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'
+];
+
 export const FALLBACK_REGIONS = [
   { id: 'kyiv', nameUk: 'м. Київ', nameRu: 'г. Киев', operator: 'ДТЕК Київські електромережі (YASNO)', defaultQueues: STANDARD_QUEUES },
   { id: 'kyiv_region', nameUk: 'Київська область', nameRu: 'Киевская область', operator: 'ДТЕК Київські регіональні електромережі', defaultQueues: STANDARD_QUEUES },
   { id: 'dnipro', nameUk: 'Дніпропетровська область (ДТЕК ДнЕМ)', nameRu: 'Днепропетровская область (ДТЭК ДнЭМ)', operator: 'ДТЕК Дніпровські електромережі (YASNO)', defaultQueues: STANDARD_QUEUES },
+  { id: 'dnipro_cek', nameUk: 'Дніпропетровська область (ЦЕК)', nameRu: 'Днепропетровская область (ЦЭК)', operator: 'ПрАТ «ПЕЕМ «ЦЕК» (YASNO)', defaultQueues: STANDARD_QUEUES },
   { id: 'odesa', nameUk: 'Одеська область', nameRu: 'Одесская область', operator: 'ДТЕК Одеські електромережі', defaultQueues: STANDARD_QUEUES },
   { id: 'lviv', nameUk: 'Львівська область', nameRu: 'Львовская область', operator: 'ПрАТ «Львівобленерго»', defaultQueues: STANDARD_QUEUES },
-  { id: 'kharkiv', nameUk: 'Харківська область', nameRu: 'Харьковская область', operator: 'АТ «Харківобленерго»', defaultQueues: STANDARD_QUEUES }
+  { id: 'kharkiv', nameUk: 'Харківська область', nameRu: 'Харьковская область', operator: 'АТ «Харківобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'poltava', nameUk: 'Полтавська область', nameRu: 'Полтавская область', operator: 'АТ «Полтаваобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'cherkasy', nameUk: 'Черкаська область', nameRu: 'Черкасская область', operator: 'ПАТ «Черкасиобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'zaporizhzhia', nameUk: 'Запорізька область', nameRu: 'Запорожская область', operator: 'ПАТ «Запоріжжяобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'vinnytsia', nameUk: 'Вінницька область', nameRu: 'Винницкая область', operator: 'АТ «Вінницяобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'zhytomyr', nameUk: 'Житомирська область', nameRu: 'Житомирская область', operator: 'АТ «Житомиробленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'rivne', nameUk: 'Рівненська область', nameRu: 'Ровенская область', operator: 'ПрАТ «Рівнеобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'khmelnytskyi', nameUk: 'Хмельницька область', nameRu: 'Хмельницкая область', operator: 'АТ «Хмельницькобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'ivano_frankivsk', nameUk: 'Івано-Франківська область', nameRu: 'Ивано-Франковская область', operator: 'АТ «Прикарпаттяобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'zakarpattia', nameUk: 'Закарпатська область', nameRu: 'Закарпатская область', operator: 'ПрАТ «Закарпаттяобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'ternopil', nameUk: 'Тернопільська область', nameRu: 'Тернопольская область', operator: 'АТ «Тернопільобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'chernihiv', nameUk: 'Чернігівська область', nameRu: 'Черниговская область', operator: 'АТ «Чернігівобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'kirovohrad', nameUk: 'Кіровоградська область', nameRu: 'Кировоградская область', operator: 'ПрАТ «Кіровоградобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'volyn', nameUk: 'Волинська область', nameRu: 'Волынская область', operator: 'ПрАТ «Волиньобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'sumy', nameUk: 'Сумська область', nameRu: 'Сумская область', operator: 'АТ «Сумиобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'mykolaiv', nameUk: 'Миколаївська область', nameRu: 'Николаевская область', operator: 'АТ «Миколаївобленерго»', defaultQueues: STANDARD_QUEUES },
+  { id: 'chernivtsi', nameUk: 'Чернівецька область', nameRu: 'Черновицкая область', operator: 'АТ «Чернівціобленерго»', defaultQueues: CHERNIVTSI_QUEUES }
 ];
 
 const SOURCE_LABELS = {

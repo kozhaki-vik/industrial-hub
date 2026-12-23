@@ -11,15 +11,11 @@
 //    utilities like f.lux or Twinkle Tray. It operates strictly through standard Windows video
 //    calibration interfaces without touching any game files or third-party process memory.
 //
-// 2. Global Shortcuts:
-//    Handled directly and securely in the main application via standard OS RegisterHotKey
-//    (no background hooks, no text capture, 100% compliant with AV and code signing guidelines).
-//
-// 3. Windows Recycle Bin Utilities:
+// 2. Windows Recycle Bin Utilities:
 //    Uses standard Win32 Shell API (SHQueryRecycleBinW, SHEmptyRecycleBinW in shell32.dll)
 //    to query Recycle Bin size/item count and empty it when explicitly requested by the user.
 //
-// 4. Read-Only Top-Level Window Geometry Tracker:
+// 3. Read-Only Top-Level Window Geometry Tracker:
 //    Uses standard Win32/DWM read-only APIs (EnumWindows, IsWindowVisible, IsIconic,
 //    DwmGetWindowAttribute, GetWindowRect, GetClassName) to report visible top-level window
 //    bounds in screen pixels for the Seasonal Effects overlay. Zero hooks, zero injection.
@@ -55,6 +51,11 @@ public class GammaController {
     }
 
     public static bool SetGamma(float gamma, string screenDeviceName) {
+        if (float.IsNaN(gamma) || float.IsInfinity(gamma) || gamma <= 0.0f) {
+            return false;
+        }
+        if (gamma < 0.2f) gamma = 0.2f;
+        if (gamma > 4.5f) gamma = 4.5f;
         if (string.IsNullOrEmpty(screenDeviceName) || screenDeviceName == "default") {
             try {
                 screenDeviceName = Screen.PrimaryScreen.DeviceName;
@@ -62,7 +63,6 @@ public class GammaController {
                 screenDeviceName = "\\\\.\\DISPLAY1";
             }
         }
-        if (gamma <= 0) gamma = 1.0f;
         var ramp = new RAMP { Red = new ushort[256], Green = new ushort[256], Blue = new ushort[256] };
         for (int i = 1; i < 256; i++) {
             double value = Math.Min(65535, Math.Pow(i / 255.0, 1.0 / gamma) * 65535.0 + 0.5);
@@ -497,16 +497,27 @@ public class Program {
         try {
             if (command == "gamma" && args.Length >= 3) {
                 float val = 0;
-                float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out val);
+                if (!float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out val) ||
+                    float.IsNaN(val) || float.IsInfinity(val)) {
+                    Console.WriteLine("ERROR: INVALID_GAMMA");
+                    return;
+                }
                 
                 float gamma = 1.0f;
                 if (val <= 0) {
                     gamma = 1.0f;
                 } else if (val <= 10.0f) {
                     gamma = val;
-                } else {
+                } else if (val <= 100.0f) {
                     // Map 0..100% to 1.0f .. 4.4f curve
                     gamma = 1.0f + (val / 100.0f) * 3.4f;
+                } else {
+                    Console.WriteLine("ERROR: GAMMA_OUT_OF_RANGE");
+                    return;
+                }
+                if (float.IsNaN(gamma) || float.IsInfinity(gamma)) {
+                    Console.WriteLine("ERROR: INVALID_GAMMA");
+                    return;
                 }
                 
                 string device = args[2] == "default" ? null : args[2];
@@ -551,9 +562,6 @@ public class Program {
                 WindowTrackerController.RunOnce(excludeCsv);
             } else if (command == "watch-windows") {
                 WindowTrackerController.WatchLoop(args);
-            } else if (command == "shortcut" || command == "listen" || command == "hook") {
-                // Deprecated in favor of native OS RegisterHotKey in main app process
-                Console.WriteLine("OK");
             }
         } catch (Exception ex) {
             Console.WriteLine("EXCEPTION: " + ex.Message);

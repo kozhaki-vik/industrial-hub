@@ -367,10 +367,10 @@ export default function Cleaner() {
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="group p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-orange-400/60 dark:hover:border-orange-500/50 shadow-xs hover:shadow-sm active:scale-95 transition-all cursor-pointer"
+            className="group p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-orange-400/60 dark:hover:border-orange-500/50 shadow-xs hover:shadow-sm active:scale-95 transition-[background-color,border-color,box-shadow,transform] cursor-pointer"
             title={t('back', 'Назад')}
           >
-            <ArrowLeft className="w-6 h-6 text-slate-700 dark:text-slate-300 group-hover:text-orange-500 dark:group-hover:text-orange-400 group-hover:-translate-x-1 transition-all duration-200" />
+            <ArrowLeft className="w-6 h-6 text-slate-700 dark:text-slate-300 group-hover:text-orange-500 dark:group-hover:text-orange-400 group-hover:-translate-x-1 transition-[color,transform] duration-200" />
           </button>
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
@@ -402,7 +402,7 @@ export default function Cleaner() {
             type="button"
             onClick={() => runScan(false)}
             disabled={isBusy}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-orange-400 dark:hover:border-orange-500 text-slate-700 dark:text-slate-200 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-orange-400 dark:hover:border-orange-500 text-slate-700 dark:text-slate-200 transition-[border-color,transform] active:scale-95 disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${isScanning ? 'animate-spin text-orange-500' : ''}`} />
             <span>{t('cleaner_refresh_btn', 'Обновить')}</span>
@@ -435,7 +435,7 @@ export default function Cleaner() {
             type="button"
             onClick={checkRunningGameLive}
             disabled={checkingGame}
-            className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white transition-all active:scale-95 disabled:opacity-60 cursor-pointer"
+            className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white transition-[background-color,transform] active:scale-95 disabled:opacity-60 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${checkingGame ? 'animate-spin' : ''}`} />
             <span>{t('cleaner_recheck_game_btn', 'Проверить снова')}</span>
@@ -517,7 +517,7 @@ export default function Cleaner() {
               type="button"
               onClick={handleCleanMaps}
               disabled={isBusy || isBlocked || !(scanData?.rustMaps?.sizeBytes > 0)}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-red-500 hover:bg-red-600 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white shadow-xs transition-all active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-red-500 hover:bg-red-600 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white shadow-xs transition-[background-color,transform] active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed"
             >
               {cleaningTarget === 'maps' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
               <span>{t('cleaner_btn_clean_maps', 'Очистить maps Rust')}</span>
@@ -567,7 +567,7 @@ export default function Cleaner() {
               type="button"
               onClick={handleCleanWorkshop}
               disabled={isBusy || isBlocked || !(scanData?.rustWorkshop?.sizeBytes > 0)}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-red-500 hover:bg-red-600 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white shadow-xs transition-all active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-red-500 hover:bg-red-600 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white shadow-xs transition-[background-color,transform] active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed"
             >
               {cleaningTarget === 'workshop' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
               <span>{t('cleaner_btn_clean_workshop', 'Очистить workshop Rust (252490)')}</span>
@@ -609,7 +609,7 @@ export default function Cleaner() {
                 isBlocked ||
                 !((scanData?.recycleBin?.sizeBytes || 0) > 0 || (scanData?.recycleBin?.itemCount || 0) > 0)
               }
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-red-500 hover:bg-red-600 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white shadow-xs transition-all active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-red-500 hover:bg-red-600 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white shadow-xs transition-[background-color,transform] active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed"
             >
               {cleaningTarget === 'recycle' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
               <span>{t('cleaner_btn_clean_recycle', 'Очистить Корзину Windows')}</span>
@@ -655,7 +655,7 @@ export default function Cleaner() {
               <div
                 key={item.id}
                 onClick={() => !isBusy && toggleCacheSelection(item.id)}
-                className={`flex items-start sm:items-center justify-between gap-4 p-3.5 rounded-xl border transition-all cursor-pointer select-none ${
+                className={`flex items-start sm:items-center justify-between gap-4 p-3.5 rounded-xl border transition-colors cursor-pointer select-none ${
                   isChecked
                     ? 'bg-orange-50/70 dark:bg-orange-950/20 border-orange-300 dark:border-orange-700/60'
                     : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
@@ -711,7 +711,7 @@ export default function Cleaner() {
             type="button"
             onClick={handleCleanSelectedCache}
             disabled={isBusy || isBlocked || selectedCaches.length === 0 || selectedCacheTotalBytes <= 0}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-orange-500 hover:bg-orange-600 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white shadow-xs transition-all active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-orange-500 hover:bg-orange-600 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white shadow-xs transition-[background-color,transform] active:scale-95 disabled:active:scale-100 cursor-pointer disabled:cursor-not-allowed"
           >
             {cleaningTarget === 'cache' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
             <span>{t('cleaner_btn_clean_selected_cache', 'Очистить выбранный кэш')}</span>

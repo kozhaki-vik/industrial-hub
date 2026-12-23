@@ -238,7 +238,7 @@ export default function Settings() {
               <select 
                 value={i18n.language} 
                 onChange={handleLanguageChange}
-                className="w-full appearance-none bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2 pr-10 text-sm font-medium text-slate-800 dark:text-slate-200 outline-none focus:border-orange-500 cursor-pointer shadow-sm transition-all"
+                className="w-full appearance-none bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-2 pr-10 text-sm font-medium text-slate-800 dark:text-slate-200 outline-none focus:border-orange-500 cursor-pointer shadow-sm transition-colors"
               >
                 <option value="ru">Русский</option>
                 <option value="en">English</option>
@@ -288,7 +288,7 @@ export default function Settings() {
                   onChange={(e) => handleToggleAutoStart(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
+                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-orange-500 transition-colors"></div>
               </label>
             </div>
           </div>
@@ -316,7 +316,7 @@ export default function Settings() {
                   onChange={(e) => handleToggleStartMinimized(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
+                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-orange-500 transition-colors"></div>
               </label>
             </div>
           </div>
@@ -347,7 +347,7 @@ export default function Settings() {
                   }}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
+                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-orange-500 transition-colors"></div>
               </label>
             </div>
           </div>
@@ -375,7 +375,7 @@ export default function Settings() {
                   onChange={(e) => handleTogglePowerOutagesTab(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
+                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-orange-500 transition-colors"></div>
               </label>
             </div>
           </div>
@@ -418,7 +418,7 @@ export default function Settings() {
                     onChange={(e) => handleToggleBatterySetting('showTrayIcons', e.target.checked)}
                     className="sr-only peer"
                   />
-                  <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
+                  <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-orange-500 transition-colors"></div>
                 </label>
               </div>
 
@@ -435,7 +435,7 @@ export default function Settings() {
                     onChange={(e) => handleToggleBatterySetting('lowBatteryNotify', e.target.checked)}
                     className="sr-only peer"
                   />
-                  <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
+                  <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-orange-500 transition-colors"></div>
                 </label>
               </div>
             </div>
@@ -464,7 +464,7 @@ export default function Settings() {
                   onChange={(e) => handleToggleTelemetry(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
+                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-orange-500 transition-colors"></div>
               </label>
             </div>
           </div>
@@ -643,13 +643,13 @@ export default function Settings() {
                   <h4 className="text-base font-bold text-slate-900 dark:text-slate-100">Kozak (Kozhaki)</h4>
                   <p className="text-sm text-orange-500 font-medium mb-2">{t('settings_team_dev')}</p>
                   <div className="flex gap-3">
-                    <a href="#" onClick={(e) => { e.preventDefault(); window.open('https://steamcommunity.com/id/Kochz/', '_blank'); }} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors" title="Steam">
+                    <a href="#" onClick={(e) => { e.preventDefault(); const url = 'https://steamcommunity.com/id/Kochz/'; if (window.electronAPI?.shell?.openExternal) { window.electronAPI.shell.openExternal(url); } else { window.open(url, '_blank'); } }} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors" title="Steam">
                       <Gamepad2 className="w-5 h-5" />
                     </a>
                     <a href="#" onClick={(e) => { e.preventDefault(); navigator.clipboard.writeText('@kozhaki.vn'); addNotification(t('settings_discord_copied', { tag: '@kozhaki.vn' }), 'success'); }} className="text-slate-400 hover:text-[#5865F2] transition-colors" title="Discord: @kozhaki.vn">
                       <DiscordIcon className="w-5 h-5" />
                     </a>
-                    <a href="#" onClick={(e) => { e.preventDefault(); window.open('https://t.me/DimitryVik', '_blank'); }} className="text-slate-400 hover:text-[#229ED9] transition-colors" title="Telegram">
+                    <a href="#" onClick={(e) => { e.preventDefault(); const url = 'https://t.me/DimitryVik'; if (window.electronAPI?.shell?.openExternal) { window.electronAPI.shell.openExternal(url); } else { window.open(url, '_blank'); } }} className="text-slate-400 hover:text-[#229ED9] transition-colors" title="Telegram">
                       <TelegramIcon className="w-5 h-5" />
                     </a>
                   </div>
@@ -688,7 +688,7 @@ export default function Settings() {
               >
                 <div className="absolute -inset-[100%] bg-[conic-gradient(from_0deg,transparent_0_160deg,var(--color-orange-500,#f97316)_180deg,transparent_180deg_340deg,var(--color-orange-500,#f97316)_360deg)] animate-[spin_3s_linear_infinite] opacity-50 group-hover:opacity-100 transition-opacity" />
                 <div className="relative flex gap-4 items-center text-left bg-slate-50 dark:bg-slate-950 p-4 rounded-[10px] w-full h-full hover:bg-orange-50 dark:hover:bg-slate-900 transition-colors">
-                  <div className="w-14 h-14 rounded-full bg-orange-100 dark:bg-orange-950/60 flex items-center justify-center shrink-0 shadow-sm border border-orange-200 dark:border-orange-800/60 group-hover:border-orange-500 group-hover:scale-105 transition-all z-10">
+                  <div className="w-14 h-14 rounded-full bg-orange-100 dark:bg-orange-950/60 flex items-center justify-center shrink-0 shadow-sm border border-orange-200 dark:border-orange-800/60 group-hover:border-orange-500 group-hover:scale-105 transition-[border-color,transform] z-10">
                     <Sparkles className="w-7 h-7 text-orange-500 group-hover:text-orange-600 transition-colors" />
                   </div>
                   <div className="z-10">
@@ -721,7 +721,7 @@ export default function Settings() {
 
       {/* Sponsor Modal */}
       {sponsorStep && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-main-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 animate-main-fade-in">
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 w-full max-w-lg shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-start mb-6">
               <div>

@@ -27,7 +27,7 @@ function DiscordModalPreview({
       </div>
 
       {/* Backdrop overlay simulating Discord modal pop-up over channel */}
-      <div className="relative flex-1 overflow-y-auto p-3 sm:p-4 flex items-center justify-center bg-black/55 backdrop-blur-[2px] custom-scrollbar">
+      <div className="relative flex-1 overflow-y-auto p-3 sm:p-4 flex items-center justify-center bg-black/65 custom-scrollbar">
         {/* Discord Modal Dialog Window */}
         <div className="w-full max-w-[420px] bg-[#313338] rounded-lg shadow-2xl border border-[#232428] overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-150">
           {/* Modal Header */}
@@ -102,7 +102,7 @@ function DiscordModalPreview({
                 if (onSubmit) onSubmit();
               }}
               title="Нажмите для перехода к отправленному тикету"
-              className="bg-[#5865f2] hover:bg-[#4752c4] active:scale-[0.98] text-white text-xs font-semibold px-5 py-2 rounded-[6px] shadow-sm transition-all cursor-pointer"
+              className="bg-[#5865f2] hover:bg-[#4752c4] active:scale-[0.98] text-white text-xs font-semibold px-5 py-2 rounded-[6px] shadow-sm transition-[background-color,transform] cursor-pointer"
             >
               Отправить
             </button>

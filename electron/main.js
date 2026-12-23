@@ -57,6 +57,348 @@ const __dirname = path.dirname(__filename);
 
 const isDev = process.env.NODE_ENV === 'development';
 
+const DIST_DIR = path.resolve(__dirname, '../dist');
+const SECRET_STORE_KEYS = new Set([
+  'dev_encrypted_key',
+  'device_token_encrypted',
+  'clan_secret_encrypted'
+]);
+const PROTECTED_STORE_SET_KEYS = new Set([
+  'rustPath',
+  'dev_encrypted_key',
+  'device_token_encrypted',
+  'clan_secret_encrypted'
+]);
+const ALLOWED_CFG_RELATIVE_RE = /^(?:keys\.cfg|client\.cfg|industrial_hub_backups\/(?:keys|client)_(?:original_backup|backup_\d+)\.cfg)$/i;
+const APP_VERSION_DIR_RE = /^app-\d+\.\d+\.\d+(-[a-zA-Z0-9.-]+)?$/;
+const ADMIN_API_PROD_ORIGIN = 'https://industrial-hub.duckdns.org';
+const ADMIN_API_DEV_ORIGIN = 'http://127.0.0.1:8080';
+
+let inMemoryDevKey = null;
+let inMemoryDeviceToken = null;
+let pendingRestartPayload = null;
+let transcriptSessionConfigured = false;
+
+function isUncPath(p) {
+  if (typeof p !== 'string') return false;
+  return p.startsWith('\\\\') || p.startsWith('//') || /^\\\\\?\\UNC\\/i.test(p);
+}
+
+function safeRealpath(p) {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return null;
+  }
+}
+
+function isPathInsideDir(targetPath, baseDir) {
+  if (!targetPath || !baseDir) return false;
+  const normBase = process.platform === 'win32' ? baseDir.toLowerCase() : baseDir;
+  const normTarget = process.platform === 'win32' ? targetPath.toLowerCase() : targetPath;
+  const rel = path.relative(normBase, normTarget);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function isSafeHttpUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch {}
+  return null;
+}
+
+function isAllowedAppUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (isDev && (parsed.origin === 'http://localhost:5173' || parsed.origin === 'http://127.0.0.1:5173')) {
+      return true;
+    }
+    if (parsed.protocol === 'file:') {
+      const filePath = fileURLToPath(parsed);
+      const resolvedFile = safeRealpath(filePath) || path.resolve(filePath);
+      const resolvedDist = safeRealpath(DIST_DIR) || DIST_DIR;
+      return isPathInsideDir(resolvedFile, resolvedDist);
+    }
+  } catch {}
+  return false;
+}
+
+function assertTrustedSender(event) {
+  const frame = event?.senderFrame;
+  const frameUrl = frame ? frame.url : '';
+  if (!frame || frame !== event.sender.mainFrame || !isAllowedAppUrl(frameUrl)) {
+    logger?.warn?.(`[Security] Blocked IPC from untrusted sender frame: ${frameUrl || '(none)'}`);
+    throw new Error('Unauthorized IPC sender');
+  }
+}
+
+function handleSecureIpc(channel, handler) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    assertTrustedSender(event);
+    return await handler(event, ...args);
+  });
+}
+
+function isSecretStoreKey(key) {
+  if (typeof key !== 'string') return true;
+  for (const secretKey of SECRET_STORE_KEYS) {
+    if (key === secretKey || key.startsWith(`${secretKey}.`)) return true;
+  }
+  return false;
+}
+
+function isProtectedSetKey(key) {
+  if (typeof key !== 'string' || !key.trim()) return true;
+  for (const protectedKey of PROTECTED_STORE_SET_KEYS) {
+    if (key === protectedKey || key.startsWith(`${protectedKey}.`)) return true;
+  }
+  return false;
+}
+
+function validateRustInstallDir(rawPath) {
+  if (!rawPath || typeof rawPath !== 'string' || rawPath.includes('\0')) {
+    return { valid: false, error: 'Укажите корректный путь к папке Rust' };
+  }
+  let cleaned = rawPath.trim().replace(/^["']|["']$/g, '');
+  if (!cleaned || isUncPath(cleaned)) {
+    return { valid: false, error: 'Сетевые UNC-пути запрещены' };
+  }
+
+  const lowerCleaned = cleaned.toLowerCase();
+  if (lowerCleaned.endsWith('\\cfg\\client.cfg') || lowerCleaned.endsWith('/cfg/client.cfg')) {
+    cleaned = cleaned.slice(0, -15);
+  } else if (lowerCleaned.endsWith('\\cfg\\keys.cfg') || lowerCleaned.endsWith('/cfg/keys.cfg')) {
+    cleaned = cleaned.slice(0, -13);
+  } else if (lowerCleaned.endsWith('\\client.cfg') || lowerCleaned.endsWith('/client.cfg')) {
+    cleaned = cleaned.slice(0, -11);
+  } else if (lowerCleaned.endsWith('\\keys.cfg') || lowerCleaned.endsWith('/keys.cfg')) {
+    cleaned = cleaned.slice(0, -9);
+  } else if (lowerCleaned.endsWith('\\cfg') || lowerCleaned.endsWith('/cfg')) {
+    cleaned = cleaned.slice(0, -4);
+  }
+
+  if (!path.isAbsolute(cleaned) || isUncPath(cleaned)) {
+    return { valid: false, error: 'Путь должен быть абсолютным локальным путём' };
+  }
+  if (process.platform === 'win32' && !/^[a-zA-Z]:\\/.test(path.resolve(cleaned))) {
+    return { valid: false, error: 'Путь должен находиться на локальном диске' };
+  }
+
+  const resolved = path.resolve(cleaned);
+  if (isUncPath(resolved)) {
+    return { valid: false, error: 'Сетевые UNC-пути запрещены' };
+  }
+  const parsedRoot = path.parse(resolved).root;
+  if (resolved.toLowerCase() === parsedRoot.toLowerCase()) {
+    return { valid: false, error: 'Нельзя выбрать корневой каталог диска' };
+  }
+
+  let lstat;
+  try {
+    lstat = fs.lstatSync(resolved);
+  } catch {
+    return { valid: false, error: 'Указанная папка не существует' };
+  }
+  if (lstat.isSymbolicLink() || !lstat.isDirectory()) {
+    return { valid: false, error: 'Путь должен указывать на реальную папку (символические ссылки запрещены)' };
+  }
+
+  const realDir = safeRealpath(resolved);
+  if (!realDir || isUncPath(realDir)) {
+    return { valid: false, error: 'Не удалось проверить канонический путь папки' };
+  }
+
+  // Reject Windows system / sensitive directories
+  if (process.platform === 'win32') {
+    const winDir = safeRealpath(process.env.WINDIR || 'C:\\Windows') || path.resolve(process.env.WINDIR || 'C:\\Windows');
+    const progData = safeRealpath(process.env.ProgramData || 'C:\\ProgramData') || path.resolve(process.env.ProgramData || 'C:\\ProgramData');
+    const appDataDir = safeRealpath(app.getPath('appData')) || path.resolve(app.getPath('appData'));
+    const tempDir = safeRealpath(os.tmpdir()) || path.resolve(os.tmpdir());
+    const forbiddenSubtrees = [winDir, progData, appDataDir, tempDir].filter(Boolean);
+    for (const forbidden of forbiddenSubtrees) {
+      if (isPathInsideDir(realDir, forbidden)) {
+        return { valid: false, error: 'Системные каталоги запрещены для выбора в качестве папки Rust' };
+      }
+    }
+    const exactForbidden = [
+      process.env.ProgramFiles,
+      process.env['ProgramFiles(x86)'],
+      os.homedir(),
+      path.dirname(os.homedir())
+    ].filter(Boolean).map((d) => (safeRealpath(d) || path.resolve(d)).toLowerCase());
+    if (exactForbidden.includes(realDir.toLowerCase())) {
+      return { valid: false, error: 'Выберите конкретную папку установки Rust, а не системный каталог' };
+    }
+  }
+
+  // Verify genuine Rust installation markers
+  let hasRustMarker = false;
+  try {
+    const rustClientExe = path.join(realDir, 'RustClient.exe');
+    const rustExe = path.join(realDir, 'Rust.exe');
+    const rustDataDir = path.join(realDir, 'RustClient_Data');
+    const bundlesDir = path.join(realDir, 'Bundles');
+    const cfgDir = path.join(realDir, 'cfg');
+
+    if (fs.existsSync(rustClientExe) || fs.existsSync(rustExe)) {
+      hasRustMarker = true;
+    } else if (fs.existsSync(rustDataDir) && !fs.lstatSync(rustDataDir).isSymbolicLink() && fs.lstatSync(rustDataDir).isDirectory()) {
+      hasRustMarker = true;
+    } else if (
+      fs.existsSync(bundlesDir) && !fs.lstatSync(bundlesDir).isSymbolicLink() && fs.lstatSync(bundlesDir).isDirectory() &&
+      fs.existsSync(cfgDir) && !fs.lstatSync(cfgDir).isSymbolicLink() && fs.lstatSync(cfgDir).isDirectory()
+    ) {
+      hasRustMarker = true;
+    }
+  } catch {
+    hasRustMarker = false;
+  }
+
+  if (!hasRustMarker) {
+    return { valid: false, error: 'Выбранная папка не похожа на установку Rust (не найдены RustClient.exe / RustClient_Data)' };
+  }
+
+  // Ensure existing cfg subfolder is a real directory inside realDir (not a symlink)
+  const existingCfg = path.join(realDir, 'cfg');
+  if (fs.existsSync(existingCfg)) {
+    try {
+      const cfgStat = fs.lstatSync(existingCfg);
+      if (cfgStat.isSymbolicLink() || !cfgStat.isDirectory()) {
+        return { valid: false, error: 'Подпапка cfg повреждена или является символической ссылкой' };
+      }
+      const cfgReal = safeRealpath(existingCfg);
+      if (!cfgReal || !isPathInsideDir(cfgReal, realDir)) {
+        return { valid: false, error: 'Подпапка cfg выходит за пределы папки Rust' };
+      }
+    } catch {
+      return { valid: false, error: 'Не удалось проверить подпапку cfg' };
+    }
+  }
+
+  return { valid: true, path: realDir };
+}
+
+function resolveTrustedRustDir() {
+  const stored = store.get('rustPath');
+  if (!stored || typeof stored !== 'string') return null;
+  const check = validateRustInstallDir(stored);
+  return check.valid ? check.path : null;
+}
+
+function resolveTrustedCfgTarget(relativeFilename, { createParents = false } = {}) {
+  if (!relativeFilename || typeof relativeFilename !== 'string' || relativeFilename.includes('\0')) {
+    return null;
+  }
+  const rustRootReal = resolveTrustedRustDir();
+  if (!rustRootReal) return null;
+
+  const trimmed = relativeFilename.trim();
+  if (!trimmed || path.isAbsolute(trimmed) || isUncPath(trimmed) || /^[a-zA-Z]:/.test(trimmed)) {
+    return null;
+  }
+
+  const normRel = trimmed.replace(/\\/g, '/');
+  if (normRel.split('/').some((seg) => seg === '..' || seg === '.' || seg === '')) {
+    return null;
+  }
+  if (!ALLOWED_CFG_RELATIVE_RE.test(normRel)) {
+    return null;
+  }
+
+  const cfgDir = path.join(rustRootReal, 'cfg');
+  if (!fs.existsSync(cfgDir)) {
+    if (!createParents) return { rustRootReal, cfgDirReal: null, targetPath: null, exists: false };
+    fs.mkdirSync(cfgDir, { recursive: true });
+  }
+  const cfgStat = fs.lstatSync(cfgDir);
+  if (cfgStat.isSymbolicLink() || !cfgStat.isDirectory()) return null;
+  const cfgDirReal = safeRealpath(cfgDir);
+  if (!cfgDirReal || !isPathInsideDir(cfgDirReal, rustRootReal)) return null;
+
+  const segments = normRel.split('/');
+  if (segments.length === 2 && segments[0].toLowerCase() === 'industrial_hub_backups') {
+    const backupsDir = path.join(cfgDirReal, 'industrial_hub_backups');
+    if (!fs.existsSync(backupsDir)) {
+      if (!createParents) return { rustRootReal, cfgDirReal, targetPath: null, exists: false };
+      fs.mkdirSync(backupsDir, { recursive: true });
+    }
+    const bStat = fs.lstatSync(backupsDir);
+    if (bStat.isSymbolicLink() || !bStat.isDirectory()) return null;
+    const bReal = safeRealpath(backupsDir);
+    if (!bReal || !isPathInsideDir(bReal, cfgDirReal)) return null;
+  }
+
+  const candidatePath = path.join(cfgDirReal, ...segments);
+  if (!isPathInsideDir(candidatePath, cfgDirReal)) return null;
+
+  if (fs.existsSync(candidatePath)) {
+    const fileStat = fs.lstatSync(candidatePath);
+    if (fileStat.isSymbolicLink() || !fileStat.isFile()) return null;
+    const fileReal = safeRealpath(candidatePath);
+    if (!fileReal || !isPathInsideDir(fileReal, cfgDirReal)) return null;
+    return { rustRootReal, cfgDirReal, targetPath: fileReal, exists: true };
+  }
+
+  return { rustRootReal, cfgDirReal, targetPath: candidatePath, exists: false };
+}
+
+function extractRelativeCfgFromFullPath(inputPath, rustRootReal) {
+  if (!inputPath || typeof inputPath !== 'string' || inputPath.includes('\0') || isUncPath(inputPath)) {
+    return null;
+  }
+  const cfgBase = path.resolve(rustRootReal, 'cfg');
+  const resolved = path.resolve(inputPath);
+  const baseLower = (process.platform === 'win32' ? cfgBase.toLowerCase() : cfgBase) + path.sep;
+  const resolvedLower = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  if (!resolvedLower.startsWith(baseLower)) {
+    return null;
+  }
+  return resolved.slice(cfgBase.length + 1);
+}
+
+function getDecryptedDevKey() {
+  if (inMemoryDevKey) return inMemoryDevKey;
+  try {
+    const stored = store.get('dev_encrypted_key');
+    if (!stored) return null;
+    if (!safeStorage || !safeStorage.isEncryptionAvailable()) {
+      return null;
+    }
+    if (typeof stored === 'object' && stored.enc === 'dpapi' && typeof stored.data === 'string') {
+      return safeStorage.decryptString(Buffer.from(stored.data, 'base64')) || null;
+    }
+    if (typeof stored === 'string') {
+      // Attempt strict DPAPI decrypt for existing DPAPI-encrypted strings (no Base64 fallback)
+      return safeStorage.decryptString(Buffer.from(stored, 'base64')) || null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function getDecryptedDeviceToken() {
+  if (inMemoryDeviceToken) return inMemoryDeviceToken;
+  try {
+    const stored = store.get('device_token_encrypted');
+    if (!stored) return null;
+    if (!safeStorage || !safeStorage.isEncryptionAvailable()) {
+      return null;
+    }
+    if (typeof stored === 'object' && stored.enc === 'dpapi' && typeof stored.data === 'string') {
+      return safeStorage.decryptString(Buffer.from(stored.data, 'base64')) || null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 let mainWindow = null;
 let overlayManager = null;
 let powerOutageMonitor = null;
@@ -217,7 +559,21 @@ function syncAutoStart(enabled) {
       if (enabled) {
         const quotedExe = `"${targetExe}" --autostart`;
         try {
-          child_process.execSync(`reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v "${regKeyName}" /t REG_SZ /d "${quotedExe.replace(/"/g, '\\"')}" /f`, { windowsHide: true });
+          child_process.execFileSync(
+            'reg.exe',
+            [
+              'add',
+              'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+              '/v',
+              regKeyName,
+              '/t',
+              'REG_SZ',
+              '/d',
+              quotedExe,
+              '/f'
+            ],
+            { windowsHide: true }
+          );
         } catch (e) {
           console.warn('[AutoStart] Registry write warning:', e.message);
         }
@@ -225,7 +581,17 @@ function syncAutoStart(enabled) {
         const keysToRemove = [regKeyName, 'Industrial Hub', 'industrial-hub'];
         for (const k of keysToRemove) {
           try {
-            child_process.execSync(`reg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v "${k}" /f`, { windowsHide: true });
+            child_process.execFileSync(
+              'reg.exe',
+              [
+                'delete',
+                'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+                '/v',
+                k,
+                '/f'
+              ],
+              { windowsHide: true }
+            );
           } catch {}
         }
       }
@@ -329,7 +695,11 @@ function getInstallationId() {
   let migrationId = null;
   if (process.platform === 'win32') {
     try {
-      const out = child_process.execSync('reg query "HKLM\\SOFTWARE\\Microsoft\\Cryptography" /v MachineGuid', { windowsHide: true, timeout: 2000 }).toString();
+      const out = child_process.execFileSync(
+        'reg.exe',
+        ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'],
+        { windowsHide: true, timeout: 2000 }
+      ).toString();
       const match = out.match(/MachineGuid\s+REG_SZ\s+([a-fA-F0-9-]+)/i);
       if (match && match[1]) {
         const hash = crypto.createHash('sha256');
@@ -577,11 +947,43 @@ function updateDesktopShortcut(targetExe, workingDir) {
   updateApplicationShortcuts(targetExe, workingDir);
 }
 
+function normalizeAppLang(raw) {
+  const val = String(raw || 'ru').trim().toLowerCase();
+  if (val.startsWith('ua') || val.startsWith('uk')) return 'ua';
+  if (val.startsWith('en')) return 'en';
+  return 'ru';
+}
+
+function getMainTrayLabels(lang) {
+  if (lang === 'ua') {
+    return { open: 'Відкрити', quit: 'Вихід' };
+  }
+  if (lang === 'en') {
+    return { open: 'Open', quit: 'Quit' };
+  }
+  return { open: 'Открыть', quit: 'Выход' };
+}
+
+function updateMainTrayMenu() {
+  if (!tray || tray.isDestroyed()) return;
+  const lang = normalizeAppLang(store.get('language', 'ru'));
+  const labels = getMainTrayLabels(lang);
+  const contextMenu = Menu.buildFromTemplate([
+    {
+      label: labels.open,
+      click: restoreAndShowMainWindow
+    },
+    {
+      label: labels.quit,
+      click: () => { isQuitting = true; app.quit(); }
+    }
+  ]);
+  tray.setContextMenu(contextMenu);
+}
+
 // --- Gamma & Shortcut Native Logic ---
 
 let currentRegisteredAccelerator = null;
-let currentShortcutProcess = null; // backward-compat stub
-let currentHookProcess = null; // backward-compat stub
 let hasModifiedGamma = false;
 
 function resetDisplayGamma() {
@@ -605,12 +1007,11 @@ function resetDisplayGamma() {
   }
 }
 
-// Hardware acceleration and GPU rendering optimization
-// Enable GPU rasterization and zero-copy for high-framerate rendering across all resolutions
+// Hardware acceleration: rely on Chromium's native Windows DirectComposition/ANGLE defaults.
+// Avoid forcing enable-zero-copy / ignore-gpu-blocklist, which can disable driver workarounds
+// and cause DWM window-drag stutters on both RTX 50-series and older GTX 1050/1060 GPUs.
 try {
   app.commandLine.appendSwitch('enable-gpu-rasterization');
-  app.commandLine.appendSwitch('enable-zero-copy');
-  app.commandLine.appendSwitch('ignore-gpu-blocklist');
 } catch (e) {
   logger.warn('Could not set GPU optimization switches:', e);
 }
@@ -727,6 +1128,27 @@ function createWindow() {
   });
   mainWindow.setMenu(null); // Completely removes the top menu
 
+  // Window isolation & external URL guard
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const safeUrl = isSafeHttpUrl(url);
+    if (safeUrl) {
+      shell.openExternal(safeUrl).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('will-navigate', (event, navigationUrl) => {
+    if (!isAllowedAppUrl(navigationUrl)) {
+      logger.warn('[Security] Blocked navigation in mainWindow:', navigationUrl);
+      event.preventDefault();
+    }
+  });
+
+  mainWindow.webContents.on('will-attach-webview', (event) => {
+    logger.warn('[Security] Blocked webview attachment in mainWindow');
+    event.preventDefault();
+  });
+
   const isAutoStarted = process.argv.includes('--autostart');
   const isExplicitMinimized = process.argv.includes('--minimized');
   const startMinimized = store.get('startMinimizedToTray', true);
@@ -747,25 +1169,75 @@ function createWindow() {
   }
 
   let saveBoundsTimeout = null;
+  let interactionDebounceTimer = null;
+  let isWindowInteracting = false;
+
+  const emitWindowPerfState = () => {
+    if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.webContents || mainWindow.webContents.isDestroyed()) return;
+    try {
+      mainWindow.webContents.send('window:perf-state', {
+        interacting: isWindowInteracting,
+        visible: mainWindow.isVisible(),
+        minimized: mainWindow.isMinimized(),
+        focused: mainWindow.isFocused()
+      });
+    } catch {}
+  };
+
+  const notifyWindowInteraction = () => {
+    if (!isWindowInteracting) {
+      isWindowInteracting = true;
+      emitWindowPerfState();
+    }
+    seasonalOverlayManager?.notifyHostWindowInteraction(180);
+    if (interactionDebounceTimer) {
+      clearTimeout(interactionDebounceTimer);
+    }
+    interactionDebounceTimer = setTimeout(() => {
+      interactionDebounceTimer = null;
+      isWindowInteracting = false;
+      emitWindowPerfState();
+    }, 180);
+  };
+
   const saveBounds = () => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized()) return;
     if (mainWindow.isMaximized()) {
       store.set('isWindowMaximized', true);
     } else {
-      store.set('isWindowMaximized', false);
-      store.set('windowBounds', mainWindow.getBounds());
+      store.set({
+        isWindowMaximized: false,
+        windowBounds: mainWindow.getBounds()
+      });
     }
   };
 
+  mainWindow.on('will-resize', () => {
+    notifyWindowInteraction();
+  });
+
   mainWindow.on('resize', () => {
+    notifyWindowInteraction();
     clearTimeout(saveBoundsTimeout);
     saveBoundsTimeout = setTimeout(saveBounds, 300);
   });
 
+  mainWindow.on('will-move', () => {
+    notifyWindowInteraction();
+  });
+
   mainWindow.on('move', () => {
+    notifyWindowInteraction();
     clearTimeout(saveBoundsTimeout);
     saveBoundsTimeout = setTimeout(saveBounds, 300);
   });
+
+  mainWindow.on('minimize', emitWindowPerfState);
+  mainWindow.on('restore', emitWindowPerfState);
+  mainWindow.on('hide', emitWindowPerfState);
+  mainWindow.on('show', emitWindowPerfState);
+  mainWindow.on('blur', emitWindowPerfState);
+  mainWindow.on('focus', emitWindowPerfState);
 
   mainWindow.on('maximize', () => {
     store.set('isWindowMaximized', true);
@@ -781,6 +1253,7 @@ function createWindow() {
     if (shouldStartHidden) {
       console.log('[Startup] App started minimized to tray, window remains hidden.');
       mainWindow.hide();
+      emitWindowPerfState();
     } else {
       if (windowConfig.isMaximized) {
         mainWindow.maximize();
@@ -790,6 +1263,7 @@ function createWindow() {
       if (mainWindow.webContents) {
         mainWindow.webContents.focus();
       }
+      emitWindowPerfState();
     }
   });
 
@@ -801,6 +1275,14 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
+    if (saveBoundsTimeout) {
+      clearTimeout(saveBoundsTimeout);
+      saveBoundsTimeout = null;
+    }
+    if (interactionDebounceTimer) {
+      clearTimeout(interactionDebounceTimer);
+      interactionDebounceTimer = null;
+    }
     mainWindow = null;
     if (!isQuitting && !store.get('minimizeToTray', true)) {
       isQuitting = true;
@@ -810,15 +1292,8 @@ function createWindow() {
 
   if (!tray) {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon.png')));
-    const contextMenu = Menu.buildFromTemplate([
-      { 
-        label: 'Открыть', 
-        click: restoreAndShowMainWindow
-      },
-      { label: 'Выход', click: () => { isQuitting = true; app.quit(); } }
-    ]);
     tray.setToolTip('Industrial Hub');
-    tray.setContextMenu(contextMenu);
+    updateMainTrayMenu();
     tray.on('click', restoreAndShowMainWindow);
   }
 
@@ -916,62 +1391,6 @@ function flushCrashQueue() {
   }
 }
 
-const FALLBACK_CRASH_WEBHOOK = 'https://discord.com/api/webhooks/1572684387076673608/6zdSUOzVz_MnUJDGxz7WBPUaGPtLba_Lyp-N7mnjz7fm1AwXZLLl6A3_jLN1dqUls4Ot';
-let lastWebhookSendTime = 0;
-const WEBHOOK_THROTTLE_MS = 15000;
-
-function sendCrashReportViaWebhook(crashData) {
-  try {
-    const now = Date.now();
-    if (now - lastWebhookSendTime < WEBHOOK_THROTTLE_MS) {
-      return;
-    }
-    lastWebhookSendTime = now;
-
-    const url = new URL(FALLBACK_CRASH_WEBHOOK);
-    const rawError = String(crashData.errorStack || 'No error stack trace provided');
-    const truncatedError = rawError.length > 3000 ? rawError.substring(0, 3000) + '\n... [обрезано]' : rawError;
-
-    const payload = JSON.stringify({
-      username: 'Industrial Hub Fallback Reporter',
-      embeds: [{
-        title: '🚨 Аварийный отчёт об ошибке (Резервный способ)',
-        description: `⚠️ **Основной сервер недоступен или вернул ошибку.**\nЛог отправлен напрямую приложением через аварийный открытый вебхук.\n\n` +
-                     `**Версия:** \`v${crashData.version || 'unknown'}\`\n` +
-                     `**HWID:** \`${crashData.hwid || 'unknown'}\`\n` +
-                     `**ОС:** \`${os.type()} ${os.release()} (${os.arch()})\`\n\n` +
-                     `**Стек ошибки / Логи:**\n\`\`\`\n${truncatedError}\n\`\`\``,
-        color: 0xef4444, // Red
-        footer: { text: 'Industrial Hub • Резервный вебхук' },
-        timestamp: new Date().toISOString()
-      }]
-    });
-
-    const req = https.request({
-      hostname: url.hostname,
-      port: 443,
-      path: url.pathname + url.search,
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(payload)
-      },
-      timeout: 6000
-    }, (res) => {
-      res.resume();
-    });
-
-    req.on('timeout', () => req.destroy());
-    req.on('error', (err) => {
-      console.error('Failed to send crash report via fallback webhook:', err.message);
-    });
-    req.write(payload);
-    req.end();
-  } catch (err) {
-    console.error('Exception in sendCrashReportViaWebhook:', err);
-  }
-}
-
 function sendCrashReport(errorStack) {
   try {
     const hwid = getSystemHWID();
@@ -997,25 +1416,24 @@ function sendCrashReport(errorStack) {
       timeout: 5000
     };
 
-    let fallbackTriggered = false;
-    const triggerFallback = () => {
-      if (fallbackTriggered) return;
-      fallbackTriggered = true;
+    let queued = false;
+    const enqueueOnFailure = () => {
+      if (queued) return;
+      queued = true;
       saveToCrashQueue(crashData);
-      sendCrashReportViaWebhook(crashData);
     };
 
     const req = https.request(options, (res) => {
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        triggerFallback();
+        enqueueOnFailure();
       }
       res.resume();
     });
     req.on('timeout', () => {
       req.destroy();
-      triggerFallback();
+      enqueueOnFailure();
     });
-    req.on('error', () => triggerFallback());
+    req.on('error', () => enqueueOnFailure());
     req.write(postData);
     req.end();
   } catch {
@@ -1113,7 +1531,8 @@ instanceLockPromise.then(() => {
   assetManager = new AssetManager(itemsDir);
   protocol.handle('hub-asset', (req) => assetManager.handleProtocolRequest(req));
 
-  ipcMain.handle('assets:sync', async () => {
+  ipcMain.handle('assets:sync', async (event) => {
+    assertTrustedSender(event);
     return await assetManager.syncAssets((prog) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('assets:sync-progress', prog);
@@ -1188,12 +1607,27 @@ instanceLockPromise.then(() => {
     await waitForPid(cleanupPid);
     
     try {
-      const resolvedCleanup = path.resolve(cleanupDir);
-      const folderName = path.basename(resolvedCleanup);
-      // Only delete old version folders named app-*, NEVER the installation root directory!
-      if (folderName.startsWith('app-') && fs.existsSync(resolvedCleanup)) {
-        fs.rmSync(resolvedCleanup, { recursive: true, force: true });
-        console.log(`Cleaned up old version directory: ${resolvedCleanup}`);
+      const appRootReal = safeRealpath(getAppRootDir());
+      if (appRootReal && cleanupDir && !isUncPath(cleanupDir)) {
+        const resolvedCleanup = path.resolve(cleanupDir);
+        const folderName = path.basename(resolvedCleanup);
+        const parentDir = path.dirname(resolvedCleanup);
+        const parentReal = safeRealpath(parentDir);
+        if (
+          APP_VERSION_DIR_RE.test(folderName) &&
+          parentReal &&
+          parentReal.toLowerCase() === appRootReal.toLowerCase() &&
+          fs.existsSync(resolvedCleanup)
+        ) {
+          const stat = fs.lstatSync(resolvedCleanup);
+          if (!stat.isSymbolicLink() && stat.isDirectory()) {
+            const realCleanup = safeRealpath(resolvedCleanup);
+            if (realCleanup && isPathInsideDir(realCleanup, appRootReal) && realCleanup.toLowerCase() !== appRootReal.toLowerCase()) {
+              fs.rmSync(realCleanup, { recursive: true, force: true });
+              console.log(`Cleaned up old version directory: ${realCleanup}`);
+            }
+          }
+        }
       }
     } catch (e) {
       console.error(`Failed to clean up old directory ${cleanupDir}:`, e);
@@ -1244,31 +1678,54 @@ instanceLockPromise.then(() => {
   }
 
   
-  ipcMain.handle('store:get', (event, key) => store.get(key));
-  ipcMain.handle('store:set', (event, key, val) => {
+  handleSecureIpc('store:get', (_event, key) => {
+    if (isSecretStoreKey(key)) return undefined;
+    return store.get(key);
+  });
+  handleSecureIpc('store:set', (_event, key, val) => {
+    if (isProtectedSetKey(key)) {
+      logger.warn(`[Security] Blocked direct store:set for protected key: ${String(key)}`);
+      return false;
+    }
     store.set(key, val);
     if (key === 'language') {
+      updateMainTrayMenu();
       batteryManager?.syncTrays();
     }
+    return true;
   });
-  ipcMain.handle('store:clear', () => {
+  handleSecureIpc('store:clear', () => {
     accountManager?.clearStoredSession();
-    return store.clear();
+    inMemoryDevKey = null;
+    inMemoryDeviceToken = null;
+    const res = store.clear();
+    updateMainTrayMenu();
+    return res;
   });
-  ipcMain.handle('store:getAll', () => store.store);
+  handleSecureIpc('store:getAll', () => {
+    const raw = { ...store.store };
+    for (const secretKey of SECRET_STORE_KEYS) {
+      delete raw[secretKey];
+    }
+    return raw;
+  });
 
-  ipcMain.handle('dev:saveKey', (event, rawKey) => {
+  handleSecureIpc('dev:saveKey', (_event, rawKey) => {
     try {
       if (!rawKey || typeof rawKey !== 'string') return { success: false, error: 'Empty key' };
       const trimmed = rawKey.trim();
+      if (!trimmed) return { success: false, error: 'Empty key' };
       if (safeStorage && safeStorage.isEncryptionAvailable()) {
         const encrypted = safeStorage.encryptString(trimmed).toString('base64');
-        store.set('dev_encrypted_key', encrypted);
+        store.set('dev_encrypted_key', { v: 2, enc: 'dpapi', data: encrypted });
+        inMemoryDevKey = null;
         return { success: true, method: 'dpapi' };
       } else {
-        const fallback = Buffer.from(trimmed).toString('base64');
-        store.set('dev_encrypted_key', fallback);
-        return { success: true, method: 'base64' };
+        // Never persist unencrypted/base64 secrets to disk; keep in main-process memory only
+        inMemoryDevKey = trimmed;
+        store.delete('dev_encrypted_key');
+        logger.warn('[Security] safeStorage unavailable; keeping dev key in memory only');
+        return { success: true, method: 'memory' };
       }
     } catch (e) {
       console.error('Failed to save dev key:', e);
@@ -1276,50 +1733,20 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('dev:getKey', () => {
-    try {
-      const encrypted = store.get('dev_encrypted_key');
-      if (!encrypted) return null;
-      if (safeStorage && safeStorage.isEncryptionAvailable()) {
-        try {
-          return safeStorage.decryptString(Buffer.from(encrypted, 'base64'));
-        } catch (e) {
-          return Buffer.from(encrypted, 'base64').toString('utf8');
-        }
-      } else {
-        return Buffer.from(encrypted, 'base64').toString('utf8');
-      }
-    } catch (e) {
-      console.error('Failed to get dev key:', e);
-      return null;
-    }
+  handleSecureIpc('dev:hasKey', () => {
+    return Boolean(getDecryptedDevKey());
   });
 
-  ipcMain.handle('dev:hasKey', () => {
-    return !!store.get('dev_encrypted_key');
-  });
-
-  ipcMain.handle('dev:removeKey', () => {
+  handleSecureIpc('dev:removeKey', () => {
+    inMemoryDevKey = null;
     store.delete('dev_encrypted_key');
     return true;
   });
 
-  ipcMain.handle('dev:signChallenge', (event, { nonce, timestamp, hwid }) => {
+  handleSecureIpc('dev:signChallenge', (_event, { nonce, timestamp, hwid }) => {
     try {
-      const encrypted = store.get('dev_encrypted_key');
-      if (!encrypted) return { success: false, error: 'No key stored' };
-      let rawKey = '';
-      if (safeStorage && safeStorage.isEncryptionAvailable()) {
-        try {
-          rawKey = safeStorage.decryptString(Buffer.from(encrypted, 'base64'));
-        } catch (e) {
-          rawKey = Buffer.from(encrypted, 'base64').toString('utf8');
-        }
-      } else {
-        rawKey = Buffer.from(encrypted, 'base64').toString('utf8');
-      }
-
-      if (!rawKey) return { success: false, error: 'Failed to decrypt key' };
+      const rawKey = getDecryptedDevKey();
+      if (!rawKey) return { success: false, error: 'No key stored' };
       const messageToSign = `${nonce}:${timestamp}:${hwid}`;
       const signature = crypto.createHmac('sha256', rawKey).update(messageToSign).digest('hex');
       return { success: true, signature };
@@ -1328,12 +1755,127 @@ instanceLockPromise.then(() => {
       return { success: false, error: e.message };
     }
   });
-  
+
+  handleSecureIpc('dev:adminFetch', async (_event, req) => {
+    try {
+      if (!req || typeof req !== 'object') {
+        return { ok: false, status: 400, error: 'Invalid request' };
+      }
+      const method = String(req.method || 'GET').toUpperCase();
+      if (!['POST', 'DELETE'].includes(method)) {
+        return { ok: false, status: 405, error: 'Method not allowed' };
+      }
+      const reqPath = typeof req.path === 'string' ? req.path.trim() : '';
+      const isAllowedPath =
+        reqPath === '/api/schemes' ||
+        /^\/api\/schemes\/[a-zA-Z0-9._~%-]+$/.test(reqPath) ||
+        reqPath === '/api/upload/banner' ||
+        reqPath.startsWith('/api/upload/banner?');
+
+      if (!isAllowedPath || reqPath.includes('..') || reqPath.includes('\\')) {
+        logger.warn('[Security] Blocked dev:adminFetch to disallowed path:', reqPath);
+        return { ok: false, status: 403, error: 'Disallowed admin endpoint' };
+      }
+
+      const targetBase = isDev && req.useLocal === true ? ADMIN_API_DEV_ORIGIN : ADMIN_API_PROD_ORIGIN;
+      const targetUrl = new URL(reqPath, targetBase);
+      if (targetUrl.origin !== ADMIN_API_PROD_ORIGIN && !(isDev && targetUrl.origin === ADMIN_API_DEV_ORIGIN)) {
+        return { ok: false, status: 403, error: 'Disallowed admin origin' };
+      }
+
+      // Strip any accidental credential query params on banner endpoints
+      if (targetUrl.pathname === '/api/upload/banner') {
+        targetUrl.searchParams.delete('clanSecret');
+        targetUrl.searchParams.delete('devMasterKey');
+        targetUrl.searchParams.delete('hwid');
+      }
+
+      const devKey = getDecryptedDevKey();
+      const requireDevKey = req.requireDevKey !== false;
+      if (requireDevKey && !devKey) {
+        return { ok: false, status: 401, error: 'Ключ разработчика (X-Dev-Master-Key) не найден.' };
+      }
+
+      const headers = {
+        Accept: 'application/json',
+        'X-Client-Type': 'desktop'
+      };
+      if (devKey) {
+        headers['X-Dev-Master-Key'] = devKey;
+      }
+
+      const ALLOWED_EXTRA_HEADERS = ['content-type', 'x-guild-id', 'x-slot', 'x-clan-secret'];
+      if (req.headers && typeof req.headers === 'object') {
+        for (const [k, v] of Object.entries(req.headers)) {
+          const lower = String(k).toLowerCase();
+          if (ALLOWED_EXTRA_HEADERS.includes(lower) && typeof v === 'string') {
+            headers[k] = v;
+          }
+        }
+      }
+      if (targetUrl.pathname === '/api/upload/banner') {
+        headers['X-HWID'] = getInstallationId();
+      }
+
+      let bodyPayload = undefined;
+      if (method === 'POST') {
+        if (typeof req.bodyBase64 === 'string') {
+          const buf = Buffer.from(req.bodyBase64, 'base64');
+          if (buf.length > 2 * 1024 * 1024) {
+            return { ok: false, status: 413, error: 'Размер файла превышает лимит 2 МБ' };
+          }
+          bodyPayload = buf;
+        } else if (req.bodyJson !== undefined) {
+          headers['Content-Type'] = 'application/json';
+          bodyPayload = JSON.stringify(req.bodyJson);
+        }
+      }
+
+      const timeoutMs = Number.isFinite(Number(req.timeoutMs))
+        ? Math.max(2000, Math.min(30000, Number(req.timeoutMs)))
+        : 15000;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const resp = await fetch(targetUrl.href, {
+          method,
+          headers,
+          body: bodyPayload,
+          signal: controller.signal
+        });
+        const text = await resp.text().catch(() => '');
+        let json = null;
+        if (text) {
+          try { json = JSON.parse(text); } catch { json = null; }
+        }
+        return {
+          ok: resp.ok,
+          status: resp.status,
+          data: json,
+          error: (json && json.error) || (!resp.ok ? `HTTP ${resp.status}` : null)
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (err) {
+      return {
+        ok: false,
+        status: 0,
+        data: null,
+        error: err?.name === 'AbortError' ? 'Request timed out' : (err?.message || 'Network error')
+      };
+    }
+  });
+
   function autoDetectRustPathInternal() {
     try {
       if (process.platform !== 'win32') return null;
 
-      const regResult = child_process.execSync('reg query "HKCU\\Software\\Valve\\Steam" /v SteamPath', { windowsHide: true }).toString();
+      const regResult = child_process.execFileSync(
+        'reg.exe',
+        ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'],
+        { windowsHide: true }
+      ).toString();
       const match = regResult.match(/SteamPath\s+REG_SZ\s+(.*)/i);
       if (!match || !match[1]) return null;
 
@@ -1341,8 +1883,9 @@ instanceLockPromise.then(() => {
       steamPath = steamPath.replace(/\//g, '\\');
 
       const defaultRustPath = path.join(steamPath, 'steamapps', 'common', 'Rust');
-      if (fs.existsSync(defaultRustPath)) {
-        return defaultRustPath;
+      const defaultCheck = validateRustInstallDir(defaultRustPath);
+      if (defaultCheck.valid) {
+        return defaultCheck.path;
       }
 
       const vdfPath = path.join(steamPath, 'steamapps', 'libraryfolders.vdf');
@@ -1357,8 +1900,9 @@ instanceLockPromise.then(() => {
         libPath = libPath.replace(/\\\\/g, '\\');
 
         const possibleRustPath = path.join(libPath, 'steamapps', 'common', 'Rust');
-        if (fs.existsSync(possibleRustPath)) {
-          return possibleRustPath;
+        const check = validateRustInstallDir(possibleRustPath);
+        if (check.valid) {
+          return check.path;
         }
       }
       return null;
@@ -1368,23 +1912,43 @@ instanceLockPromise.then(() => {
     }
   }
 
-  ipcMain.handle('autoDetectRustPath', () => {
-    return autoDetectRustPathInternal();
+  handleSecureIpc('autoDetectRustPath', () => {
+    const detected = autoDetectRustPathInternal();
+    if (detected) {
+      store.set('rustPath', detected);
+    }
+    return detected;
   });
 
-  ipcMain.handle('browseForRustPath', async () => {
-    const mainWindow = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
-    const result = await dialog.showOpenDialog(mainWindow, {
+  handleSecureIpc('browseForRustPath', async () => {
+    const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+    const result = await dialog.showOpenDialog(win, {
       properties: ['openDirectory'],
       title: 'Select Rust Folder'
     });
     if (!result.canceled && result.filePaths.length > 0) {
-      return result.filePaths[0];
+      const check = validateRustInstallDir(result.filePaths[0]);
+      if (check.valid) {
+        store.set('rustPath', check.path);
+        return check.path;
+      }
+      logger.warn('[Security] Rejected invalid Rust directory chosen via dialog:', result.filePaths[0], check.error);
+      return null;
     }
     return null;
   });
 
-  ipcMain.handle('diagnostics:pingUrl', async (event, urlStr) => {
+  handleSecureIpc('rustPath:setValidated', (_event, rawPath) => {
+    const check = validateRustInstallDir(rawPath);
+    if (!check.valid) {
+      logger.warn('[Security] Rejected invalid manual rustPath:', rawPath, check.error);
+      return { success: false, error: check.error };
+    }
+    store.set('rustPath', check.path);
+    return { success: true, path: check.path };
+  });
+
+  handleSecureIpc('diagnostics:pingUrl', async (event, urlStr) => {
     return new Promise(async (resolve) => {
       const start = Date.now();
 
@@ -1495,7 +2059,7 @@ instanceLockPromise.then(() => {
 
   let cachedHardwareInfo = null;
 
-  ipcMain.handle('diagnostics:getHardwareInfo', async () => {
+  handleSecureIpc('diagnostics:getHardwareInfo', async () => {
     const currentSessionSec = Math.floor((Date.now() - sessionStartTime) / 1000);
 
     if (!cachedHardwareInfo) {
@@ -1566,15 +2130,15 @@ instanceLockPromise.then(() => {
     };
   });
 
-  ipcMain.handle('diagnostics:getAppPath', () => {
+  handleSecureIpc('diagnostics:getAppPath', () => {
     return getRealAppPath();
   });
 
-  ipcMain.handle('diagnostics:getAppDataPath', () => {
+  handleSecureIpc('diagnostics:getAppDataPath', () => {
     return app.getPath('userData');
   });
 
-  ipcMain.handle('diagnostics:getAppVersionInfo', () => {
+  handleSecureIpc('diagnostics:getAppVersionInfo', () => {
     let version = app.getVersion();
     let lastUpdated = null;
     try {
@@ -1591,35 +2155,21 @@ instanceLockPromise.then(() => {
     return { version, lastUpdated };
   });
 
-  ipcMain.handle('diagnostics:checkAppIntegrity', () => {
+  handleSecureIpc('diagnostics:checkAppIntegrity', () => {
     const appPath = getRealAppPath();
     const isPackaged = app.isPackaged || !fs.existsSync(path.join(process.cwd(), 'src'));
 
-    let checks = [
-          { name: 'package.json (Config)', relative: 'package.json', checkPath: path.join(appPath, 'package.json') },
-          { name: 'electron/main.js (Main Process)', relative: 'electron/main.js', checkPath: path.join(appPath, 'electron', 'main.js') },
-          { name: 'src/App.jsx (React Root)', relative: 'src/App.jsx', checkPath: path.join(appPath, 'src', 'App.jsx') },
-          { name: 'src/index.css (Styles)', relative: 'src/index.css', checkPath: path.join(appPath, 'src', 'index.css') },
-          { name: 'src/views/Developer.jsx', relative: 'src/views/Developer.jsx', checkPath: path.join(appPath, 'src', 'views', 'Developer.jsx') },
-          { name: 'node_modules (Dependencies)', relative: 'node_modules', checkPath: path.join(appPath, 'node_modules') },
-          { name: 'dist (Build Output)', relative: 'dist', checkPath: path.join(appPath, 'dist') },
-          { name: 'index.html (Entry)', relative: 'index.html', checkPath: path.join(appPath, 'index.html') },
-          { name: 'vite.config.js (Vite Config)', relative: 'vite.config.js', checkPath: path.join(appPath, 'vite.config.js') },
-          { name: 'tailwind.config.js (Tailwind)', relative: 'tailwind.config.js', checkPath: path.join(appPath, 'tailwind.config.js') }
-        ];
-    if (isPackaged) {
-      checks = [
+    const checks = isPackaged
+      ? [
           { name: 'Executable (Binary)', relative: path.basename(process.execPath), checkPath: process.execPath },
           { name: 'App Data Directory', relative: 'industrial-hub', checkPath: app.getPath('userData') }
-      ];
-    } else {
-      checks = [
-        { name: 'package.json (Config)', relative: 'package.json', checkPath: path.join(appPath, 'package.json') },
-        { name: 'src/assets (Images/Icons)', relative: 'src/assets', checkPath: path.join(appPath, 'src', 'assets') },
-        { name: 'electron/main.js (Core DLL/Main)', relative: 'electron/main.js', checkPath: path.join(appPath, 'electron', 'main.js') },
-        { name: 'index.html (Entry)', relative: 'index.html', checkPath: path.join(appPath, 'index.html') }
-      ];
-    }
+        ]
+      : [
+          { name: 'package.json (Config)', relative: 'package.json', checkPath: path.join(appPath, 'package.json') },
+          { name: 'src/assets (Images/Icons)', relative: 'src/assets', checkPath: path.join(appPath, 'src', 'assets') },
+          { name: 'electron/main.js (Core DLL/Main)', relative: 'electron/main.js', checkPath: path.join(appPath, 'electron', 'main.js') },
+          { name: 'index.html (Entry)', relative: 'index.html', checkPath: path.join(appPath, 'index.html') }
+        ];
     
     const results = checks.map(item => {
       let exists = false;
@@ -1640,88 +2190,65 @@ instanceLockPromise.then(() => {
     return { status: allExist ? 'ok' : 'warning', details: results };
   });
 
-    ipcMain.handle('diagnostics:checkRustIntegrity', (event, rustPath) => {
-    if (!rustPath) {
+  handleSecureIpc('diagnostics:checkRustIntegrity', () => {
+    const trustedRustPath = resolveTrustedRustDir();
+    if (!trustedRustPath) {
       return { status: 'error', details: [] };
     }
-    
+
     const checks = [
-        { name: 'keys.cfg', relative: path.join('cfg', 'keys.cfg') },
-        { name: 'client.cfg', relative: path.join('cfg', 'client.cfg') }
-      ];
-    
+      { name: 'keys.cfg', relative: path.join('cfg', 'keys.cfg') },
+      { name: 'client.cfg', relative: path.join('cfg', 'client.cfg') }
+    ];
+
     const results = checks.map(item => {
-      let checkPath = path.join(rustPath, item.relative);
+      const target = resolveTrustedCfgTarget(item.name, { createParents: false });
+      let checkPath = path.join(trustedRustPath, item.relative);
       let exists = false;
       let type = 'missing';
       try {
-        if (!fs.existsSync(checkPath)) {
-          const altPath = path.join(rustPath, item.name);
-          if (fs.existsSync(altPath)) {
-            checkPath = altPath;
-          }
-        }
-        if (fs.existsSync(checkPath)) {
+        if (target && target.exists && target.targetPath) {
+          checkPath = target.targetPath;
           exists = true;
-          const stat = fs.statSync(checkPath);
-          type = stat.isDirectory() ? 'folder' : 'file';
+          type = 'file';
         }
       } catch (e) {
         console.error(e);
       }
       return { name: item.name, relative: item.relative, fullPath: checkPath, exists, type };
     });
-    
+
     const allExist = results.every(r => r.exists);
     return { status: allExist ? 'ok' : 'warning', details: results };
   });
 
-  ipcMain.handle('config:readConfig', (event, rustPath, filename) => {
-    const realRustPath = rustPath || store.get('rustPath');
-    if (!realRustPath || !filename) return null;
-    
-    // Path traversal protection: ensure target path is within game directory
-    const resolvedRust = path.resolve(realRustPath);
-    let cfgPath = path.resolve(resolvedRust, 'cfg', filename);
-    if (!cfgPath.toLowerCase().startsWith(resolvedRust.toLowerCase())) {
-      console.error('Path traversal detected in readConfig:', filename);
-      return '';
-    }
-
+  handleSecureIpc('config:readConfig', (_event, _clientRustPath, filename) => {
+    if (!filename || typeof filename !== 'string') return null;
     try {
-      if (!fs.existsSync(cfgPath)) {
-        const altPath = path.resolve(resolvedRust, filename);
-        if (fs.existsSync(altPath) && altPath.toLowerCase().startsWith(resolvedRust.toLowerCase())) {
-          cfgPath = altPath;
-        } else {
-          return '';
-        }
+      const target = resolveTrustedCfgTarget(filename, { createParents: false });
+      if (!target) {
+        logger.warn('[Security] Blocked config:readConfig for disallowed filename:', filename);
+        return '';
       }
-      return fs.readFileSync(cfgPath, 'utf8');
+      if (!target.exists || !target.targetPath) {
+        return '';
+      }
+      return fs.readFileSync(target.targetPath, 'utf8');
     } catch (err) {
       console.error(`Failed to read config ${filename}:`, err);
       return '';
     }
   });
 
-  ipcMain.handle('config:writeConfig', (event, rustPath, filename, content) => {
-    if (!filename) return false;
-    const realRustPath = store.get('rustPath') || rustPath;
-    if (!realRustPath) return false;
-    
+  handleSecureIpc('config:writeConfig', (_event, _clientRustPath, filename, content) => {
+    if (!filename || typeof filename !== 'string' || typeof content !== 'string') return false;
     try {
-      const resolvedRust = path.resolve(realRustPath);
-      const cfgDir = path.resolve(resolvedRust, 'cfg');
-      const targetPath = path.resolve(cfgDir, filename);
-      
-      if (!targetPath.toLowerCase().startsWith(resolvedRust.toLowerCase())) {
-        console.error('Path traversal detected in writeConfig:', targetPath);
+      const target = resolveTrustedCfgTarget(filename, { createParents: true });
+      if (!target || !target.targetPath) {
+        logger.warn('[Security] Blocked config:writeConfig for disallowed filename:', filename);
         return false;
       }
-      
-      const parentDir = path.dirname(targetPath);
-      if (!fs.existsSync(parentDir)) fs.mkdirSync(parentDir, { recursive: true });
-      fs.writeFileSync(targetPath, content, 'utf8');
+      fs.writeFileSync(target.targetPath, content, 'utf8');
       return true;
     } catch (e) {
       const isPerm = e.code === 'EPERM' || e.code === 'EACCES';
@@ -1732,23 +2259,20 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('config:isRustRunning', () => {
-    return new Promise((resolve) => {
-      child_process.exec('tasklist /FI "IMAGENAME eq rustclient.exe" /NH', { windowsHide: true }, (err, stdout) => {
-        if (err) {
-          console.error('Error checking processes:', err);
-          return resolve(false);
-        }
-        const isRunning = stdout.toLowerCase().includes('rustclient.exe');
-        resolve(isRunning);
-      });
-    });
+  // --- Reusable Anti-Cheat Guard & Storage Cleaner IPC ---
+  const resolveEffectiveRustPath = () => resolveTrustedRustDir() || autoDetectRustPathInternal() || null;
+
+  handleSecureIpc('config:isRustRunning', async () => {
+    try {
+      const status = await isAnySteamGameRunning(resolveEffectiveRustPath());
+      return Boolean(status?.rustRunning);
+    } catch (err) {
+      logger.error('[AntiCheat] Failed to check if Rust is running:', err?.message || err);
+      return false;
+    }
   });
 
-  // --- Reusable Anti-Cheat Guard & Storage Cleaner IPC ---
-  const resolveEffectiveRustPath = () => store.get('rustPath') || autoDetectRustPathInternal() || null;
-
-  ipcMain.handle('system:isAnyGameRunning', async () => {
+  handleSecureIpc('system:isAnyGameRunning', async () => {
     try {
       return await isAnySteamGameRunning(resolveEffectiveRustPath());
     } catch (err) {
@@ -1757,7 +2281,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('cleaner:scan', async () => {
+  handleSecureIpc('cleaner:scan', async () => {
     try {
       const rustPath = resolveEffectiveRustPath();
       return await scanStorage({
@@ -1770,7 +2294,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('cleaner:cleanRustMaps', async () => {
+  handleSecureIpc('cleaner:cleanRustMaps', async () => {
     try {
       const rustPath = resolveEffectiveRustPath();
       const res = await cleanRustMaps({ rustPath });
@@ -1786,7 +2310,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('cleaner:cleanRustWorkshop', async () => {
+  handleSecureIpc('cleaner:cleanRustWorkshop', async () => {
     try {
       const rustPath = resolveEffectiveRustPath();
       const res = await cleanRustWorkshop({ rustPath });
@@ -1802,7 +2326,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('cleaner:cleanRecycleBin', async () => {
+  handleSecureIpc('cleaner:cleanRecycleBin', async () => {
     try {
       const rustPath = resolveEffectiveRustPath();
       const res = await cleanRecycleBin({
@@ -1821,7 +2345,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('cleaner:cleanSafeCache', async (_event, ids) => {
+  handleSecureIpc('cleaner:cleanSafeCache', async (_event, ids) => {
     try {
       const rustPath = resolveEffectiveRustPath();
       const res = await cleanSafeCache({ rustPath, ids });
@@ -1837,7 +2361,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('cleaner:openGameFolder', async (_event, targetPath) => {
+  handleSecureIpc('cleaner:openGameFolder', async (_event, targetPath) => {
     try {
       const rustPath = resolveEffectiveRustPath();
       const validated = await validateSteamGamePath(targetPath, rustPath);
@@ -1853,7 +2377,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('cleaner:uninstallSteamApp', async (_event, appid) => {
+  handleSecureIpc('cleaner:uninstallSteamApp', async (_event, appid) => {
     try {
       const validId = validateSteamAppId(appid);
       if (!validId) {
@@ -1868,35 +2392,34 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('config:fileExists', (event, fullPath) => {
+  handleSecureIpc('config:fileExists', (_event, fullPath) => {
     try {
-      const rustPath = store.get('rustPath') || '';
-      if (!rustPath || !path.resolve(fullPath).toLowerCase().startsWith(path.resolve(rustPath).toLowerCase())) {
-        return false;
-      }
-      return fs.existsSync(fullPath);
+      const rustRootReal = resolveTrustedRustDir();
+      if (!rustRootReal) return false;
+      const rel = extractRelativeCfgFromFullPath(fullPath, rustRootReal);
+      if (!rel) return false;
+      const target = resolveTrustedCfgTarget(rel, { createParents: false });
+      return Boolean(target && target.exists);
     } catch {
       return false;
     }
   });
 
-  ipcMain.handle('config:copyFile', (event, srcPath, destPath) => {
+  handleSecureIpc('config:copyFile', (_event, srcPath, destPath) => {
     try {
-      const rustPath = store.get('rustPath') || '';
-      if (!rustPath) return false;
-      
-      const resolvedSrc = path.resolve(srcPath);
-      const resolvedDest = path.resolve(destPath);
-      const resolvedRust = path.resolve(rustPath);
-      
-      if (!resolvedSrc.toLowerCase().startsWith(resolvedRust.toLowerCase()) || !resolvedDest.toLowerCase().startsWith(resolvedRust.toLowerCase())) {
-        console.error('Path traversal detected in copyFile');
+      const rustRootReal = resolveTrustedRustDir();
+      if (!rustRootReal) return false;
+      const srcRel = extractRelativeCfgFromFullPath(srcPath, rustRootReal);
+      const destRel = extractRelativeCfgFromFullPath(destPath, rustRootReal);
+      if (!srcRel || !destRel) {
+        logger.warn('[Security] Blocked config:copyFile outside allowed cfg whitelist');
         return false;
       }
-      
-      const destDir = path.dirname(resolvedDest);
-      if (!fs.existsSync(destDir)) fs.mkdirSync(destDir, { recursive: true });
-      fs.copyFileSync(srcPath, destPath);
+      const srcTarget = resolveTrustedCfgTarget(srcRel, { createParents: false });
+      if (!srcTarget || !srcTarget.exists || !srcTarget.targetPath) return false;
+      const destTarget = resolveTrustedCfgTarget(destRel, { createParents: true });
+      if (!destTarget || !destTarget.targetPath) return false;
+      fs.copyFileSync(srcTarget.targetPath, destTarget.targetPath);
       return true;
     } catch (e) {
       console.error('Failed to copy file:', e);
@@ -1904,21 +2427,41 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('config:ensureDir', (event, dirPath) => {
+  handleSecureIpc('config:ensureDir', (_event, dirPath) => {
     try {
-      const rustPath = store.get('rustPath') || '';
-      if (!rustPath) return false;
-      
-      const resolvedDir = path.resolve(dirPath);
-      const resolvedRust = path.resolve(rustPath);
-      
-      if (!resolvedDir.toLowerCase().startsWith(resolvedRust.toLowerCase())) {
-        console.error('Path traversal detected in ensureDir');
+      const rustRootReal = resolveTrustedRustDir();
+      if (!rustRootReal || !dirPath || typeof dirPath !== 'string' || dirPath.includes('\0') || isUncPath(dirPath)) {
         return false;
       }
-      
-      if (!fs.existsSync(dirPath)) {
-        fs.mkdirSync(dirPath, { recursive: true });
+      const cfgDir = path.join(rustRootReal, 'cfg');
+      const backupsDir = path.join(cfgDir, 'industrial_hub_backups');
+      const resolvedDir = path.resolve(dirPath);
+      const normTarget = process.platform === 'win32' ? resolvedDir.toLowerCase() : resolvedDir;
+      const normCfg = process.platform === 'win32' ? cfgDir.toLowerCase() : cfgDir;
+      const normBackups = process.platform === 'win32' ? backupsDir.toLowerCase() : backupsDir;
+
+      if (normTarget !== normCfg && normTarget !== normBackups) {
+        logger.warn('[Security] Blocked config:ensureDir for disallowed directory:', dirPath);
+        return false;
+      }
+
+      if (!fs.existsSync(cfgDir)) {
+        fs.mkdirSync(cfgDir, { recursive: true });
+      }
+      const cfgStat = fs.lstatSync(cfgDir);
+      if (cfgStat.isSymbolicLink() || !cfgStat.isDirectory()) return false;
+      const cfgReal = safeRealpath(cfgDir);
+      if (!cfgReal || !isPathInsideDir(cfgReal, rustRootReal)) return false;
+
+      if (normTarget === normBackups) {
+        const realBackupsCandidate = path.join(cfgReal, 'industrial_hub_backups');
+        if (!fs.existsSync(realBackupsCandidate)) {
+          fs.mkdirSync(realBackupsCandidate, { recursive: true });
+        }
+        const bStat = fs.lstatSync(realBackupsCandidate);
+        if (bStat.isSymbolicLink() || !bStat.isDirectory()) return false;
+        const bReal = safeRealpath(realBackupsCandidate);
+        if (!bReal || !isPathInsideDir(bReal, cfgReal)) return false;
       }
       return true;
     } catch (e) {
@@ -1927,7 +2470,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('gamma:getDisplays', () => {
+  handleSecureIpc('gamma:getDisplays', () => {
     return new Promise((resolve) => {
       if (process.platform !== 'win32') return resolve([]);
       const helperPath = getNativeHelperPath();
@@ -1946,17 +2489,26 @@ instanceLockPromise.then(() => {
     });
   });
 
-  ipcMain.handle('gamma:setDisplayGamma', (event, brightnessLevel, deviceName) => {
-    if (process.platform !== 'win32') return;
-    const targetDevice = deviceName || 'default';
+  handleSecureIpc('gamma:setDisplayGamma', (_event, brightnessLevel, deviceName) => {
+    if (process.platform !== 'win32') return false;
+    const numericLevel = Number(brightnessLevel);
+    if (!Number.isFinite(numericLevel) || numericLevel < 0 || numericLevel > 100) {
+      logger.warn('[Security] Rejected out-of-range gamma level:', brightnessLevel);
+      return false;
+    }
+    const targetDevice = (typeof deviceName === 'string' && deviceName.trim().length > 0 && deviceName.length <= 64 && /^(\\\\\.\\DISPLAY\d+|default)$/i.test(deviceName.trim()))
+      ? deviceName.trim()
+      : 'default';
     hasModifiedGamma = true;
     try {
       const helperPath = getNativeHelperPath();
-      child_process.execFile(helperPath, ['gamma', brightnessLevel.toString(), targetDevice], { windowsHide: true }, (err) => {
+      child_process.execFile(helperPath, ['gamma', String(numericLevel), targetDevice], { windowsHide: true }, (err) => {
         if (err) console.error('Error setting gamma via helper:', err);
       });
+      return true;
     } catch (err) {
       console.error('Exception setting gamma:', err);
+      return false;
     }
   });
 
@@ -2113,20 +2665,50 @@ instanceLockPromise.then(() => {
     return true;
   };
 
-  ipcMain.handle('gamma:registerShortcut', handleRegisterShortcut);
+  handleSecureIpc('gamma:registerShortcut', handleRegisterShortcut);
 
-  ipcMain.handle('gamma:unregisterShortcut', handleUnregisterShortcut);
+  handleSecureIpc('gamma:unregisterShortcut', handleUnregisterShortcut);
 
   // NETWORK HANDLERS
-  ipcMain.handle('network:get-device-id', () => {
+  handleSecureIpc('network:get-device-id', () => {
     return getInstallationId();
   });
 
-  ipcMain.handle('network:get-hwid', () => {
+  handleSecureIpc('network:get-hwid', () => {
     return getInstallationId();
   });
 
-  ipcMain.handle('app:relaunch', () => {
+  handleSecureIpc('network:get-device-token', () => {
+    return getDecryptedDeviceToken();
+  });
+
+  handleSecureIpc('network:save-device-token', (_event, rawToken) => {
+    try {
+      if (!rawToken || typeof rawToken !== 'string') {
+        return { success: false, error: 'Invalid deviceToken' };
+      }
+      const trimmed = rawToken.trim();
+      if (!trimmed || trimmed.length > 2048) {
+        return { success: false, error: 'Invalid deviceToken length' };
+      }
+      if (safeStorage && safeStorage.isEncryptionAvailable()) {
+        const encrypted = safeStorage.encryptString(trimmed).toString('base64');
+        store.set('device_token_encrypted', { v: 1, enc: 'dpapi', data: encrypted });
+        inMemoryDeviceToken = null;
+        return { success: true, method: 'dpapi' };
+      }
+      // Never fall back to Base64 on disk; keep in process memory only
+      inMemoryDeviceToken = trimmed;
+      store.delete('device_token_encrypted');
+      logger.warn('[Security] safeStorage unavailable; keeping WS deviceToken in memory only');
+      return { success: true, method: 'memory' };
+    } catch (e) {
+      logger.error('Failed to save deviceToken:', e?.message || e);
+      return { success: false, error: e?.message || 'Failed to save deviceToken' };
+    }
+  });
+
+  handleSecureIpc('app:relaunch', () => {
     isQuitting = true;
     const options = {};
     if (process.env.PORTABLE_EXECUTABLE_FILE) {
@@ -2136,67 +2718,174 @@ instanceLockPromise.then(() => {
     app.quit();
   });
 
-  ipcMain.handle('shell:beep', () => {
+  handleSecureIpc('shell:beep', () => {
     shell.beep();
     return true;
   });
 
-  ipcMain.handle('shell:openExternal', async (event, url) => {
-    if (url) {
-      try {
-        const parsedUrl = new URL(url);
-        if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') {
-          await shell.openExternal(url);
-          return true;
-        }
-        return false;
-      } catch (err) {
-        console.error('shell:openExternal error:', err);
-        return false;
-      }
+  handleSecureIpc('shell:openExternal', async (_event, url) => {
+    const safeUrl = isSafeHttpUrl(url);
+    if (!safeUrl) {
+      logger.warn('[Security] Blocked shell:openExternal for invalid/disallowed URL:', url);
+      return false;
     }
-    return false;
+    try {
+      await shell.openExternal(safeUrl);
+      return true;
+    } catch (err) {
+      console.error('shell:openExternal error:', err);
+      return false;
+    }
   });
 
-  ipcMain.handle('shell:openPath', async (event, filePath) => {
-    if (filePath) {
-      try {
-        const rustP = store.get('rustPath');
-        const allowedRoots = [
-          app.getPath('userData'),
-          app.getPath('appData'),
-          app.getPath('logs'),
-          app.getAppPath(),
-          path.dirname(process.execPath),
-          rustP
-        ].filter(Boolean);
+  handleSecureIpc('shell:openSanitizedTranscript', async (_event, rawHtml, rawTitle) => {
+    if (!rawHtml || typeof rawHtml !== 'string') return false;
+    try {
+      const safeTitle = String(rawTitle || 'Discord Ticket Transcript').replace(/[\r\n<>]/g, ' ').trim().slice(0, 120) || 'Discord Ticket Transcript';
+      // Defense-in-depth: strip any script/iframe/object/embed tags and inline event handlers even if renderer already sanitized
+      const cleanedHtml = rawHtml
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+        .replace(/<(?:iframe|object|embed|applet|base|meta\s+http-equiv\s*=\s*["']?refresh)\b[^>]*>[\s\S]*?(?:<\/(?:iframe|object|embed|applet)>)?/gi, '')
+        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 
-        const resolvedTarget = path.resolve(filePath);
-        const isAllowed = allowedRoots.some(root => {
-          const resolvedRoot = path.resolve(root);
-          return resolvedTarget === resolvedRoot || resolvedTarget.startsWith(resolvedRoot + path.sep);
+      const cspMeta = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'none'; font-src https: data:; frame-src 'none'; object-src 'none'; base-uri 'none';">`;
+      let finalHtml = cleanedHtml;
+      if (/<head\b[^>]*>/i.test(finalHtml)) {
+        finalHtml = finalHtml.replace(/<head\b[^>]*>/i, (m) => `${m}\n${cspMeta}`);
+      } else {
+        finalHtml = `<!DOCTYPE html><html><head><meta charset="utf-8">${cspMeta}</head><body>${finalHtml}</body></html>`;
+      }
+
+      const tempDir = path.join(app.getPath('userData'), 'temp');
+      fs.mkdirSync(tempDir, { recursive: true });
+      const fileName = `transcript_${Date.now()}_${crypto.randomBytes(6).toString('hex')}.html`;
+      const tempFile = path.join(tempDir, fileName);
+      fs.writeFileSync(tempFile, finalHtml, { encoding: 'utf8', mode: 0o600 });
+
+      const viewerWin = new BrowserWindow({
+        width: 1120,
+        height: 820,
+        title: safeTitle,
+        backgroundColor: '#313338',
+        autoHideMenuBar: true,
+        webPreferences: {
+          preload: undefined,
+          nodeIntegration: false,
+          contextIsolation: true,
+          sandbox: true,
+          javascript: false,
+          webviewTag: false,
+          partition: 'transcript-sandbox'
+        }
+      });
+      viewerWin.setMenu(null);
+
+      if (!transcriptSessionConfigured) {
+        transcriptSessionConfigured = true;
+        viewerWin.webContents.session.webRequest.onHeadersReceived((details, callback) => {
+          callback({
+            responseHeaders: {
+              ...details.responseHeaders,
+              'Content-Security-Policy': [
+                "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'none'; font-src https: data:; frame-src 'none'; object-src 'none'; base-uri 'none';"
+              ]
+            }
+          });
         });
+      }
 
-        if (!isAllowed) {
-          console.error('Blocked shell:openPath to unauthorized path:', filePath);
-          return false;
-        }
-
-        if (fs.existsSync(resolvedTarget)) {
-          const stat = fs.statSync(resolvedTarget);
-          if (stat.isFile()) {
-            shell.showItemInFolder(resolvedTarget);
-            return true;
+      const resolvedTemp = safeRealpath(tempFile) || path.resolve(tempFile);
+      viewerWin.webContents.setWindowOpenHandler(({ url }) => {
+        const safeUrl = isSafeHttpUrl(url);
+        if (safeUrl) shell.openExternal(safeUrl).catch(() => {});
+        return { action: 'deny' };
+      });
+      viewerWin.webContents.on('will-navigate', (navEvent, navigationUrl) => {
+        try {
+          const parsed = new URL(navigationUrl);
+          if (parsed.protocol === 'file:') {
+            const navFile = safeRealpath(fileURLToPath(parsed)) || path.resolve(fileURLToPath(parsed));
+            if (navFile.toLowerCase() === resolvedTemp.toLowerCase()) {
+              return;
+            }
+          } else {
+            const safeUrl = isSafeHttpUrl(navigationUrl);
+            if (safeUrl) shell.openExternal(safeUrl).catch(() => {});
           }
-        }
-        await shell.openPath(resolvedTarget);
-        return true;
-      } catch (err) {
-        console.error('shell:openPath error:', err);
+        } catch {}
+        navEvent.preventDefault();
+      });
+      viewerWin.webContents.on('will-attach-webview', (attachEvent) => {
+        attachEvent.preventDefault();
+      });
+      viewerWin.on('closed', () => {
+        try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch {}
+      });
+
+      await viewerWin.loadFile(tempFile);
+      return true;
+    } catch (err) {
+      logger.error('[Transcript] Failed to open isolated transcript viewer:', err?.message || err);
+      return false;
+    }
+  });
+
+  handleSecureIpc('shell:openPath', async (_event, filePath) => {
+    if (!filePath || typeof filePath !== 'string' || filePath.includes('\0') || isUncPath(filePath)) {
+      logger.warn('[Security] Blocked shell:openPath for invalid/UNC path:', filePath);
+      return false;
+    }
+    try {
+      const rustP = resolveTrustedRustDir();
+      const rawRoots = [
+        app.getPath('userData'),
+        app.getPath('logs'),
+        app.getAppPath(),
+        path.dirname(process.execPath),
+        rustP
+      ].filter(Boolean);
+
+      const resolvedTarget = path.resolve(filePath);
+      if (isUncPath(resolvedTarget) || !fs.existsSync(resolvedTarget)) {
+        logger.warn('[Security] Blocked shell:openPath for missing/UNC target:', filePath);
         return false;
       }
+
+      const targetLstat = fs.lstatSync(resolvedTarget);
+      if (targetLstat.isSymbolicLink()) {
+        logger.warn('[Security] Blocked shell:openPath for symlink target:', filePath);
+        return false;
+      }
+
+      const realTarget = safeRealpath(resolvedTarget);
+      if (!realTarget || isUncPath(realTarget)) {
+        return false;
+      }
+
+      const isAllowed = rawRoots.some((root) => {
+        const realRoot = safeRealpath(root);
+        if (!realRoot) return false;
+        return isPathInsideDir(realTarget, realRoot);
+      });
+
+      if (!isAllowed) {
+        logger.warn('[Security] Blocked shell:openPath to unauthorized path:', filePath);
+        return false;
+      }
+
+      if (targetLstat.isFile()) {
+        shell.showItemInFolder(realTarget);
+        return true;
+      }
+      if (targetLstat.isDirectory()) {
+        const errMsg = await shell.openPath(realTarget);
+        return !errMsg;
+      }
+      return false;
+    } catch (err) {
+      console.error('shell:openPath error:', err);
+      return false;
     }
-    return false;
   });
 
   const TRUSTED_THUMBPRINTS = [
@@ -2208,15 +2897,26 @@ instanceLockPromise.then(() => {
   const verifyFileSignature = (filePath) => {
     return new Promise((resolve) => {
       if (process.platform !== 'win32') return resolve(true);
-      if (!filePath || !fs.existsSync(filePath)) {
+      if (!filePath || typeof filePath !== 'string' || !fs.existsSync(filePath)) {
         logger.warn(`Signature verification skipped: file does not exist: ${filePath}`);
         return resolve(false);
       }
-      const safePath = filePath.replace(/'/g, "''");
-      const psCommand = `$s = Get-AuthenticodeSignature -LiteralPath '${safePath}'; @{ status = [string]$s.Status; thumbprint = [string]$s.SignerCertificate.Thumbprint; subject = [string]$s.SignerCertificate.Subject } | ConvertTo-Json -Compress`;
-      child_process.exec(
-        `powershell -NoProfile -NonInteractive -Command "${psCommand}"`,
-        { timeout: 10000, windowsHide: true },
+      const psScript = [
+        '$p = $env:IH_VERIFY_FILE;',
+        'if (-not $p -or -not (Test-Path -LiteralPath $p -PathType Leaf)) { exit 1 }',
+        '$s = Get-AuthenticodeSignature -LiteralPath $p;',
+        '$cert = $s.SignerCertificate;',
+        '@{ status = [string]$s.Status; thumbprint = $(if ($cert) { [string]$cert.Thumbprint } else { "" }); subject = $(if ($cert) { [string]$cert.Subject } else { "" }) } | ConvertTo-Json -Compress'
+      ].join(' ');
+
+      child_process.execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', psScript],
+        {
+          timeout: 10000,
+          windowsHide: true,
+          env: { ...process.env, IH_VERIFY_FILE: filePath }
+        },
         (error, stdout) => {
           if (error) {
             logger.error(`Signature verification failed for ${filePath}:`, error.message);
@@ -2237,16 +2937,28 @@ instanceLockPromise.then(() => {
             return resolve(false);
           }
 
-          const isSignPathCert = status === 'Valid' && subject.toLowerCase().includes('signpath foundation');
-          const isValidTrustedLocal = status === 'Valid' && TRUSTED_THUMBPRINTS.includes(thumbprint);
-          const isTransitionLocalCert = TRUSTED_THUMBPRINTS.includes(thumbprint) && status !== 'HashMismatch' && status !== 'NotSigned';
+          // Extract exact CN= attribute from X.500 Subject
+          const cnMatch = subject.match(/(?:^|,\s*)CN=("[^"]+"|[^,]+)/i);
+          const cnValue = cnMatch ? cnMatch[1].replace(/^"|"$/g, '').trim().toLowerCase() : '';
+
+          const isSignPathCert =
+            status === 'Valid' &&
+            (cnValue === 'signpath foundation' ||
+              (subject.toLowerCase().includes('o=signpath foundation') &&
+                (cnValue.includes('industrial hub') || cnValue.includes('dmytro kondratenko') || cnValue.includes('kozhaki'))));
+
+          const isKnownThumbprint = Boolean(thumbprint) && TRUSTED_THUMBPRINTS.includes(thumbprint);
+          const isValidTrustedLocal = status === 'Valid' && isKnownThumbprint;
+          // For transitional self-signed certs in our explicit thumbprint whitelist, allow ONLY Valid or NotTrusted
+          // (strictly reject Revoked, HashMismatch, NotSigned, UnknownError, Incompatible, etc.)
+          const isTransitionLocalCert = isKnownThumbprint && status === 'NotTrusted';
 
           const isTrusted = isSignPathCert || isValidTrustedLocal || isTransitionLocalCert;
 
           if (!isTrusted) {
             logger.warn(`Untrusted signature for ${filePath}: status=${status}, thumbprint=${thumbprint}, subject=${subject}`);
           } else {
-            logger.info(`Verified signature for ${filePath}: status=${status}, thumbprint=${thumbprint}, subject=${subject} (Valid & Trusted)`);
+            logger.info(`Verified signature for ${filePath}: status=${status}, thumbprint=${thumbprint}, subject=${subject} (Trusted)`);
           }
           resolve(isTrusted);
         }
@@ -2254,36 +2966,84 @@ instanceLockPromise.then(() => {
     });
   };
 
-  ipcMain.handle('network:apply-exe-update', async (event, exeUrl, newVersion, applyImmediately = true, force = false) => {
+  const TRUSTED_RELEASE_URL_PREFIXES = [
+    'https://github.com/kozhaki-vik/industrial-hub/releases/',
+    'https://github.com/kozhaki-vik/industrial-hub-releases/releases/'
+  ];
+  const TRUSTED_REDIRECT_HOSTS = new Set([
+    'github.com',
+    'objects.githubusercontent.com',
+    'release-assets.githubusercontent.com',
+    'github-releases.githubusercontent.com'
+  ]);
+
+  function isAllowedInitialUpdateUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return false;
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:') return false;
+      if (TRUSTED_RELEASE_URL_PREFIXES.some((prefix) => parsed.href.startsWith(prefix))) {
+        return true;
+      }
+      if (
+        parsed.hostname === 'api.github.com' &&
+        (parsed.pathname.startsWith('/repos/kozhaki-vik/industrial-hub/releases/') ||
+          parsed.pathname.startsWith('/repos/kozhaki-vik/industrial-hub-releases/releases/'))
+      ) {
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  function isAllowedRedirectUpdateUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return false;
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:') return false;
+      const host = parsed.hostname.toLowerCase();
+      if (host === 'github.com') {
+        return TRUSTED_RELEASE_URL_PREFIXES.some((prefix) => parsed.href.startsWith(prefix));
+      }
+      return TRUSTED_REDIRECT_HOSTS.has(host);
+    } catch {}
+    return false;
+  }
+
+  handleSecureIpc('network:apply-exe-update', async (event, exeUrl, newVersion, applyImmediately = true, force = false) => {
     if (!newVersion || !/^\d+\.\d+\.\d+(-[a-zA-Z0-9.-]+)?$/.test(newVersion)) {
       throw new Error('Некорректный формат версии');
     }
 
-    const TRUSTED_PREFIXES = [
-      'https://github.com/kozhaki-vik/industrial-hub/',
-      'https://github.com/kozhaki-vik/industrial-hub-releases/',
-      'https://objects.githubusercontent.com/',
-      'https://release-assets.githubusercontent.com/'
-    ];
-    const isTrustedSource = exeUrl && (
-      TRUSTED_PREFIXES.some(prefix => exeUrl.startsWith(prefix)) ||
-      exeUrl.startsWith('https://api.github.com/') ||
-      /^https:\/\/([a-zA-Z0-9-]+\.)?githubusercontent\.com\//.test(exeUrl)
-    );
-    if (!isTrustedSource) {
+    if (!isAllowedInitialUpdateUrl(exeUrl)) {
+      logger.warn('[Updater] Blocked untrusted update source URL:', exeUrl);
       throw new Error('Недоверенный источник обновления');
     }
 
     const appPath = getRealAppPath();
     const appRootDir = getAppRootDir();
-    const tempExePath = path.join(os.tmpdir(), `ih_update_${newVersion}.exe`);
+    const stagingDir = path.join(appRootDir, '.staging');
+    fs.mkdirSync(stagingDir, { recursive: true });
+    const stagingReal = safeRealpath(stagingDir);
+    const rootReal = safeRealpath(appRootDir);
+    if (!stagingReal || !rootReal || !isPathInsideDir(stagingReal, rootReal)) {
+      throw new Error('Некорректный каталог загрузки обновлений');
+    }
+    const stagingExePath = path.join(stagingReal, `ih_update_${newVersion}_${crypto.randomBytes(8).toString('hex')}.exe`);
 
-    const downloadWithRedirects = (targetUrl, destPath, onProgress, maxRedirects = 5) => {
+    const downloadWithRedirects = (targetUrl, destPath, onProgress, maxRedirects = 5, isInitial = true) => {
       return new Promise((resolve, reject) => {
         if (maxRedirects <= 0) return reject(new Error('Too many HTTP redirects'));
-        
+
+        const urlOk = isInitial ? isAllowedInitialUpdateUrl(targetUrl) : isAllowedRedirectUpdateUrl(targetUrl);
+        if (!urlOk) {
+          return reject(new Error('Недоверенный URL редиректа обновления'));
+        }
+
         const parsed = new URL(targetUrl);
-        const lib = parsed.protocol === 'https:' ? https : http;
+        if (parsed.protocol !== 'https:') {
+          return reject(new Error('Разрешены только HTTPS-источники обновлений'));
+        }
 
         const options = {
           rejectUnauthorized: true,
@@ -2292,22 +3052,26 @@ instanceLockPromise.then(() => {
           }
         };
 
-        const req = lib.get(targetUrl, options, (res) => {
+        const req = https.get(parsed.href, options, (res) => {
           if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-            let redirectUrl = res.headers.location;
-            if (redirectUrl.startsWith('/')) {
-              redirectUrl = `${parsed.protocol}//${parsed.host}${redirectUrl}`;
+            res.resume();
+            let redirectUrl;
+            try {
+              redirectUrl = new URL(res.headers.location, parsed.href).href;
+            } catch {
+              return reject(new Error('Некорректный URL редиректа'));
             }
-            return downloadWithRedirects(redirectUrl, destPath, onProgress, maxRedirects - 1).then(resolve).catch(reject);
+            return downloadWithRedirects(redirectUrl, destPath, onProgress, maxRedirects - 1, false).then(resolve).catch(reject);
           }
 
           if (res.statusCode !== 200) {
+            res.resume();
             return reject(new Error(`HTTP Error: ${res.statusCode}`));
           }
 
           const totalBytes = parseInt(res.headers['content-length'] || '0', 10);
           let downloadedBytes = 0;
-          const fileStream = fs.createWriteStream(destPath);
+          const fileStream = fs.createWriteStream(destPath, { flags: 'wx', mode: 0o600 });
 
           res.on('data', (chunk) => {
             downloadedBytes += chunk.length;
@@ -2316,8 +3080,7 @@ instanceLockPromise.then(() => {
 
           res.pipe(fileStream);
           fileStream.on('finish', () => {
-            fileStream.close();
-            resolve();
+            fileStream.close(() => resolve());
           });
           fileStream.on('error', reject);
         });
@@ -2338,7 +3101,7 @@ instanceLockPromise.then(() => {
         currentFile: 'app.exe'
       });
 
-      await downloadWithRedirects(exeUrl, tempExePath, (downloadedBytes, totalBytes) => {
+      await downloadWithRedirects(exeUrl, stagingExePath, (downloadedBytes, totalBytes) => {
         if (!event.sender.isDestroyed()) {
           event.sender.send('update-progress', {
             status: 'downloading',
@@ -2349,39 +3112,48 @@ instanceLockPromise.then(() => {
         }
       });
 
-      const isValidSignature = await verifyFileSignature(tempExePath);
-      if (!isValidSignature) {
-        fs.unlinkSync(tempExePath);
-        throw new Error('Невалидная подпись исполняемого файла');
-      }
-
       event.sender.send('update-progress', {
         status: 'extracting',
         downloadedBytes: 100,
         totalBytes: 100,
-        currentFile: 'Применение обновления...'
+        currentFile: 'Проверка подписи и применение обновления...'
       });
 
       if (!force && newVersion === app.getVersion()) {
+        try { if (fs.existsSync(stagingExePath)) fs.unlinkSync(stagingExePath); } catch {}
         throw new Error(`Скачанный файл имеет ту же версию (${newVersion}), что и запущена.`);
       }
 
-      const sameDir = path.resolve(appRootDir, `app-${newVersion}`) === path.resolve(appPath);
-      const newAppDir = sameDir 
-        ? path.join(appRootDir, `app-${newVersion}-reinstall-${Date.now()}`)
-        : path.join(appRootDir, `app-${newVersion}`);
+      const sameDir = path.resolve(rootReal, `app-${newVersion}`) === path.resolve(appPath);
+      const newAppDirName = sameDir
+        ? `app-${newVersion}-reinstall-${Date.now()}`
+        : `app-${newVersion}`;
+      const newAppDir = path.join(rootReal, newAppDirName);
       const exeName = 'Industrial Hub.exe';
       const targetExePath = path.join(newAppDir, exeName);
 
       if (fs.existsSync(newAppDir) && !sameDir) {
-        fs.rmSync(newAppDir, { recursive: true, force: true });
+        const existingStat = fs.lstatSync(newAppDir);
+        if (!existingStat.isSymbolicLink() && isPathInsideDir(newAppDir, rootReal)) {
+          fs.rmSync(newAppDir, { recursive: true, force: true });
+        }
       }
       fs.mkdirSync(newAppDir, { recursive: true });
 
-      fs.copyFileSync(tempExePath, targetExePath);
       try {
-        fs.unlinkSync(tempExePath);
-      } catch {}
+        fs.renameSync(stagingExePath, targetExePath);
+      } catch {
+        fs.copyFileSync(stagingExePath, targetExePath);
+        try { fs.unlinkSync(stagingExePath); } catch {}
+      }
+
+      // Verify Authenticode signature directly on the final targetExePath immediately before execution / deferral
+      const isValidSignature = await verifyFileSignature(targetExePath);
+      if (!isValidSignature) {
+        try { if (fs.existsSync(targetExePath)) fs.unlinkSync(targetExePath); } catch {}
+        try { if (fs.existsSync(newAppDir)) fs.rmSync(newAppDir, { recursive: true, force: true }); } catch {}
+        throw new Error('Невалидная подпись исполняемого файла');
+      }
 
       try {
         const lastUpdateFile = path.join(app.getPath('userData'), 'last_update.json');
@@ -2404,7 +3176,14 @@ instanceLockPromise.then(() => {
       }
 
       if (!applyImmediately) {
-        return { success: true, updated: 1, total: 1, requiresRestart: true, deferredRestart: true, restartPayload: { targetExePath, newAppDir, appPath } };
+        // Store pending restart payload strictly inside main-process memory (never trust renderer paths)
+        pendingRestartPayload = {
+          targetExePath,
+          newAppDir,
+          appPath,
+          version: newVersion
+        };
+        return { success: true, updated: 1, total: 1, requiresRestart: true, deferredRestart: true, restartPayload: { version: newVersion, ready: true } };
       }
 
       const child = child_process.spawn(targetExePath, [
@@ -2429,38 +3208,65 @@ instanceLockPromise.then(() => {
       return { success: true, updated: 1, total: 1, requiresRestart: true };
     } catch (err) {
       console.error('Failed to apply EXE update in main:', err);
-      event.sender.send('update-progress', { status: 'error', error: err.message });
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('update-progress', { status: 'error', error: err.message });
+      }
       return { success: false, error: err.message };
+    } finally {
+      try {
+        if (fs.existsSync(stagingExePath)) {
+          fs.unlinkSync(stagingExePath);
+        }
+      } catch {}
     }
   });
 
-  ipcMain.handle('network:apply-deferred-update', async (event, restartPayload) => {
-    if (!restartPayload || !restartPayload.targetExePath) return false;
-    const safePath = path.resolve(restartPayload.targetExePath);
-    if (!safePath.toLowerCase().endsWith('.exe') || !fs.existsSync(safePath)) {
-      console.error('Blocked invalid executable execution:', safePath);
+  handleSecureIpc('network:apply-deferred-update', async () => {
+    // Strictly use main-process in-memory pendingRestartPayload; ignore any paths supplied by renderer
+    const payload = pendingRestartPayload;
+    if (!payload || !payload.targetExePath || !payload.newAppDir) {
+      logger.warn('[Updater] apply-deferred-update called with no trusted pending update in memory');
       return false;
     }
 
-    const isSigValid = await verifyFileSignature(safePath);
+    const rootReal = safeRealpath(getAppRootDir());
+    const targetReal = safeRealpath(payload.targetExePath);
+    const dirReal = safeRealpath(payload.newAppDir);
+
+    if (
+      !rootReal ||
+      !targetReal ||
+      !dirReal ||
+      !targetReal.toLowerCase().endsWith('.exe') ||
+      !isPathInsideDir(dirReal, rootReal) ||
+      !isPathInsideDir(targetReal, dirReal) ||
+      !APP_VERSION_DIR_RE.test(path.basename(dirReal))
+    ) {
+      logger.error('[Updater] Blocked invalid deferred update paths outside app root');
+      pendingRestartPayload = null;
+      return false;
+    }
+
+    const isSigValid = await verifyFileSignature(targetReal);
     if (!isSigValid) {
-      logger.error('Blocked deferred execution of unverified update binary:', safePath);
-      try { if (fs.existsSync(safePath)) fs.unlinkSync(safePath); } catch {}
+      logger.error('Blocked deferred execution of unverified update binary:', targetReal);
+      pendingRestartPayload = null;
       return false;
     }
 
     try {
-      updateApplicationShortcuts(restartPayload.targetExePath, restartPayload.newAppDir);
-      const child = child_process.spawn(restartPayload.targetExePath, [
+      pendingRestartPayload = null;
+      updateApplicationShortcuts(targetReal, dirReal);
+      const child = child_process.spawn(targetReal, [
         `--cleanup-pid=${process.pid}`,
-        `--cleanup-dir=${restartPayload.appPath}`
+        `--cleanup-dir=${payload.appPath}`
       ], {
         detached: true,
         stdio: 'ignore',
-        cwd: restartPayload.newAppDir
+        cwd: dirReal
       });
       child.unref();
-      
+
       try { accountManager?.destroy(); } catch {}
       try { batteryManager?.destroy(); } catch {}
       try { seasonalOverlayManager?.destroy(); } catch {}
@@ -2476,12 +3282,12 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('app:reportError', (event, errorDetails) => {
+  handleSecureIpc('app:reportError', (_event, errorDetails) => {
     logger.error('Reported from renderer:', errorDetails);
     sendCrashReport(errorDetails);
   });
 
-  ipcMain.handle('app:getAutoStart', () => {
+  handleSecureIpc('app:getAutoStart', () => {
     try {
       const stableExe = getStableLauncherExePath();
       const settings = app.getLoginItemSettings({ path: stableExe, args: ['--autostart'] });
@@ -2496,7 +3302,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('app:setAutoStart', (_event, enabled) => {
+  handleSecureIpc('app:setAutoStart', (_event, enabled) => {
     try {
       const stableExe = getStableLauncherExePath();
       if (!stableExe || stableExe.toLowerCase().includes('\\temp\\') || stableExe.toLowerCase().includes('/temp/')) {
@@ -2510,13 +3316,13 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('app:getStartMinimizedToTray', () => store.get('startMinimizedToTray', true));
-  ipcMain.handle('app:setStartMinimizedToTray', (e, val) => {
+  handleSecureIpc('app:getStartMinimizedToTray', () => store.get('startMinimizedToTray', true));
+  handleSecureIpc('app:setStartMinimizedToTray', (_e, val) => {
     store.set('startMinimizedToTray', !!val);
     return true;
   });
 
-  ipcMain.handle('logs:openFolder', async () => {
+  handleSecureIpc('logs:openFolder', async () => {
     try {
       const { logDir } = logger.getLogPaths();
       if (fs.existsSync(logDir)) {
@@ -2529,7 +3335,7 @@ instanceLockPromise.then(() => {
     return false;
   });
 
-  ipcMain.handle('logs:getRecent', () => {
+  handleSecureIpc('logs:getRecent', () => {
     return logger.getRecentLogs(150);
   });
 
@@ -2540,7 +3346,7 @@ instanceLockPromise.then(() => {
     iconPath: path.join(__dirname, 'icon.png')
   });
 
-  ipcMain.handle('overlay:showNotification', async (_event, payload) => {
+  handleSecureIpc('overlay:showNotification', async (_event, payload) => {
     try {
       if (!overlayManager) {
         return { success: false, error: 'Overlay manager is not initialized' };
@@ -2552,7 +3358,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('overlay:test', async (_event, options) => {
+  handleSecureIpc('overlay:test', async (_event, options) => {
     try {
       if (!overlayManager) {
         return { success: false, error: 'Overlay manager is not initialized' };
@@ -2573,11 +3379,11 @@ instanceLockPromise.then(() => {
   });
   powerOutageMonitor.start();
 
-  ipcMain.handle('powerOutages:getConfig', () => {
+  handleSecureIpc('powerOutages:getConfig', () => {
     return powerOutageMonitor ? powerOutageMonitor.getConfig() : null;
   });
 
-  ipcMain.handle('powerOutages:updateConfig', (_event, patch) => {
+  handleSecureIpc('powerOutages:updateConfig', (_event, patch) => {
     try {
       if (!powerOutageMonitor) {
         return { success: false, error: 'PowerOutageMonitor is not initialized' };
@@ -2590,18 +3396,18 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('powerOutages:getStatus', () => {
+  handleSecureIpc('powerOutages:getStatus', () => {
     return powerOutageMonitor ? powerOutageMonitor.getStatus() : { running: false };
   });
 
-  ipcMain.handle('powerOutages:checkNow', async () => {
+  handleSecureIpc('powerOutages:checkNow', async () => {
     if (!powerOutageMonitor) {
       return { success: false, error: 'PowerOutageMonitor is not initialized' };
     }
     return await powerOutageMonitor.pollNow({ force: true });
   });
 
-  ipcMain.handle('powerOutages:testOverlay', () => {
+  handleSecureIpc('powerOutages:testOverlay', () => {
     try {
       if (!powerOutageMonitor) {
         return { success: false, error: 'PowerOutageMonitor is not initialized' };
@@ -2620,6 +3426,7 @@ instanceLockPromise.then(() => {
     overlayManager,
     getMainWindow: () => mainWindow,
     getHelperPath: getBatteryHelperPath,
+    getRustPath: resolveEffectiveRustPath,
     openBatteryTab: (deviceId) => {
       restoreAndShowMainWindow();
       if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
@@ -2629,24 +3436,24 @@ instanceLockPromise.then(() => {
   });
   batteryManager.start();
 
-  ipcMain.handle('battery:getDevices', () => {
+  handleSecureIpc('battery:getDevices', () => {
     return batteryManager
       ? batteryManager.getDevices()
       : { devices: [], lastUpdatedAt: null, isScanning: false, lastError: null };
   });
 
-  ipcMain.handle('battery:refresh', async () => {
+  handleSecureIpc('battery:refresh', async () => {
     if (!batteryManager) {
       return { devices: [], lastUpdatedAt: null, isScanning: false, lastError: 'BatteryManager is not initialized' };
     }
     return await batteryManager.refresh();
   });
 
-  ipcMain.handle('battery:getSettings', () => {
+  handleSecureIpc('battery:getSettings', () => {
     return batteryManager ? batteryManager.getSettings() : null;
   });
 
-  ipcMain.handle('battery:updateSettings', (_event, patch) => {
+  handleSecureIpc('battery:updateSettings', (_event, patch) => {
     try {
       if (!batteryManager) {
         return { success: false, error: 'BatteryManager is not initialized' };
@@ -2659,7 +3466,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('battery:testOverlay', (_event, options) => {
+  handleSecureIpc('battery:testOverlay', (_event, options) => {
     try {
       if (!batteryManager) {
         return { success: false, error: 'BatteryManager is not initialized' };
@@ -2671,7 +3478,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('battery:getDiagnostics', async () => {
+  handleSecureIpc('battery:getDiagnostics', async () => {
     try {
       if (!batteryManager) {
         return { success: false, error: 'BatteryManager is not initialized' };
@@ -2693,11 +3500,11 @@ instanceLockPromise.then(() => {
   });
   seasonalOverlayManager.start();
 
-  ipcMain.handle('seasonal:getSettings', () => {
+  handleSecureIpc('seasonal:getSettings', () => {
     return seasonalOverlayManager ? seasonalOverlayManager.getSettings() : null;
   });
 
-  ipcMain.handle('seasonal:updateSettings', (_event, patch) => {
+  handleSecureIpc('seasonal:updateSettings', (_event, patch) => {
     try {
       if (!seasonalOverlayManager) {
         return { success: false, error: 'SeasonalOverlayManager is not initialized' };
@@ -2710,17 +3517,17 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('seasonal:getStatus', () => {
+  handleSecureIpc('seasonal:getStatus', () => {
     return seasonalOverlayManager ? seasonalOverlayManager.getStatus() : null;
   });
 
-  ipcMain.handle('seasonal:clearSnowdrifts', () => {
+  handleSecureIpc('seasonal:clearSnowdrifts', () => {
     return seasonalOverlayManager
       ? seasonalOverlayManager.clearSnowdrifts()
       : { success: false, error: 'SeasonalOverlayManager is not initialized' };
   });
 
-  ipcMain.handle('seasonal:testFireworks', async () => {
+  handleSecureIpc('seasonal:testFireworks', async () => {
     try {
       if (!seasonalOverlayManager) {
         return { success: false, error: 'SeasonalOverlayManager is not initialized' };
@@ -2732,13 +3539,13 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('seasonal:stopFireworks', () => {
+  handleSecureIpc('seasonal:stopFireworks', () => {
     return seasonalOverlayManager
       ? seasonalOverlayManager.stopFireworks()
       : { success: false, error: 'SeasonalOverlayManager is not initialized' };
   });
 
-  ipcMain.handle('seasonal:startPreview', async (_event, effect) => {
+  handleSecureIpc('seasonal:startPreview', async (_event, effect) => {
     try {
       if (!seasonalOverlayManager) {
         return { success: false, error: 'SeasonalOverlayManager is not initialized' };
@@ -2750,7 +3557,7 @@ instanceLockPromise.then(() => {
     }
   });
 
-  ipcMain.handle('seasonal:stopPreview', () => {
+  handleSecureIpc('seasonal:stopPreview', () => {
     return seasonalOverlayManager
       ? seasonalOverlayManager.stopPreview()
       : { success: false, error: 'SeasonalOverlayManager is not initialized' };
@@ -2766,43 +3573,43 @@ instanceLockPromise.then(() => {
     restoreAndShowMainWindow
   });
 
-  ipcMain.handle('account:getSession', async () => {
+  handleSecureIpc('account:getSession', async () => {
     return accountManager ? await accountManager.getSession() : { success: true, authenticated: false, user: null };
   });
 
-  ipcMain.handle('account:getProviders', async () => {
+  handleSecureIpc('account:getProviders', async () => {
     return accountManager ? await accountManager.getProviders() : { success: false, providers: { local: true, google: { enabled: false }, discord: { enabled: false } } };
   });
 
-  ipcMain.handle('account:login', async (_event, payload) => {
+  handleSecureIpc('account:login', async (_event, payload) => {
     return accountManager ? await accountManager.login(payload || {}) : { success: false, error: 'AccountManager not initialized' };
   });
 
-  ipcMain.handle('account:register', async (_event, payload) => {
+  handleSecureIpc('account:register', async (_event, payload) => {
     return accountManager ? await accountManager.register(payload || {}) : { success: false, error: 'AccountManager not initialized' };
   });
 
-  ipcMain.handle('account:startOAuth', async (_event, provider) => {
+  handleSecureIpc('account:startOAuth', async (_event, provider) => {
     return accountManager ? await accountManager.startOAuth(provider) : { success: false, error: 'AccountManager not initialized' };
   });
 
-  ipcMain.handle('account:cancelOAuth', () => {
+  handleSecureIpc('account:cancelOAuth', () => {
     return accountManager ? accountManager.cancelOAuth() : { success: true };
   });
 
-  ipcMain.handle('account:logout', async () => {
+  handleSecureIpc('account:logout', async () => {
     return accountManager ? await accountManager.logout() : { success: true };
   });
 
-  ipcMain.handle('account:getCloudConveyors', async () => {
+  handleSecureIpc('account:getCloudConveyors', async () => {
     return accountManager ? await accountManager.getCloudConveyors() : { success: false, error: 'AccountManager not initialized' };
   });
 
-  ipcMain.handle('account:saveCloudConveyors', async (_event, payload) => {
+  handleSecureIpc('account:saveCloudConveyors', async (_event, payload) => {
     return accountManager ? await accountManager.saveCloudConveyors(payload || {}) : { success: false, error: 'AccountManager not initialized' };
   });
 
-  ipcMain.handle('account:openWebCabinet', async () => {
+  handleSecureIpc('account:openWebCabinet', async () => {
     return accountManager ? await accountManager.openWebCabinet() : { success: false, error: 'AccountManager not initialized' };
   });
 

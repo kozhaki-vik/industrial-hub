@@ -291,7 +291,7 @@ export default function VoiceTab() {
                   <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-xs font-bold cursor-default text-slate-600 dark:text-slate-300 select-none">
                     ?
                   </div>
-                  <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-72 p-3 bg-slate-800 text-slate-100 text-xs rounded-xl shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 pointer-events-none leading-relaxed">
+                  <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-72 p-3 bg-slate-800 text-slate-100 text-xs rounded-xl shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-opacity z-50 pointer-events-none leading-relaxed">
                     {t('clan_voice_desc')}
                     <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 w-2 h-2 bg-slate-800 rotate-45"></div>
                   </div>
@@ -302,7 +302,7 @@ export default function VoiceTab() {
               type="button"
               onClick={handleAutoSetupDynamicVoice}
               disabled={voiceActionLoading}
-              className="flex items-center gap-2 px-3.5 py-2 bg-white dark:bg-slate-800 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-800/80 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:border-orange-300 dark:hover:border-orange-700 rounded-xl text-xs font-semibold shadow-sm hover:shadow transition-all duration-200 shrink-0 cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-2 px-3.5 py-2 bg-white dark:bg-slate-800 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-800/80 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:border-orange-300 dark:hover:border-orange-700 rounded-xl text-xs font-semibold shadow-sm hover:shadow transition-[background-color,border-color,box-shadow] duration-200 shrink-0 cursor-pointer disabled:opacity-50"
             >
               <Sparkles className="w-4 h-4 text-orange-500 shrink-0" />
               <span>{voiceActionLoading ? 'Создание...' : t('clan_voice_auto_setup_btn')}</span>

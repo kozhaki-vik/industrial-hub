@@ -343,7 +343,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
   const limitReached = selectedItems.length >= maxLimit;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center pt-16 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200" onMouseDown={(e) => {
+    <div className="fixed inset-0 z-50 flex items-center justify-center pt-16 bg-slate-900/75 animate-in fade-in duration-200" onMouseDown={(e) => {
       if (e.target === e.currentTarget) onClose();
     }}>
       <div className="flex flex-col bg-white dark:bg-slate-900 border-x border-b border-slate-200 dark:border-slate-800 rounded-b-2xl max-w-6xl w-full h-full max-h-[85vh] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
@@ -355,7 +355,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('convEditorTitle')}</h2>
               <div className="group relative">
                 <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-xs font-bold cursor-default text-slate-600 dark:text-slate-300">?</div>
-                <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-64 p-3 bg-slate-800 text-slate-100 text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 text-center font-normal">
+                <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-64 p-3 bg-slate-800 text-slate-100 text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-opacity z-50 text-center font-normal">
                   {t('convEditorHintText')}
                   <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-slate-800 rotate-45"></div>
                 </div>
@@ -364,7 +364,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
             <input 
               ref={titleInputRef}
               type="text" 
-              className={`px-3 py-2 bg-white dark:bg-slate-900 border rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none w-64 transition-all duration-300 ${highlightTitleError ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.5)] bg-red-50 dark:bg-red-900/20' : 'border-slate-300 dark:border-slate-700 focus:border-orange-500 focus:ring-1 focus:ring-orange-500'}`}
+              className={`px-3 py-2 bg-white dark:bg-slate-900 border rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none w-64 transition-[border-color,background-color,box-shadow] duration-300 ${highlightTitleError ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.5)] bg-red-50 dark:bg-red-900/20' : 'border-slate-300 dark:border-slate-700 focus:border-orange-500 focus:ring-1 focus:ring-orange-500'}`}
               placeholder={t('convTitlePlaceholder')} 
               value={title} 
               onChange={e => setTitle(e.target.value)} 
@@ -397,13 +397,13 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
                   <div 
                     ref={provided.innerRef}
                     {...provided.droppableProps}
-                    className={`absolute inset-0 flex items-center justify-center bg-slate-900/40 dark:bg-slate-100/10 backdrop-blur-sm transition-opacity duration-200 ${
+                    className={`absolute inset-0 flex items-center justify-center bg-slate-900/55 dark:bg-slate-950/60 transition-opacity duration-200 ${
                       isReordering 
                         ? 'opacity-100 z-10 pointer-events-auto ' + (snapshot.isDraggingOver ? 'bg-red-900/30 dark:bg-red-900/30' : '') 
                         : 'opacity-0 -z-10 pointer-events-none'
                     }`}
                   >
-                    <Trash2 className={`text-red-500 transition-all ${snapshot.isDraggingOver ? 'w-24 h-24 drop-shadow-xl' : 'w-16 h-16 opacity-50'}`} />
+                    <Trash2 className={`text-red-500 transition-[width,height,opacity] ${snapshot.isDraggingOver ? 'w-24 h-24 drop-shadow-xl' : 'w-16 h-16 opacity-50'}`} />
                     <div style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}>{provided.placeholder}</div>
                   </div>
                 )}
@@ -413,7 +413,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
                 <Search className="w-4 h-4 absolute left-7 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input 
                   type="text" 
-                  className="w-full pl-9 pr-4 py-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
+                  className="w-full pl-9 pr-4 py-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-colors"
                   placeholder={t('convSearchItem') || "Search items..."} 
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
@@ -466,10 +466,10 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
                                   ref={provided.innerRef}
                                   {...provided.draggableProps}
                                   {...provided.dragHandleProps}
-                                  className={`relative group bg-slate-50 dark:bg-slate-950 border rounded-xl p-3 flex flex-col items-center gap-2 transition-all ${snapshot.isDragging ? 'border-orange-500 scale-[1.05] shadow-xl shadow-orange-500/20 z-50' : 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'}`}
+                                  className={`relative group bg-slate-50 dark:bg-slate-950 border rounded-xl p-3 flex flex-col items-center gap-2 transition-[border-color,box-shadow,transform] ${snapshot.isDragging ? 'border-orange-500 scale-[1.05] shadow-xl shadow-orange-500/20 z-50' : 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'}`}
                                   style={provided.draggableProps.style}
                                 >
-                                  <button className="absolute -top-2 -right-2 w-6 h-6 bg-red-100 hover:bg-red-500 text-red-600 hover:text-white dark:bg-slate-800 dark:hover:bg-red-500 dark:text-red-400 dark:hover:text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all shadow-sm border border-red-200 dark:border-slate-700" onClick={() => removeItem(selItem.itemShortname)}>
+                                  <button className="absolute -top-2 -right-2 w-6 h-6 bg-red-100 hover:bg-red-500 text-red-600 hover:text-white dark:bg-slate-800 dark:hover:bg-red-500 dark:text-red-400 dark:hover:text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-[opacity,background-color,color] shadow-sm border border-red-200 dark:border-slate-700" onClick={() => removeItem(selItem.itemShortname)}>
                                     <X size={12} strokeWidth={3} />
                                   </button>
                                   <div className="w-16 h-16 bg-white dark:bg-slate-900 rounded-lg p-0.5 shadow-sm border border-slate-100 dark:border-slate-800 flex items-center justify-center">

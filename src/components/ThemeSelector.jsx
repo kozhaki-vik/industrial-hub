@@ -63,7 +63,7 @@ export default function ThemeSelector({
               key={item.id}
               type="button"
               onClick={() => onChange(item.id)}
-              className={`group relative text-left p-4 rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden ${
+              className={`group relative text-left p-4 rounded-2xl border transition-colors duration-200 cursor-pointer flex flex-col justify-between overflow-hidden ${
                 isSelected
                   ? 'border-orange-500 bg-orange-500/10 ring-2 ring-orange-500/20 shadow-sm'
                   : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50/60 dark:bg-slate-900/50 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'
@@ -89,7 +89,7 @@ export default function ThemeSelector({
                 </svg>
 
                 {/* Accent Color Badge */}
-                <div className="absolute bottom-2 right-2 flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/50 backdrop-blur-xs border border-white/10 shadow-xs">
+                <div className="absolute bottom-2 right-2 flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/75 border border-white/10 shadow-xs">
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0 shadow-xs"
                     style={{ backgroundColor: item.accentColor }}
@@ -144,7 +144,7 @@ export default function ThemeSelector({
                 onChange('custom');
               }
             }}
-            className={`group relative text-left p-4 rounded-2xl border transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden ${
+            className={`group relative text-left p-4 rounded-2xl border transition-colors duration-200 cursor-pointer flex flex-col justify-between overflow-hidden ${
               value === 'custom'
                 ? 'border-orange-500 bg-orange-500/10 ring-2 ring-orange-500/20 shadow-sm'
                 : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50/60 dark:bg-slate-900/50 hover:bg-slate-100/60 dark:hover:bg-slate-800/40'
@@ -167,7 +167,7 @@ export default function ThemeSelector({
               </svg>
 
               {/* Accent Color Badge */}
-              <div className="absolute bottom-2 left-2 flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/60 backdrop-blur-xs border border-white/10 shadow-xs">
+              <div className="absolute bottom-2 left-2 flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/75 border border-white/10 shadow-xs">
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0 shadow-xs"
                   style={{ backgroundColor: customTheme.accent }}
@@ -184,7 +184,7 @@ export default function ThemeSelector({
                   e.stopPropagation();
                   setIsCustomModalOpen(true);
                 }}
-                className="absolute top-2 right-2 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/70 hover:bg-orange-500 text-white backdrop-blur-sm border border-white/20 shadow-sm text-xs font-semibold transition-all hover:scale-105 cursor-pointer z-10"
+                className="absolute top-2 right-2 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/80 hover:bg-orange-500 text-white border border-white/20 shadow-sm text-xs font-semibold transition-[background-color,transform] hover:scale-105 cursor-pointer z-10"
                 title={t('theme_custom_edit', 'Настроить цвета')}
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -229,11 +229,11 @@ export default function ThemeSelector({
           <button
             type="button"
             onClick={() => setIsCustomModalOpen(true)}
-            className="group relative text-left p-4 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700/80 hover:border-orange-500 dark:hover:border-orange-500/80 bg-slate-50/40 dark:bg-slate-900/30 hover:bg-orange-500/5 transition-all duration-200 cursor-pointer flex flex-col justify-between overflow-hidden"
+            className="group relative text-left p-4 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700/80 hover:border-orange-500 dark:hover:border-orange-500/80 bg-slate-50/40 dark:bg-slate-900/30 hover:bg-orange-500/5 transition-colors duration-200 cursor-pointer flex flex-col justify-between overflow-hidden"
           >
             {/* Visual Placeholder Box */}
             <div className="relative w-full h-18 sm:h-20 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 flex flex-col items-center justify-center gap-1.5 mb-3 bg-slate-100/50 dark:bg-slate-950/40 group-hover:bg-orange-500/10 group-hover:border-orange-500/40 transition-colors">
-              <Plus className="w-5 h-5 text-slate-400 dark:text-slate-500 group-hover:text-orange-500 group-hover:scale-110 transition-all" />
+              <Plus className="w-5 h-5 text-slate-400 dark:text-slate-500 group-hover:text-orange-500 group-hover:scale-110 transition-[color,transform]" />
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 group-hover:text-orange-500 transition-colors">
                 {t('theme_custom_create_label', 'Создать палитру')}
               </span>

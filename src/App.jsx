@@ -16,7 +16,6 @@ import { autoDetectRustPath } from './services/rustPath';
 import Conveyors from './views/Conveyors';
 import Gamma from './views/Gamma';
 import Graphics from './views/Graphics';
-import Servers from './views/Servers';
 import Binds from './views/Binds';
 import Developer from './views/Developer';
 import ClanManager from './views/ClanManager';
@@ -77,7 +76,7 @@ function AppMain() {
           <Route path="/monuments" element={<Navigate to="/" replace />} />
           <Route path="/electricity" element={<Electricity />} />
           <Route path="/graphics" element={<Graphics />} />
-          <Route path="/servers" element={<Servers />} />
+          <Route path="/servers" element={<Navigate to="/" replace />} />
           <Route path="/binds" element={<Binds />} />
           <Route path="/developer" element={<Developer />} />
           <Route path="/gamma" element={<Gamma />} />
@@ -105,6 +104,36 @@ function App() {
     if (savedLang) {
       setConfigKey('language', savedLang);
     }
+  }, []);
+
+  // Sync Electron window visibility/drag/resize state directly to <html> classes (zero React re-renders)
+  useEffect(() => {
+    const root = document.documentElement;
+    let hostPaused = false;
+
+    const applyPausedClass = () => {
+      root.classList.toggle('window-paused', document.hidden || hostPaused);
+    };
+
+    const handleVisibilityChange = () => {
+      applyPausedClass();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    applyPausedClass();
+
+    const unsubPerf = window.electronAPI?.app?.onPerfState?.((state) => {
+      if (!state || typeof state !== 'object') return;
+      root.classList.toggle('window-interacting', Boolean(state.interacting));
+      hostPaused = Boolean(state.minimized || state.visible === false);
+      applyPausedClass();
+    });
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (typeof unsubPerf === 'function') unsubPerf();
+      root.classList.remove('window-paused', 'window-interacting');
+    };
   }, []);
 
   const checkRustPath = async () => {

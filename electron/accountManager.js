@@ -20,6 +20,7 @@ export class AccountManager {
 
     this._oauthTimer = null;
     this._oauthRunId = 0;
+    this._memorySession = null;
   }
 
   _logInfo(msg, ...args) {
@@ -49,24 +50,27 @@ export class AccountManager {
   }
 
   _readStoredRecord() {
+    if (this._memorySession && this._memorySession.token) {
+      return { ...this._memorySession };
+    }
     try {
       if (!fs.existsSync(this.sessionFilePath)) return null;
       const raw = fs.readFileSync(this.sessionFilePath, 'utf8');
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object' || !parsed.token) return null;
 
-      let token = null;
-      if (parsed.enc === 'dpapi') {
-        if (this.safeStorage && this.safeStorage.isEncryptionAvailable()) {
-          token = this.safeStorage.decryptString(Buffer.from(parsed.token, 'base64'));
-        } else {
-          this._logWarn('safeStorage unavailable while decrypting DPAPI session token');
-          return null;
-        }
-      } else if (parsed.enc === 'b64') {
-        token = Buffer.from(parsed.token, 'base64').toString('utf8');
+      if (parsed.enc !== 'dpapi') {
+        this._logWarn('Rejected legacy non-DPAPI session file; clearing insecure session');
+        try { fs.unlinkSync(this.sessionFilePath); } catch {}
+        return null;
       }
 
+      if (!this.safeStorage || !this.safeStorage.isEncryptionAvailable()) {
+        this._logWarn('safeStorage unavailable while decrypting DPAPI session token');
+        return null;
+      }
+
+      const token = this.safeStorage.decryptString(Buffer.from(parsed.token, 'base64'));
       if (!token || typeof token !== 'string') return null;
       return {
         token,
@@ -82,30 +86,38 @@ export class AccountManager {
   _writeStoredRecord(rawToken, user) {
     try {
       if (!rawToken || typeof rawToken !== 'string') return false;
+
+      if (!this.safeStorage || !this.safeStorage.isEncryptionAvailable()) {
+        this._logWarn('safeStorage encryption is unavailable; keeping session token in memory only (not persisted to disk)');
+        this._memorySession = {
+          token: rawToken,
+          user: user || null,
+          savedAt: Date.now()
+        };
+        try {
+          if (fs.existsSync(this.sessionFilePath)) {
+            fs.unlinkSync(this.sessionFilePath);
+          }
+        } catch {}
+        return true;
+      }
+
       const dir = path.dirname(this.sessionFilePath);
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
 
-      let enc = 'b64';
-      let encodedToken;
-      if (this.safeStorage && this.safeStorage.isEncryptionAvailable()) {
-        enc = 'dpapi';
-        encodedToken = this.safeStorage.encryptString(rawToken).toString('base64');
-      } else {
-        this._logWarn('safeStorage encryption is unavailable; falling back to base64 storage');
-        encodedToken = Buffer.from(rawToken, 'utf8').toString('base64');
-      }
-
+      const encodedToken = this.safeStorage.encryptString(rawToken).toString('base64');
       const payload = {
         v: 1,
-        enc,
+        enc: 'dpapi',
         token: encodedToken,
         user: user || null,
         savedAt: Date.now()
       };
 
       fs.writeFileSync(this.sessionFilePath, JSON.stringify(payload), { encoding: 'utf8', mode: 0o600 });
+      this._memorySession = null;
       return true;
     } catch (err) {
       this._logError('Failed to persist encrypted session:', err?.message || err);
@@ -115,6 +127,7 @@ export class AccountManager {
 
   clearStoredSession() {
     this.cancelOAuth();
+    this._memorySession = null;
     try {
       if (fs.existsSync(this.sessionFilePath)) {
         fs.unlinkSync(this.sessionFilePath);

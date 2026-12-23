@@ -59,10 +59,10 @@ export default function Servers() {
         <button 
           type="button"
           onClick={() => navigate('/')} 
-          className="group p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-orange-400/60 dark:hover:border-orange-500/50 shadow-xs hover:shadow-sm active:scale-95 transition-all cursor-pointer"
+          className="group p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-orange-400/60 dark:hover:border-orange-500/50 shadow-xs hover:shadow-sm active:scale-95 transition-[background-color,border-color,box-shadow,transform] cursor-pointer"
           title={t('back', 'Назад')}
         >
-          <ArrowLeft className="w-5 h-5 text-slate-700 dark:text-slate-300 group-hover:text-orange-500 dark:group-hover:text-orange-400 group-hover:-translate-x-1 transition-all duration-200" />
+          <ArrowLeft className="w-5 h-5 text-slate-700 dark:text-slate-300 group-hover:text-orange-500 dark:group-hover:text-orange-400 group-hover:-translate-x-1 transition-[color,transform] duration-200" />
         </button>
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
@@ -101,7 +101,7 @@ export default function Servers() {
           return (
             <div 
               key={server.id} 
-              className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-4 shadow-sm border border-slate-200 dark:border-slate-800 flex flex-col justify-between hover:border-orange-500/30 transition-all group"
+              className="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-4 shadow-sm border border-slate-200 dark:border-slate-800 flex flex-col justify-between hover:border-orange-500/30 transition-colors group"
             >
               <div>
                 <div className="flex items-start justify-between gap-3 mb-2">
@@ -113,7 +113,7 @@ export default function Servers() {
                       ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60'
                       : 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60'
                   }`}>
-                    <Clock className="w-3 h-3 animate-pulse" />
+                    <Clock className="w-3 h-3" />
                     {server.status}
                   </span>
                 </div>
@@ -178,7 +178,7 @@ export default function Servers() {
         </div>
         <button 
           onClick={handleOpenDiscord}
-          className="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-xs sm:text-sm font-medium shadow-sm shadow-orange-500/20 transition-all whitespace-nowrap cursor-pointer"
+          className="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-xs sm:text-sm font-medium shadow-sm shadow-orange-500/20 transition-colors whitespace-nowrap cursor-pointer"
         >
           {t('servers_discord_btn')}
         </button>

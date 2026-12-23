@@ -1,6 +1,6 @@
 /**
  * Industrial Hub — Electric & Industrial Schemes Service
- * Handles VPS catalog API, Vision AI scheme recognition, admin publishing,
+ * Handles VPS catalog API, photo scheme import, admin publishing,
  * local custom scheme persistence (electron-store / localStorage), and Rust item icons.
  */
 
@@ -52,33 +52,17 @@ export function getRustItemIconUrls(shortname) {
 }
 
 /**
- * Retrieves the developer master key for admin catalog actions.
+ * Checks whether a developer master key is configured in the main process.
  */
-async function getDevMasterKey() {
+async function hasDevMasterKey() {
   try {
-    if (typeof window !== 'undefined' && window.electronAPI?.dev?.getKey) {
-      const electronKey = await window.electronAPI.dev.getKey();
-      if (typeof electronKey === 'string' && electronKey.trim()) {
-        return electronKey.trim();
-      }
+    if (typeof window !== 'undefined' && window.electronAPI?.dev?.hasKey) {
+      return Boolean(await window.electronAPI.dev.hasKey());
     }
   } catch {
-    // Fall through to localStorage fallback
+    return false;
   }
-
-  try {
-    if (typeof localStorage !== 'undefined') {
-      const stored =
-        localStorage.getItem('hub_dev_key') ||
-        localStorage.getItem('hub_dev_master_key') ||
-        '';
-      return stored.trim();
-    }
-  } catch {
-    // Ignore storage access errors
-  }
-
-  return '';
+  return false;
 }
 
 /**
@@ -165,12 +149,12 @@ export async function fetchCatalogSchemes() {
 }
 
 /**
- * Sends a compressed schematic screenshot to the VPS Vision AI endpoint (`POST /api/schemes/analyze-image`).
+ * Sends a compressed schematic screenshot to the VPS photo import endpoint (`POST /api/schemes/import-photo`).
  *
  * @param {{ imageBase64: string, mimeType: string, hint?: string, lang?: string, customKeys?: object }} params
- * @returns {Promise<{ success: boolean, provider?: string, providerName?: string, scheme?: object, error?: string, code?: string }>}
+ * @returns {Promise<{ success: boolean, scheme?: object, error?: string, code?: string }>}
  */
-export async function analyzeSchemeImage({ imageBase64, mimeType, hint = '', lang = 'ru', customKeys } = {}) {
+export async function importSchemeFromPhoto({ imageBase64, mimeType, hint = '', lang = 'ru', customKeys } = {}) {
   if (!imageBase64 || typeof imageBase64 !== 'string') {
     return {
       success: false,
@@ -192,7 +176,7 @@ export async function analyzeSchemeImage({ imageBase64, mimeType, hint = '', lan
 
   try {
     const { resp, json } = await requestWithFallback(
-      '/api/schemes/analyze-image',
+      '/api/schemes/import-photo',
       {
         method: 'POST',
         headers: {
@@ -211,11 +195,11 @@ export async function analyzeSchemeImage({ imageBase64, mimeType, hint = '', lan
       };
     }
 
-    if (resp.status === 503 || json?.code === 'NO_AI_KEYS') {
+    if (resp.status === 503) {
       return {
         success: false,
-        code: 'NO_AI_KEYS',
-        error: json?.error || 'ИИ-провайдеры не настроены на сервере.',
+        code: 'SERVICE_UNAVAILABLE',
+        error: json?.error || 'Сервис импорта схем по фото временно не настроен на сервере.',
       };
     }
 
@@ -230,18 +214,16 @@ export async function analyzeSchemeImage({ imageBase64, mimeType, hint = '', lan
     if (!resp.ok || !json?.success || !json?.scheme) {
       return {
         success: false,
-        code: json?.code || 'ANALYZE_ERROR',
+        code: json?.code || 'IMPORT_ERROR',
         error: json?.error || `Ошибка сервера (${resp.status})`,
       };
     }
 
     return {
       success: true,
-      provider: json.provider || '',
-      providerName: json.providerName || json.provider || 'Vision AI',
       scheme: {
         ...json.scheme,
-        source: 'ai',
+        source: 'custom',
       },
     };
   } catch (err) {
@@ -250,47 +232,50 @@ export async function analyzeSchemeImage({ imageBase64, mimeType, hint = '', lan
       success: false,
       code: isAbort ? 'TIMEOUT' : 'NETWORK_ERROR',
       error: isAbort
-        ? 'Превышено время ожидания ответа от ИИ (75 сек).'
-        : err?.message || 'Не удалось связаться с сервером анализа.',
+        ? 'Превышено время ожидания ответа от сервера (75 сек).'
+        : err?.message || 'Не удалось связаться с сервером импорта схем.',
     };
   }
 }
 
 /**
  * Admin-only: publishes a scheme to the shared VPS catalog (`POST /api/schemes`).
+ * Routed through main-process IPC so DEV_MASTER_KEY is never exposed to renderer.
  *
  * @param {object} scheme
  * @param {string} [author='admin']
  * @returns {Promise<{ success: boolean, scheme?: object, error?: string }>}
  */
 export async function publishSchemeToCatalog(scheme, author = 'admin') {
-  const devKey = await getDevMasterKey();
-  if (!devKey) {
+  if (typeof window === 'undefined' || !window.electronAPI?.dev?.adminFetch) {
     return {
       success: false,
-      error: 'Ключ разработчика (X-Dev-Master-Key) не найден.',
+      error: 'Публикация в каталог доступна только в настольном приложении Electron.',
+    };
+  }
+
+  const hasKey = await hasDevMasterKey();
+  if (!hasKey) {
+    return {
+      success: false,
+      error: 'Ключ разработчика (DEV_MASTER_KEY) не найден.',
     };
   }
 
   try {
-    const { resp, json } = await requestWithFallback(
-      '/api/schemes',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Dev-Master-Key': devKey,
-        },
-        body: JSON.stringify({ scheme, author }),
-      },
-      15000,
-      { allowLocalFallback: false }
-    );
+    const res = await window.electronAPI.dev.adminFetch({
+      method: 'POST',
+      path: '/api/schemes',
+      requireDevKey: true,
+      bodyJson: { scheme, author },
+      timeoutMs: 15000,
+    });
 
-    if (!resp.ok || !json?.success) {
+    const json = res?.data;
+    if (!res?.ok || !json?.success) {
       return {
         success: false,
-        error: json?.error || `HTTP ${resp.status}`,
+        error: json?.error || res?.error || `HTTP ${res?.status || 0}`,
       };
     }
 
@@ -311,6 +296,7 @@ export async function publishSchemeToCatalog(scheme, author = 'admin') {
 
 /**
  * Admin-only: deletes a scheme from the shared VPS catalog (`DELETE /api/schemes/:id`).
+ * Routed through main-process IPC so DEV_MASTER_KEY is never exposed to renderer.
  *
  * @param {string} id
  * @returns {Promise<{ success: boolean, deleted?: boolean, id?: string, error?: string }>}
@@ -320,31 +306,34 @@ export async function deleteSchemeFromCatalog(id) {
     return { success: false, error: 'Некорректный ID схемы.' };
   }
 
-  const devKey = await getDevMasterKey();
-  if (!devKey) {
+  if (typeof window === 'undefined' || !window.electronAPI?.dev?.adminFetch) {
     return {
       success: false,
-      error: 'Ключ разработчика (X-Dev-Master-Key) не найден.',
+      error: 'Удаление из каталога доступно только в настольном приложении Electron.',
+    };
+  }
+
+  const hasKey = await hasDevMasterKey();
+  if (!hasKey) {
+    return {
+      success: false,
+      error: 'Ключ разработчика (DEV_MASTER_KEY) не найден.',
     };
   }
 
   try {
-    const { resp, json } = await requestWithFallback(
-      `/api/schemes/${encodeURIComponent(id)}`,
-      {
-        method: 'DELETE',
-        headers: {
-          'X-Dev-Master-Key': devKey,
-        },
-      },
-      15000,
-      { allowLocalFallback: false }
-    );
+    const res = await window.electronAPI.dev.adminFetch({
+      method: 'DELETE',
+      path: `/api/schemes/${encodeURIComponent(id)}`,
+      requireDevKey: true,
+      timeoutMs: 15000,
+    });
 
-    if (!resp.ok || !json?.success) {
+    const json = res?.data;
+    if (!res?.ok || !json?.success) {
       return {
         success: false,
-        error: json?.error || `HTTP ${resp.status}`,
+        error: json?.error || res?.error || `HTTP ${res?.status || 0}`,
       };
     }
 
@@ -362,7 +351,7 @@ export async function deleteSchemeFromCatalog(id) {
 }
 
 /**
- * Loads user-saved / AI-recognized schemes from persistent store (`customElectricSchemes`).
+ * Loads user-saved / imported schemes from persistent store (`customElectricSchemes`).
  *
  * @returns {Array<object>}
  */
@@ -376,12 +365,12 @@ export function loadSavedSchemes() {
     .filter((item) => item && typeof item === 'object' && typeof item.id === 'string' && Array.isArray(item.nodes))
     .map((item) => ({
       ...item,
-      source: 'ai',
+      source: 'custom',
     }));
 }
 
 /**
- * Saves or updates a custom/AI scheme in persistent store.
+ * Saves or updates a custom scheme in persistent store.
  *
  * @param {object} scheme
  * @returns {{ savedScheme: object, schemes: Array<object> }}
@@ -391,12 +380,12 @@ export function saveCustomScheme(scheme) {
   const safeId =
     typeof scheme?.id === 'string' && scheme.id.trim().length >= 3
       ? scheme.id.trim()
-      : `ai_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      : `custom_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
   const savedScheme = {
     ...scheme,
     id: safeId,
-    source: 'ai',
+    source: 'custom',
     savedAt: scheme?.savedAt || new Date().toISOString(),
   };
 
@@ -411,7 +400,7 @@ export function saveCustomScheme(scheme) {
 }
 
 /**
- * Deletes a user-saved custom/AI scheme from persistent store.
+ * Deletes a user-saved custom scheme from persistent store.
  *
  * @param {string} id
  * @returns {Array<object>}

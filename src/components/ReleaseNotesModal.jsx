@@ -345,7 +345,7 @@ export default function ReleaseNotesModal() {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-6 bg-slate-950/80 backdrop-blur-md animate-fade-in">
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-6 bg-slate-950/85 animate-fade-in">
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-[820px] w-full p-6 sm:p-8 shadow-2xl space-y-6 max-h-[92vh] flex flex-col">
         
         {/* Header */}
@@ -410,7 +410,7 @@ export default function ReleaseNotesModal() {
                 window.open(url, '_blank');
               }
             }}
-            className="px-3.5 py-2 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-semibold shadow-md shadow-[#5865F2]/25 transition-all flex items-center gap-2 cursor-pointer active:scale-95 group"
+            className="px-3.5 py-2 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-semibold shadow-md shadow-[#5865F2]/25 transition-[background-color,transform] flex items-center gap-2 cursor-pointer active:scale-95 group"
           >
             <DiscordIcon className="w-4 h-4 text-white group-hover:scale-110 transition-transform shrink-0" />
             <span>Discord Server</span>
@@ -419,7 +419,7 @@ export default function ReleaseNotesModal() {
           <button
             type="button"
             onClick={() => setIsOpen(false)}
-            className="px-6 py-2.5 bg-orange-500 hover:bg-orange-600 active:scale-95 text-white rounded-xl font-bold text-xs shadow-md shadow-orange-500/20 transition-all cursor-pointer"
+            className="px-6 py-2.5 bg-orange-500 hover:bg-orange-600 active:scale-95 text-white rounded-xl font-bold text-xs shadow-md shadow-orange-500/20 transition-[background-color,transform] cursor-pointer"
           >
             {t('release_notes_close', 'Отлично, продолжить')}
           </button>

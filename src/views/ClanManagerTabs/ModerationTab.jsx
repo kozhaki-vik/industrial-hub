@@ -801,7 +801,7 @@ export default function ModerationTab() {
                           key={r.id}
                           type="button"
                           onClick={() => handleToggleRoleWhitelist(r.id)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-all flex items-center gap-1.5 cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1.5 cursor-pointer ${
                             isIgnored
                               ? 'bg-blue-500 text-white border-blue-600 shadow-sm'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -839,7 +839,7 @@ export default function ModerationTab() {
                           key={ch.id}
                           type="button"
                           onClick={() => handleToggleChannelWhitelist(ch.id)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-all cursor-pointer flex items-center gap-1.5 ${
+                          className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer flex items-center gap-1.5 ${
                             isIgnored
                               ? 'bg-blue-500 text-white border-blue-600 shadow-sm'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'

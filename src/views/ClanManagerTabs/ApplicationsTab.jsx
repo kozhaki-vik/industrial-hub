@@ -1,4 +1,5 @@
 import React, { useContext, useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { ClanManagerContext } from '../ClanManagerContext';
 import {
   Trash2, RefreshCw, ScrollText, Check, Search, ExternalLink, X,
@@ -150,7 +151,7 @@ const ApplicationRow = React.memo(function ApplicationRow({
         <button
           type="button"
           onClick={() => handleViewTranscript(app)}
-          className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-orange-500 hover:text-white dark:hover:bg-orange-500 dark:hover:text-white border border-slate-200 dark:border-slate-700 transition-all text-[11px] font-medium shadow-2xs group cursor-pointer"
+          className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-orange-500 hover:text-white dark:hover:bg-orange-500 dark:hover:text-white border border-slate-200 dark:border-slate-700 transition-colors text-[11px] font-medium shadow-2xs group cursor-pointer"
           title={t('clan_recruitment_app_view_transcript') || 'Просмотр транскрипта'}
         >
           <ScrollText className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100" />
@@ -208,27 +209,54 @@ export default function ApplicationsTab() {
     setAppSearch('');
   }, [setAppSearch]);
 
-  const handleAcceptApp = useCallback((app) => {
-    showConfirm({
+  const handleAcceptApp = useCallback(async (app) => {
+    const confirmed = await showConfirm({
       title: t('clan_app_accept_title', 'Принять кандидата в клан'),
       message: `${t('clan_app_accept_confirm', 'Вы действительно хотите принять кандидата')} ${app.username || app.userId}?`,
       confirmText: t('clan_accept_btn', 'Принять'),
-      type: 'success',
-      onConfirm: () => {
-        if (typeof handleUpdateAppStatus === 'function') {
-          handleUpdateAppStatus(app.id, 'ACCEPTED');
-        }
-      }
+      danger: false
     });
-  }, [handleUpdateAppStatus, t]);
-
-  const handleRejectApp = useCallback((app) => {
-    const reason = window.prompt(t('clan_app_reject_reason_prompt', 'Укажите причину отклонения заявки (необязательно):'), '');
-    if (reason === null) return;
-    if (typeof handleUpdateAppStatus === 'function') {
-      handleUpdateAppStatus(app.id, 'REJECTED', reason || undefined);
+    if (confirmed && typeof handleUpdateAppStatus === 'function') {
+      handleUpdateAppStatus(app.id, 'ACCEPTED');
     }
   }, [handleUpdateAppStatus, t]);
+
+  // --- Custom Rejection Reason Modal State ---
+  const [rejectModalApp, setRejectModalApp] = useState(null);
+  const [rejectReasonInput, setRejectReasonInput] = useState('');
+
+  const closeRejectModal = useCallback(() => {
+    setRejectModalApp(null);
+    setRejectReasonInput('');
+  }, []);
+
+  const handleRejectApp = useCallback((app) => {
+    setRejectModalApp(app);
+    setRejectReasonInput('');
+  }, []);
+
+  const handleConfirmReject = useCallback((e) => {
+    if (e) e.preventDefault();
+    if (!rejectModalApp) return;
+    const trimmedReason = rejectReasonInput.trim();
+    const targetId = rejectModalApp.id;
+    closeRejectModal();
+    if (typeof handleUpdateAppStatus === 'function') {
+      handleUpdateAppStatus(targetId, 'REJECTED', trimmedReason || undefined);
+    }
+  }, [rejectModalApp, rejectReasonInput, closeRejectModal, handleUpdateAppStatus]);
+
+  useEffect(() => {
+    if (!rejectModalApp) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeRejectModal();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [rejectModalApp, closeRejectModal]);
 
   useEffect(() => {
     return () => {
@@ -303,7 +331,7 @@ export default function ApplicationsTab() {
             type="button"
             onClick={fetchApplications}
             disabled={loadingApps}
-            className="px-3.5 py-2 text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700/60 shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-3.5 py-2 text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700/60 shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingApps ? 'animate-spin text-orange-500' : ''}`} />
             <span>{t('clan_recruitment_apps_refresh') || 'Обновить'}</span>
@@ -312,7 +340,7 @@ export default function ApplicationsTab() {
             type="button"
             onClick={handleClearApplications}
             disabled={loadingApps || clanStatusCounts.ALL === 0}
-            className="px-3.5 py-2 text-xs font-semibold border border-red-200 dark:border-red-900/60 bg-red-50/50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="px-3.5 py-2 text-xs font-semibold border border-red-200 dark:border-red-900/60 bg-red-50/50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             title={t('clan_recruitment_apps_clear') || 'Очистить журнал'}
           >
             <Trash2 className="w-3.5 h-3.5 text-red-500" />
@@ -329,7 +357,7 @@ export default function ApplicationsTab() {
             <button
               type="button"
               onClick={() => setAppViewMode('active')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center space-x-1.5 cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 cursor-pointer ${
                 appViewMode === 'active'
                   ? 'bg-white dark:bg-slate-700 text-orange-600 dark:text-orange-400 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -346,7 +374,7 @@ export default function ApplicationsTab() {
             <button
               type="button"
               onClick={() => setAppViewMode('archive')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center space-x-1.5 cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center space-x-1.5 cursor-pointer ${
                 appViewMode === 'archive'
                   ? 'bg-white dark:bg-slate-700 text-orange-600 dark:text-orange-400 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -370,7 +398,7 @@ export default function ApplicationsTab() {
               value={searchInput}
               onChange={(e) => handleSearchChange(e.target.value)}
               placeholder={t('clan_recruitment_app_search_placeholder') || 'Поиск по нику, ID, Steam...'}
-              className="w-full pl-9 pr-8 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 text-slate-800 dark:text-slate-200 placeholder-slate-400 transition-all"
+              className="w-full pl-9 pr-8 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 text-slate-800 dark:text-slate-200 placeholder-slate-400 transition-colors"
             />
             {searchInput && (
               <button
@@ -392,7 +420,7 @@ export default function ApplicationsTab() {
             <button
               type="button"
               onClick={() => setArchiveSubFilter('ALL')}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                 archiveSubFilter === 'ALL'
                   ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -403,7 +431,7 @@ export default function ApplicationsTab() {
             <button
               type="button"
               onClick={() => setArchiveSubFilter('ACCEPTED')}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                 archiveSubFilter === 'ACCEPTED'
                   ? 'bg-emerald-600 text-white'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -414,7 +442,7 @@ export default function ApplicationsTab() {
             <button
               type="button"
               onClick={() => setArchiveSubFilter('REJECTED')}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                 archiveSubFilter === 'REJECTED'
                   ? 'bg-rose-600 text-white'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -425,7 +453,7 @@ export default function ApplicationsTab() {
             <button
               type="button"
               onClick={() => setArchiveSubFilter('AUTO_REJECTED')}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                 archiveSubFilter === 'AUTO_REJECTED'
                   ? 'bg-purple-600 text-white'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -525,6 +553,86 @@ export default function ApplicationsTab() {
           </div>
         )}
       </div>
+
+      {/* Reject Application Reason Modal */}
+      {rejectModalApp && createPortal(
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 animate-main-fade-in"
+          onClick={closeRejectModal}
+        >
+          <form
+            onSubmit={handleConfirmReject}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 flex items-center justify-center shrink-0">
+                  <AlertCircle className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+                    {t('clan_app_reject_modal_title', 'Отклонить заявку')}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                    {rejectModalApp.username || rejectModalApp.userId}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeRejectModal}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                aria-label={t('cancel_btn', 'Отмена')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label
+                htmlFor="clan-app-reject-reason"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                {t('clan_app_reject_reason_prompt', 'Укажите причину отклонения заявки (необязательно):')}
+              </label>
+              <textarea
+                id="clan-app-reject-reason"
+                autoFocus
+                rows={3}
+                maxLength={300}
+                value={rejectReasonInput}
+                onChange={(e) => setRejectReasonInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleConfirmReject();
+                  }
+                }}
+                placeholder={t('clan_app_reject_reason_placeholder', 'Например: недостаточно часов или неполная анкета...')}
+                className="w-full rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-500 resize-none transition-colors"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={closeRejectModal}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+              >
+                {t('cancel_btn', 'Отмена')}
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-sm shadow-rose-500/20 transition-[background-color,transform] active:scale-95 cursor-pointer"
+              >
+                {t('clan_app_reject_confirm_btn', 'Отклонить')}
+              </button>
+            </div>
+          </form>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

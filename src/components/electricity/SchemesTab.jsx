@@ -4,7 +4,7 @@ import {
   Search,
   X,
   RefreshCw,
-  Sparkles,
+  Camera,
   Trash2,
   UploadCloud,
   AlertTriangle,
@@ -32,7 +32,7 @@ import {
 import { useNotification } from '../../contexts/NotificationContext';
 import SchemeCanvas from './SchemeCanvas';
 import SchemeCalculatorPanel from './SchemeCalculatorPanel';
-import SchemeAiUploadModal from './SchemeAiUploadModal';
+import SchemePhotoImportModal from './SchemePhotoImportModal';
 
 function formatCountLabel(t, key, fallback, count) {
   const txt = t(key, fallback, { count });
@@ -59,7 +59,7 @@ export default function SchemesTab() {
   );
   const [scaleOverridesByScheme, setScaleOverridesByScheme] = useState({});
 
-  const [isAiModalOpen, setIsAiModalOpen] = useState(false);
+  const [isPhotoImportOpen, setIsPhotoImportOpen] = useState(false);
   const [publishingId, setPublishingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
 
@@ -123,7 +123,7 @@ export default function SchemesTab() {
       .map((s) => ({ ...s, source: 'catalog' }));
     const mine = savedSchemes
       .filter((s) => s && s.id)
-      .map((s) => ({ ...s, source: 'ai' }));
+      .map((s) => ({ ...s, source: 'custom' }));
     return [...builtin, ...catalog, ...mine];
   }, [catalogSchemes, savedSchemes]);
 
@@ -209,8 +209,8 @@ export default function SchemesTab() {
         items: catalog,
       },
       {
-        id: 'ai',
-        title: t('elec_schemes_group_mine', 'Мои схемы (ИИ)'),
+        id: 'custom',
+        title: t('elec_schemes_group_mine', 'Мои схемы'),
         items: mine,
       },
     ].filter((g) => g.items.length > 0);
@@ -258,15 +258,15 @@ export default function SchemesTab() {
     });
   }, [activeScaleKey]);
 
-  const handleSaveAiScheme = useCallback(
+  const handleSaveImportedScheme = useCallback(
     (scheme) => {
       const { savedScheme, schemes } = saveCustomScheme(scheme);
       setSavedSchemes(schemes);
       setSelectedCategory('all');
       setSearchQuery('');
-      setSelectedSchemeKey(`ai:${savedScheme.id}`);
+      setSelectedSchemeKey(`custom:${savedScheme.id}`);
       addNotification(
-        t('elec_schemes_ai_saved_ok', 'Схема сохранена в «Мои схемы»'),
+        t('elec_schemes_photo_saved_ok', 'Схема сохранена в «Мои схемы»'),
         'success',
         4000
       );
@@ -278,7 +278,7 @@ export default function SchemesTab() {
     (id) => {
       const updated = deleteCustomScheme(id);
       setSavedSchemes(updated);
-      if (selectedSchemeKey === `ai:${id}`) {
+      if (selectedSchemeKey === `custom:${id}`) {
         setSelectedSchemeKey(DEFAULT_SCHEMES[0]?.id ? `builtin:${DEFAULT_SCHEMES[0].id}` : '');
       }
       addNotification(t('elec_schemes_deleted_ok', 'Схема удалена'), 'info', 3500);
@@ -368,10 +368,10 @@ export default function SchemesTab() {
         cls: 'bg-sky-500/12 text-sky-700 dark:text-sky-300 border-sky-500/25',
       };
     }
-    if (source === 'ai') {
+    if (source === 'custom') {
       return {
-        label: t('elec_schemes_source_ai', 'ИИ / Моя'),
-        icon: Sparkles,
+        label: t('elec_schemes_source_custom', 'Моя схема'),
+        icon: Camera,
         cls: 'bg-purple-500/12 text-purple-700 dark:text-purple-300 border-purple-500/25',
       };
     }
@@ -414,7 +414,7 @@ export default function SchemesTab() {
                 'elec_schemes_search_placeholder',
                 'Поиск схемы по названию, категории или компоненту...'
               )}
-              className="w-full pl-9 pr-8 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/35 focus:border-orange-500 transition-all"
+              className="w-full pl-9 pr-8 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/35 focus:border-orange-500 transition-colors"
             />
             {searchQuery && (
               <button
@@ -442,11 +442,11 @@ export default function SchemesTab() {
 
             <button
               type="button"
-              onClick={() => setIsAiModalOpen(true)}
+              onClick={() => setIsPhotoImportOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
             >
-              <Sparkles className="w-4 h-4" />
-              <span>{t('elec_schemes_ai_btn', 'Разобрать фото через ИИ')}</span>
+              <Camera className="w-4 h-4" />
+              <span>{t('elec_schemes_photo_btn', 'Импорт схемы по фото')}</span>
             </button>
           </div>
         </div>
@@ -535,7 +535,7 @@ export default function SchemesTab() {
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {t(
                   'elec_schemes_empty_hint',
-                  'Попробуйте изменить поисковый запрос, сбросить фильтр или загрузить схему через ИИ.'
+                  'Попробуйте изменить поисковый запрос, сбросить фильтр или импортировать схему по фото.'
                 )}
               </p>
             </div>
@@ -557,7 +557,7 @@ export default function SchemesTab() {
                     const diff = getDifficultyMeta(scheme.difficulty);
                     const src = getSourceMeta(scheme.source);
                     const quickMetrics = baseMetricsById[itemKey];
-                    const canDeleteMine = scheme.source === 'ai';
+                    const canDeleteMine = scheme.source === 'custom';
                     const canDeleteCatalog = isAdminMode && scheme.source === 'catalog';
 
                     return (
@@ -572,7 +572,7 @@ export default function SchemesTab() {
                             setSelectedSchemeKey(itemKey);
                           }
                         }}
-                        className={`group rounded-2xl border p-3 transition-all cursor-pointer ${
+                        className={`group rounded-2xl border p-3 transition-colors cursor-pointer ${
                           isSelected
                             ? 'bg-orange-500/8 dark:bg-orange-500/12 border-orange-500 shadow-xs'
                             : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 hover:border-orange-400/70 dark:hover:border-orange-500/60'
@@ -705,7 +705,7 @@ export default function SchemesTab() {
                       </button>
                     )}
 
-                    {selectedScheme.source === 'ai' && (
+                    {selectedScheme.source === 'custom' && (
                       <button
                         type="button"
                         onClick={() => handleDeleteMine(selectedScheme.id)}
@@ -812,11 +812,11 @@ export default function SchemesTab() {
         </div>
       </div>
 
-      {/* Vision AI Upload & Recognition Modal */}
-      <SchemeAiUploadModal
-        isOpen={isAiModalOpen}
-        onClose={() => setIsAiModalOpen(false)}
-        onSaveScheme={handleSaveAiScheme}
+      {/* Photo Scheme Import Modal */}
+      <SchemePhotoImportModal
+        isOpen={isPhotoImportOpen}
+        onClose={() => setIsPhotoImportOpen(false)}
+        onSaveScheme={handleSaveImportedScheme}
         onPublishScheme={handlePublishCatalog}
         isAdminMode={isAdminMode}
       />

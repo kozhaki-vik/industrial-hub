@@ -1,4 +1,5 @@
 import React from 'react';
+import DOMPurify from 'dompurify';
 
 /**
  * Local Discord Application Custom Emoji Resolver
@@ -618,9 +619,57 @@ export function renderTextWithDiscordEmojis(text, imgClass = 'w-3.5 h-3.5') {
   });
 }
 
+const TRANSCRIPT_CSP_META = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'none'; font-src https: data:; frame-src 'none'; object-src 'none'; base-uri 'none';">`;
+
+/**
+ * Sanitizes full HTML transcript archives with DOMPurify and injects a strict CSP meta tag.
+ * Removes scripts, inline event handlers, iframes/objects/embeds, and unsafe URI schemes
+ * while preserving safe styling, images (https: / data:image/), and Discord custom emojis.
+ */
+export function sanitizeTranscriptHtml(html) {
+  if (!html || typeof html !== 'string') return '';
+
+  const sanitized = DOMPurify.sanitize(html, {
+    WHOLE_DOCUMENT: true,
+    FORBID_TAGS: [
+      'script',
+      'iframe',
+      'object',
+      'embed',
+      'applet',
+      'base',
+      'form',
+      'input',
+      'button',
+      'textarea',
+      'select',
+      'link',
+      'meta',
+      'noscript',
+      'template',
+      'svg',
+      'math'
+    ],
+    FORBID_ATTR: ['srcdoc', 'formaction', 'xlink:href', 'xmlns'],
+    ALLOW_DATA_ATTR: false,
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|data:image\/(?:png|jpe?g|gif|webp);base64,|#)/i
+  });
+
+  if (!sanitized) return '';
+
+  if (/<head\b[^>]*>/i.test(sanitized)) {
+    return sanitized.replace(/<head\b[^>]*>/i, (match) => `${match}\n<meta charset="utf-8">\n${TRANSCRIPT_CSP_META}`);
+  }
+  if (/<html\b[^>]*>/i.test(sanitized)) {
+    return sanitized.replace(/<html\b[^>]*>/i, (match) => `${match}<head><meta charset="utf-8">${TRANSCRIPT_CSP_META}</head>`);
+  }
+  return `<!DOCTYPE html><html><head><meta charset="utf-8">${TRANSCRIPT_CSP_META}</head><body>${sanitized}</body></html>`;
+}
+
 /**
  * Post-processes full HTML transcript archives (live or cached) to render
- * custom Discord application emojis as high-fidelity inline images.
+ * custom Discord application emojis as high-fidelity inline images and
+ * strictly sanitizes the resulting HTML against Stored XSS.
  */
 export function enrichTranscriptHtml(html) {
   if (!html || typeof html !== 'string') return html;
@@ -664,7 +713,7 @@ export function enrichTranscriptHtml(html) {
     return match;
   });
 
-  return out;
+  return sanitizeTranscriptHtml(out);
 }
 
 export { EMOJI_FILES, APP_EMOJI_IDS };

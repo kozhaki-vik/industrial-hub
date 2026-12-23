@@ -174,7 +174,7 @@ export default function MemberRolesTab() {
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder={t('clan_member_roles_search', 'Поиск игрока...')}
-              className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all"
+              className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-colors"
             />
             {search && (
               <button
@@ -193,7 +193,7 @@ export default function MemberRolesTab() {
             <select
               value={roleFilter}
               onChange={e => setRoleFilter(e.target.value)}
-              className="w-full pl-8 pr-3 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all cursor-pointer"
+              className="w-full pl-8 pr-3 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-colors cursor-pointer"
             >
               <option value="">{t('clan_member_roles_all', 'Все роли')}</option>
               {roles.map(r => (
@@ -209,7 +209,7 @@ export default function MemberRolesTab() {
             type="button"
             onClick={fetchGuildMembers}
             disabled={loading}
-            className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer shrink-0"
+            className="px-3.5 py-2 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer shrink-0"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             <span>{t('common_refresh', 'Обновить')}</span>
@@ -284,7 +284,7 @@ export default function MemberRolesTab() {
             return (
               <div
                 key={member.id}
-                className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-all shadow-sm flex items-start gap-3"
+                className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors shadow-sm flex items-start gap-3"
               >
                 {/* Left: Avatar */}
                 {member.avatarUrl ? (
@@ -326,7 +326,7 @@ export default function MemberRolesTab() {
                             backgroundColor: `${dotColor}1A`,
                             borderColor: `${dotColor}45`
                           }}
-                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-xs font-medium text-slate-800 dark:text-slate-100 transition-all"
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-xs font-medium text-slate-800 dark:text-slate-100 transition-colors"
                         >
                           <span
                             className="w-2.5 h-2.5 rounded-full shrink-0"

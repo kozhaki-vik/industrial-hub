@@ -143,11 +143,30 @@ export class OverlayNotificationManager {
     }
 
     const win = new BrowserWindow(winOptions);
+    const overlayHtmlPath = path.resolve(__dirname, 'overlay.html');
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', (event, navigationUrl) => {
+      try {
+        const parsed = new URL(navigationUrl);
+        if (
+          parsed.protocol === 'file:' &&
+          path.resolve(fileURLToPath(parsed)).toLowerCase() === overlayHtmlPath.toLowerCase()
+        ) {
+          return;
+        }
+      } catch {}
+      event.preventDefault();
+    });
+    win.webContents.on('will-attach-webview', (event) => {
+      event.preventDefault();
+    });
+
     win.setAlwaysOnTop(true, 'screen-saver');
     try {
       win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     } catch {}
-    win.setIgnoreMouseEvents(true, { forward: true });
+    // Pure OS-level click-through without mouse-move wakeups
+    win.setIgnoreMouseEvents(true);
     win.setFocusable(false);
 
     win.on('closed', () => {
@@ -229,7 +248,8 @@ export class OverlayNotificationManager {
       const bounds = this._computeBounds(item.position);
       win.setBounds(bounds, false);
       win.setAlwaysOnTop(true, 'screen-saver');
-      win.setIgnoreMouseEvents(true, { forward: true });
+      // Pure OS-level click-through without mouse-move wakeups
+    win.setIgnoreMouseEvents(true);
       win.setFocusable(false);
       // NEVER call show() or focus() — showInactive() keeps Rust/game focus untouched
       win.showInactive();

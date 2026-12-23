@@ -1,59 +1,12 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  LifeBuoy, Bot, Image as ImageIcon, Smile, Palette, Bug,
+  Bot, Image as ImageIcon, Smile, Palette, Bug,
   Send, Upload, Trash2, CheckCircle2, AlertCircle, Loader2,
-  Sparkles, ExternalLink, MessageSquare, Info
+  Sparkles, Info
 } from 'lucide-react';
 import { useNetwork } from '../../contexts/NetworkContext';
-
-const CATEGORIES = [
-  {
-    id: 'bot',
-    title: 'Предложения по боту',
-    shortDesc: 'Команды, интеграции, роли, авто-настройка',
-    icon: Bot,
-    color: 'blue',
-    placeholder: 'Опишите, какую команду или функцию Discord-бота вы хотите видеть...',
-    badge: 'Discord Bot'
-  },
-  {
-    id: 'banners',
-    title: 'Предложения по баннерам',
-    shortDesc: 'Готовые баннеры Rust, арты, стили набора',
-    icon: ImageIcon,
-    color: 'orange',
-    placeholder: 'Предложите тему, стиль или прикрепите ссылку на красивый баннер для набора...',
-    badge: 'Дизайн & Арты'
-  },
-  {
-    id: 'emojis',
-    title: 'Предложить свой эмодзи',
-    shortDesc: 'Кастомные иконки Rust и Discord для бота и хаба',
-    icon: Smile,
-    color: 'amber',
-    placeholder: 'Опишите эмодзи или загрузите файл изображения ниже...',
-    badge: 'Иконки & Emojis'
-  },
-  {
-    id: 'design',
-    title: 'Дизайн программы',
-    shortDesc: 'Интерфейс Industrial Hub, темная тема, удобство',
-    icon: Palette,
-    color: 'emerald',
-    placeholder: 'Какие элементы интерфейса приложения стоит улучшить или изменить?...',
-    badge: 'Интерфейс'
-  },
-  {
-    id: 'bug',
-    title: 'Сообщить о баге',
-    shortDesc: 'Технические ошибки, сбои, вылеты или проблемы синхронизации',
-    icon: Bug,
-    color: 'rose',
-    placeholder: 'Опишите, что пошло не так, и шаги для повторения ошибки...',
-    badge: 'Техподдержка'
-  }
-];
+import { getAppVersionInfo } from '../../services/diagnostics';
 
 export default function SupportTab() {
   const { t } = useTranslation();
@@ -64,6 +17,7 @@ export default function SupportTab() {
   const [description, setDescription] = useState('');
   const [emojiName, setEmojiName] = useState('');
   const [emojiCode, setEmojiCode] = useState('');
+  const [appVersion, setAppVersion] = useState('');
 
   const [attachedImage, setAttachedImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
@@ -73,19 +27,81 @@ export default function SupportTab() {
 
   const fileInputRef = useRef(null);
 
-  const activeCategoryObj = CATEGORIES.find(c => c.id === selectedCategory) || CATEGORIES[0];
+  useEffect(() => {
+    let mounted = true;
+    getAppVersionInfo()
+      .then((info) => {
+        if (mounted && info?.version) {
+          setAppVersion(info.version);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const categories = useMemo(() => [
+    {
+      id: 'bot',
+      title: t('clan_support_cat_bot_title', 'Предложения по боту'),
+      shortDesc: t('clan_support_cat_bot_desc', 'Команды, интеграции, роли, авто-настройка'),
+      icon: Bot,
+      color: 'blue',
+      placeholder: t('clan_support_cat_bot_ph', 'Опишите, какую команду или функцию Discord-бота вы хотите видеть...'),
+      badge: t('clan_support_cat_bot_badge', 'Discord Bot')
+    },
+    {
+      id: 'banners',
+      title: t('clan_support_cat_banners_title', 'Предложения по баннерам'),
+      shortDesc: t('clan_support_cat_banners_desc', 'Готовые баннеры Rust, арты, стили набора'),
+      icon: ImageIcon,
+      color: 'orange',
+      placeholder: t('clan_support_cat_banners_ph', 'Предложите тему, стиль или прикрепите ссылку на красивый баннер для набора...'),
+      badge: t('clan_support_cat_banners_badge', 'Дизайн & Арты')
+    },
+    {
+      id: 'emojis',
+      title: t('clan_support_cat_emojis_title', 'Предложить свой эмодзи'),
+      shortDesc: t('clan_support_cat_emojis_desc', 'Кастомные иконки Rust и Discord для бота и хаба'),
+      icon: Smile,
+      color: 'amber',
+      placeholder: t('clan_support_cat_emojis_ph', 'Опишите эмодзи или загрузите файл изображения ниже...'),
+      badge: t('clan_support_cat_emojis_badge', 'Иконки & Emojis')
+    },
+    {
+      id: 'design',
+      title: t('clan_support_cat_design_title', 'Дизайн программы'),
+      shortDesc: t('clan_support_cat_design_desc', 'Интерфейс Industrial Hub, темная тема, удобство'),
+      icon: Palette,
+      color: 'emerald',
+      placeholder: t('clan_support_cat_design_ph', 'Какие элементы интерфейса приложения стоит улучшить или изменить?...'),
+      badge: t('clan_support_cat_design_badge', 'Интерфейс')
+    },
+    {
+      id: 'bug',
+      title: t('clan_support_cat_bug_title', 'Сообщить о баге'),
+      shortDesc: t('clan_support_cat_bug_desc', 'Технические ошибки, сбои, вылеты или проблемы синхронизации'),
+      icon: Bug,
+      color: 'rose',
+      placeholder: t('clan_support_cat_bug_ph', 'Опишите, что пошло не так, и шаги для повторения ошибки...'),
+      badge: t('clan_support_cat_bug_badge', 'Техподдержка')
+    }
+  ], [t]);
+
+  const activeCategoryObj = categories.find(c => c.id === selectedCategory) || categories[0];
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      setErrorMessage('Пожалуйста, выберите файл изображения (PNG, JPG, WebP, SVG)');
+      setErrorMessage(t('clan_support_err_image_type', 'Пожалуйста, выберите файл изображения (PNG, JPG, WebP, SVG)'));
       return;
     }
 
     if (file.size > 10 * 1024 * 1024) {
-      setErrorMessage('Размер файла превышает лимит 10 МБ');
+      setErrorMessage(t('clan_support_err_image_size', 'Размер файла превышает лимит 10 МБ'));
       return;
     }
 
@@ -113,12 +129,12 @@ export default function SupportTab() {
     if (e && e.preventDefault) e.preventDefault();
 
     if (!description.trim() && !attachedImage) {
-      setErrorMessage('Пожалуйста, опишите ваше предложение или проблему');
+      setErrorMessage(t('clan_support_err_empty_desc', 'Пожалуйста, опишите ваше предложение или проблему'));
       return;
     }
 
     if (selectedCategory === 'emojis' && !emojiName.trim() && !description.trim()) {
-      setErrorMessage('Укажите название эмодзи или описание');
+      setErrorMessage(t('clan_support_err_emoji_empty', 'Укажите название эмодзи или описание'));
       return;
     }
 
@@ -134,16 +150,26 @@ export default function SupportTab() {
       let formattedMessage = `${subjectHeader}\n\n`;
 
       if (selectedCategory === 'emojis') {
-        if (emojiName.trim()) formattedMessage += `Название эмодзи: ${emojiName.trim()}\n`;
-        if (emojiCode.trim()) formattedMessage += `Код/Символ: ${emojiCode.trim()}\n`;
+        if (emojiName.trim()) formattedMessage += `${t('clan_support_msg_emoji_name', 'Название эмодзи')}: ${emojiName.trim()}\n`;
+        if (emojiCode.trim()) formattedMessage += `${t('clan_support_msg_emoji_code', 'Код/Символ')}: ${emojiCode.trim()}\n`;
       }
 
-      formattedMessage += `Описание: ${description.trim() || '—'}`;
+      formattedMessage += `${t('clan_support_msg_desc', 'Описание')}: ${description.trim() || '—'}`;
 
-      const logs = `Категория: ${selectedCategory} | Версия приложения: 2.23.46 | URL: ${window.location.href}`;
+      let resolvedVersion = appVersion;
+      if (!resolvedVersion) {
+        try {
+          const info = await getAppVersionInfo();
+          if (info?.version) {
+            resolvedVersion = info.version;
+            setAppVersion(info.version);
+          }
+        } catch {}
+      }
+      const logs = `Category: ${selectedCategory} | App version: ${resolvedVersion || 'unknown'} | URL: ${window.location.href}`;
 
       if (typeof createTicket !== 'function') {
-        throw new Error('Служба отправки тикетов временно недоступна');
+        throw new Error(t('clan_support_err_service_unavailable', 'Служба отправки тикетов временно недоступна'));
       }
 
       await createTicket(formattedMessage, logs, imagePreview);
@@ -159,7 +185,7 @@ export default function SupportTab() {
         setSubmittedSuccess(false);
       }, 5000);
     } catch (err) {
-      setErrorMessage(err.message || 'Не удалось отправить тикет. Проверьте подключение к серверу.');
+      setErrorMessage(err.message || t('clan_support_err_send_failed', 'Не удалось отправить тикет. Проверьте подключение к серверу.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -169,30 +195,31 @@ export default function SupportTab() {
     <div className="max-w-5xl mx-auto space-y-6 pb-12 animate-in fade-in duration-200">
       {/* Header Banner */}
       <div className="p-6 sm:p-7 rounded-3xl bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 border border-slate-800 text-white shadow-xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 -mt-8 -mr-8 w-64 h-64 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 right-1/4 -mb-10 w-48 h-48 rounded-full bg-orange-500/10 blur-2xl pointer-events-none" />
-
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/10 text-xs font-semibold text-blue-300">
               <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-              <span>Центр поддержки & Предложений сообщества</span>
+              <span>{t('clan_support_badge', 'Центр поддержки & Предложений сообщества')}</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              Поддержка и новые идеи
+              {t('clan_support_title', 'Поддержка и новые идеи')}
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Мы постоянно улучшаем Industrial Hub и Discord-бота. Выберите интересующую категорию, отправьте предложение или сообщите об ошибке — разработчики рассмотрят ваш тикет в Discord в реальном времени.
+              {t('clan_support_desc', 'Мы постоянно улучшаем Industrial Hub и Discord-бота. Выберите интересующую категорию, отправьте предложение или сообщите об ошибке — разработчики рассмотрят ваш тикет в Discord в реальном времени.')}
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
-            <div className="px-4 py-3 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-xs flex items-center gap-3">
-              <div className={`w-3 h-3 rounded-full ${status === 'online' ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}`} />
+            <div className="px-4 py-3 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-3">
+              <div className={`w-3 h-3 rounded-full ${status === 'online' ? 'bg-emerald-400' : 'bg-rose-400'}`} />
               <div className="text-left">
-                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Сервер Industrial Hub</div>
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  {t('clan_support_server_label', 'Сервер Industrial Hub')}
+                </div>
                 <div className="text-xs font-semibold text-white">
-                  {status === 'online' ? 'Подключено онлайн' : 'Нет связи с сервером'}
+                  {status === 'online'
+                    ? t('clan_support_server_online', 'Подключено онлайн')
+                    : t('clan_support_server_offline', 'Нет связи с сервером')}
                 </div>
               </div>
             </div>
@@ -203,10 +230,10 @@ export default function SupportTab() {
       {/* 5 Category Selector Pills */}
       <div>
         <div className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-3 px-1">
-          Выберите тему обращения:
+          {t('clan_support_choose_topic', 'Выберите тему обращения:')}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {CATEGORIES.map(cat => {
+          {categories.map(cat => {
             const Icon = cat.icon;
             const isSelected = selectedCategory === cat.id;
 
@@ -218,7 +245,7 @@ export default function SupportTab() {
                   setSelectedCategory(cat.id);
                   setErrorMessage('');
                 }}
-                className={`flex flex-col p-4 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden group ${
+                className={`flex flex-col p-4 rounded-2xl border text-left transition-[color,background-color,border-color,transform,box-shadow] cursor-pointer relative overflow-hidden group ${
                   isSelected
                     ? 'bg-blue-600 dark:bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-500/20 scale-[1.02]'
                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-850/60'
@@ -269,7 +296,7 @@ export default function SupportTab() {
 
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
             <Info className="w-3.5 h-3.5" />
-            <span>Тикет будет создан в канале разработчиков</span>
+            <span>{t('clan_support_dev_channel_note', 'Тикет будет создан в канале разработчиков')}</span>
           </div>
         </div>
 
@@ -277,9 +304,11 @@ export default function SupportTab() {
           <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-start gap-3 text-emerald-800 dark:text-emerald-300 animate-in fade-in duration-200">
             <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <div className="font-bold text-sm">Ваше обращение успешно отправлено!</div>
+              <div className="font-bold text-sm">
+                {t('clan_support_success_title', 'Ваше обращение успешно отправлено!')}
+              </div>
               <p className="text-xs text-emerald-700 dark:text-emerald-400 leading-relaxed">
-                Спасибо за вклад в развитие проекта! Ваше предложение передано разработчикам в специальный канал Discord.
+                {t('clan_support_success_desc', 'Спасибо за вклад в развитие проекта! Ваше предложение передано разработчикам в специальный канал Discord.')}
               </p>
             </div>
           </div>
@@ -296,13 +325,13 @@ export default function SupportTab() {
           {/* Title or Brief Summary */}
           <div>
             <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-              Тема обращения / Краткая суть
+              {t('clan_support_subject_label', 'Тема обращения / Краткая суть')}
             </label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Например: Добавить фильтр по часам при поиске игроков"
+              placeholder={t('clan_support_subject_ph', 'Например: Добавить фильтр по часам при поиске игроков')}
               className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 text-sm"
             />
           </div>
@@ -312,7 +341,7 @@ export default function SupportTab() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40">
               <div>
                 <label className="block text-xs font-semibold text-amber-900 dark:text-amber-200 mb-1.5">
-                  Название эмодзи <span className="text-rose-500">*</span>
+                  {t('clan_support_emoji_name_label', 'Название эмодзи')} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -325,13 +354,13 @@ export default function SupportTab() {
 
               <div>
                 <label className="block text-xs font-semibold text-amber-900 dark:text-amber-200 mb-1.5">
-                  Код в Discord (опционально)
+                  {t('clan_support_emoji_code_label', 'Код в Discord (опционально)')}
                 </label>
                 <input
                   type="text"
                   value={emojiCode}
                   onChange={(e) => setEmojiCode(e.target.value)}
-                  placeholder=":rust_ak47: или символ"
+                  placeholder={t('clan_support_emoji_code_ph', ':rust_ak47: или символ')}
                   className="w-full px-4 py-2 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-white dark:bg-slate-850 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40 text-sm font-mono"
                 />
               </div>
@@ -341,7 +370,7 @@ export default function SupportTab() {
           {/* Detailed Message */}
           <div>
             <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-              Подробное описание <span className="text-rose-500">*</span>
+              {t('clan_support_desc_label', 'Подробное описание')} <span className="text-rose-500">*</span>
             </label>
             <textarea
               rows={4}
@@ -355,7 +384,7 @@ export default function SupportTab() {
           {/* Image & File Attachment Box */}
           <div>
             <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
-              Прикрепить скриншот, арты или файл эмодзи (опционально)
+              {t('clan_support_attach_label', 'Прикрепить скриншот, арты или файл эмодзи (опционально)')}
             </label>
             <input
               type="file"
@@ -375,10 +404,10 @@ export default function SupportTab() {
                 </div>
                 <div className="text-center">
                   <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400">
-                    Нажмите для выбора изображения
+                    {t('clan_support_attach_pick', 'Нажмите для выбора изображения')}
                   </span>
                   <span className="text-[11px] text-slate-400 block mt-0.5">
-                    PNG, JPG, SVG, WebP до 10 МБ
+                    {t('clan_support_attach_formats', 'PNG, JPG, SVG, WebP до 10 МБ')}
                   </span>
                 </div>
               </div>
@@ -394,10 +423,12 @@ export default function SupportTab() {
                   </div>
                   <div className="min-w-0 text-left">
                     <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
-                      {attachedImage?.name || 'Изображение прикреплено'}
+                      {attachedImage?.name || t('clan_support_attach_default_name', 'Изображение прикреплено')}
                     </div>
                     <div className="text-[11px] text-slate-400">
-                      {attachedImage ? `${(attachedImage.size / 1024).toFixed(1)} КБ` : 'Готово к отправке'}
+                      {attachedImage
+                        ? `${(attachedImage.size / 1024).toFixed(1)} ${t('clan_support_attach_kb', 'КБ')}`
+                        : t('clan_support_attach_ready', 'Готово к отправке')}
                     </div>
                   </div>
                 </div>
@@ -406,7 +437,7 @@ export default function SupportTab() {
                   type="button"
                   onClick={handleRemoveImage}
                   className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-transparent hover:border-rose-200 dark:hover:border-rose-800/50 transition-colors cursor-pointer"
-                  title="Удалить прикрепленное изображение"
+                  title={t('clan_support_attach_remove', 'Удалить прикрепленное изображение')}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -417,23 +448,23 @@ export default function SupportTab() {
           {/* Action Row */}
           <div className="pt-2 flex items-center justify-between gap-4 flex-wrap">
             <span className="text-xs text-slate-400">
-              * Все обращения фиксируются в системе тикетов Discord
+              {t('clan_support_footer_note', '* Все обращения фиксируются в системе тикетов Discord')}
             </span>
 
             <button
               type="submit"
               disabled={isSubmitting || status !== 'online'}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white transition-all shadow-md shadow-blue-500/20 cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white transition-colors shadow-md shadow-blue-500/20 cursor-pointer disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Отправка обращения...</span>
+                  <span>{t('clan_support_submitting', 'Отправка обращения...')}</span>
                 </>
               ) : (
                 <>
                   <Send className="w-4 h-4" />
-                  <span>Отправить обращение</span>
+                  <span>{t('clan_support_submit_btn', 'Отправить обращение')}</span>
                 </>
               )}
             </button>

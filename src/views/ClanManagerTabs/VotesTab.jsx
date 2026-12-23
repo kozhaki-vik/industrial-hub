@@ -23,6 +23,22 @@ function LocalEmoji({ name, fallback, className = "w-4 h-4 inline-block object-c
   return <span>{resolved?.text || fallback || name}</span>;
 }
 
+const WEEKDAY_KEYS = {
+  'Понедельник': 'clan_monday',
+  'Вторник': 'clan_tuesday',
+  'Среда': 'clan_wednesday',
+  'Четверг': 'clan_thursday',
+  'Пятница': 'clan_friday',
+  'Суббота': 'clan_saturday',
+  'Воскресенье': 'clan_sunday'
+};
+
+function translateDay(day, t) {
+  if (!day) return '—';
+  const key = WEEKDAY_KEYS[day];
+  return key ? t(key, day) : day;
+}
+
 // Single template card with image uploader, live validation, and template settings
 const VoteTemplateCard = React.memo(function VoteTemplateCard({
   tpl,
@@ -113,7 +129,7 @@ const VoteTemplateCard = React.memo(function VoteTemplateCard({
     <div
       onClickCapture={() => { if (!isSelectedForPreview) onSelectForPreview(index); }}
       onFocusCapture={() => { if (!isSelectedForPreview) onSelectForPreview(index); }}
-      className={`p-5 border rounded-2xl transition-all relative ${
+      className={`p-5 border rounded-2xl transition-colors relative ${
         isSelectedForPreview
           ? 'border-blue-500 bg-blue-50/30 dark:bg-blue-950/20 ring-2 ring-blue-500/20 shadow-sm'
           : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-xs hover:border-slate-300 dark:hover:border-slate-700'
@@ -330,7 +346,7 @@ const VoteTemplateCard = React.memo(function VoteTemplateCard({
                         setUploadError('');
                         onUpdate(index, 'banner', isSelected ? '' : preset.fullUrl, true);
                       }}
-                      className={`group relative rounded-xl overflow-hidden border-2 transition-all cursor-pointer text-left bg-slate-900 ${
+                      className={`group relative rounded-xl overflow-hidden border-2 transition-[border-color,opacity,box-shadow] cursor-pointer text-left bg-slate-900 ${
                         isSelected
                           ? 'border-blue-500 shadow-md ring-2 ring-blue-500/40'
                           : 'border-slate-200 dark:border-slate-700/80 hover:border-blue-400/80 opacity-75 hover:opacity-100'
@@ -433,7 +449,7 @@ function TemplateComparator({ templates, t }) {
           >
             {templates.map((tpl, i) => (
               <option key={i} value={i}>
-                #{i + 1}: {tpl.name || 'Без названия'} ({tpl.day || '—'})
+                #{i + 1}: {tpl.name || t('clan_vote_untitled', 'Без названия')} ({translateDay(tpl.day, t)})
               </option>
             ))}
           </select>
@@ -450,7 +466,7 @@ function TemplateComparator({ templates, t }) {
           >
             {templates.map((tpl, i) => (
               <option key={i} value={i}>
-                #{i + 1}: {tpl.name || 'Без названия'} ({tpl.day || '—'})
+                #{i + 1}: {tpl.name || t('clan_vote_untitled', 'Без названия')} ({translateDay(tpl.day, t)})
               </option>
             ))}
           </select>
@@ -461,12 +477,12 @@ function TemplateComparator({ templates, t }) {
         {/* Card A */}
         <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-850/60 border border-slate-200 dark:border-slate-750 space-y-3">
           <div className="font-bold text-sm text-blue-600 dark:text-blue-400 pb-2 border-b border-slate-200 dark:border-slate-700">
-            {tplA.name || 'Шаблон А'}
+            {tplA.name || t('clan_vote_template_a', 'Шаблон A')}
           </div>
 
           <div className={`p-2 rounded-lg text-xs ${diffHighlight(tplA.day, tplB.day) ? 'bg-amber-500/10 border border-amber-500/30 font-semibold' : ''}`}>
             <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('clan_auto_54', 'День вайпа')}</span>
-            <span className="text-slate-800 dark:text-slate-200">{tplA.day || '—'}</span>
+            <span className="text-slate-800 dark:text-slate-200">{translateDay(tplA.day, t)}</span>
           </div>
 
           <div className={`p-2 rounded-lg text-xs ${diffHighlight(tplA.time, tplB.time) ? 'bg-amber-500/10 border border-amber-500/30 font-semibold' : ''}`}>
@@ -481,7 +497,7 @@ function TemplateComparator({ templates, t }) {
 
           <div className={`p-2 rounded-lg text-xs ${diffHighlight(tplA.isAnonymous, tplB.isAnonymous) ? 'bg-amber-500/10 border border-amber-500/30 font-semibold' : ''}`}>
             <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('clan_vote_anonymous_title', 'Анонимность')}</span>
-            <span>{tplA.isAnonymous ? '🔒 Анонимное' : '👥 Открытое'}</span>
+            <span>{tplA.isAnonymous ? `🔒 ${t('clan_vote_type_anon', 'Анонимное')}` : `👥 ${t('clan_vote_type_open', 'Открытое')}`}</span>
           </div>
 
           {tplA.banner && (
@@ -499,12 +515,12 @@ function TemplateComparator({ templates, t }) {
         {/* Card B */}
         <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-850/60 border border-slate-200 dark:border-slate-750 space-y-3">
           <div className="font-bold text-sm text-purple-600 dark:text-purple-400 pb-2 border-b border-slate-200 dark:border-slate-700">
-            {tplB.name || 'Шаблон B'}
+            {tplB.name || t('clan_vote_template_b', 'Шаблон B')}
           </div>
 
           <div className={`p-2 rounded-lg text-xs ${diffHighlight(tplA.day, tplB.day) ? 'bg-amber-500/10 border border-amber-500/30 font-semibold' : ''}`}>
             <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('clan_auto_54', 'День вайпа')}</span>
-            <span className="text-slate-800 dark:text-slate-200">{tplB.day || '—'}</span>
+            <span className="text-slate-800 dark:text-slate-200">{translateDay(tplB.day, t)}</span>
           </div>
 
           <div className={`p-2 rounded-lg text-xs ${diffHighlight(tplA.time, tplB.time) ? 'bg-amber-500/10 border border-amber-500/30 font-semibold' : ''}`}>
@@ -519,7 +535,7 @@ function TemplateComparator({ templates, t }) {
 
           <div className={`p-2 rounded-lg text-xs ${diffHighlight(tplA.isAnonymous, tplB.isAnonymous) ? 'bg-amber-500/10 border border-amber-500/30 font-semibold' : ''}`}>
             <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('clan_vote_anonymous_title', 'Анонимность')}</span>
-            <span>{tplB.isAnonymous ? '🔒 Анонимное' : '👥 Открытое'}</span>
+            <span>{tplB.isAnonymous ? `🔒 ${t('clan_vote_type_anon', 'Анонимное')}` : `👥 ${t('clan_vote_type_open', 'Открытое')}`}</span>
           </div>
 
           {tplB.banner && (
@@ -553,7 +569,7 @@ function LiveDiscordVoteEmbed({ template, clanName, t, onToggleAnonymous, durati
             <span className="font-semibold text-xs text-white">{clanName || 'Industrial Hub Bot'}</span>
             <span className="px-1 py-0.2 bg-[#5865f2] text-white text-[9px] font-bold rounded">BOT</span>
           </div>
-          <div className="text-[10px] text-[#949ba4]">Сегодня, в 12:00</div>
+          <div className="text-[10px] text-[#949ba4]">{t('clan_vote_preview_today', 'Сегодня, в 12:00')}</div>
         </div>
       </div>
 
@@ -561,7 +577,7 @@ function LiveDiscordVoteEmbed({ template, clanName, t, onToggleAnonymous, durati
       <div className="border-l-4 border-orange-500 bg-[#2b2d31] p-3.5 rounded-r-xl space-y-2.5">
         <h5 className="font-bold text-sm text-white flex items-center gap-1.5">
           <LocalEmoji name="clipboard-text" fallback="🗳️" className="w-4 h-4 object-contain" />
-          <span>{template.name || 'Опрос на вайп'}</span>
+          <span>{template.name || t('clan_vote_default_poll_name', 'Опрос на вайп')}</span>
         </h5>
 
         {template.description && (
@@ -574,22 +590,22 @@ function LiveDiscordVoteEmbed({ template, clanName, t, onToggleAnonymous, durati
           <div className="bg-[#1e1f22] p-2 rounded-lg">
             <div className="text-[10px] text-[#949ba4] uppercase font-bold flex items-center gap-1">
               <LocalEmoji name="calendar-week" fallback="📅" className="w-3.5 h-3.5 object-contain" />
-              <span>День</span>
+              <span>{t('clan_vote_preview_day', 'День')}</span>
             </div>
-            <div className="font-semibold text-white mt-0.5">{template.day || 'Четверг'}</div>
+            <div className="font-semibold text-white mt-0.5">{translateDay(template.day || 'Четверг', t)}</div>
           </div>
           <div className="bg-[#1e1f22] p-2 rounded-lg">
             <div className="text-[10px] text-[#949ba4] uppercase font-bold flex items-center gap-1">
               <LocalEmoji name="clock" fallback="⏰" className="w-3.5 h-3.5 object-contain" />
-              <span>Время</span>
+              <span>{t('clan_vote_preview_time', 'Время')}</span>
             </div>
-            <div className="font-semibold text-white mt-0.5">{template.time || '16:00'} МСК</div>
+            <div className="font-semibold text-white mt-0.5">{template.time || '16:00'} {t('clan_vote_msk', 'МСК')}</div>
           </div>
           {template.ip && (
             <div className="col-span-2 bg-[#1e1f22] p-2 rounded-lg">
               <div className="text-[10px] text-[#949ba4] uppercase font-bold flex items-center gap-1">
                 <LocalEmoji name="device-desktop" fallback="🌐" className="w-3.5 h-3.5 object-contain" />
-                <span>Сервер</span>
+                <span>{t('clan_vote_preview_server', 'Сервер')}</span>
               </div>
               <div className="font-mono text-xs text-emerald-400 mt-0.5">{template.ip}</div>
             </div>
@@ -598,10 +614,10 @@ function LiveDiscordVoteEmbed({ template, clanName, t, onToggleAnonymous, durati
             <div className="col-span-2 bg-[#1e1f22] p-2 rounded-lg">
               <div className="text-[10px] text-[#949ba4] uppercase font-bold flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-blue-400" />
-                <span>Срок действия</span>
+                <span>{t('clan_vote_preview_duration', 'Срок действия')}</span>
               </div>
               <div className="text-xs text-blue-400 mt-0.5 font-medium">
-                {durationHours} ч. (автоматическое закрытие по таймеру)
+                {t('clan_vote_preview_duration_val', '{{hours}} ч. (автоматическое закрытие по таймеру)', { hours: durationHours })}
               </div>
             </div>
           )}
@@ -616,7 +632,7 @@ function LiveDiscordVoteEmbed({ template, clanName, t, onToggleAnonymous, durati
         <div className="flex items-center justify-between pt-2 border-t border-[#3f4147]">
           <span className="text-[11px] font-medium text-[#949ba4] flex items-center gap-1.5">
             <LocalEmoji name={template.isAnonymous ? "lock" : "users"} fallback={template.isAnonymous ? "🔒" : "👥"} className="w-3.5 h-3.5 object-contain" />
-            <span>{template.isAnonymous ? 'Анонимное голосование' : 'Публичное голосование'}</span>
+            <span>{template.isAnonymous ? t('clan_vote_anonymous_title', 'Анонимное голосование') : t('clan_vote_public_label', 'Публичное голосование')}</span>
           </span>
           {onToggleAnonymous && (
             <ToggleSwitch
@@ -631,19 +647,19 @@ function LiveDiscordVoteEmbed({ template, clanName, t, onToggleAnonymous, durati
       <div className="flex flex-wrap gap-2 pt-1">
         <button type="button" className="px-3.5 py-1.5 rounded-lg bg-[#248046] hover:bg-[#1a6334] text-white text-xs font-semibold flex items-center gap-1.5 cursor-default transition-colors">
           <span>🟢</span>
-          <span>Буду вовремя (0)</span>
+          <span>{t('clan_vote_btn_on_time', 'Буду вовремя')} (0)</span>
         </button>
         <button type="button" className="px-3.5 py-1.5 rounded-lg bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-semibold flex items-center gap-1.5 cursor-default transition-colors">
           <span>🟡</span>
-          <span>Опоздаю (0)</span>
+          <span>{t('clan_vote_btn_late', 'Опоздаю')} (0)</span>
         </button>
         <button type="button" className="px-3.5 py-1.5 rounded-lg bg-[#4e5058] hover:bg-[#3f4147] text-white text-xs font-semibold flex items-center gap-1.5 cursor-default transition-colors">
           <span>🟠</span>
-          <span>Завтра (0)</span>
+          <span>{t('clan_vote_btn_tomorrow', 'Завтра')} (0)</span>
         </button>
         <button type="button" className="px-3.5 py-1.5 rounded-lg bg-[#da373c] hover:bg-[#a1282c] text-white text-xs font-semibold flex items-center gap-1.5 cursor-default transition-colors">
           <span>🔴</span>
-          <span>Не буду (0)</span>
+          <span>{t('clan_vote_btn_absent', 'Не буду')} (0)</span>
         </button>
       </div>
     </div>
@@ -731,10 +747,10 @@ export default function VotesTab() {
     const newTemplates = [
       ...wTemplates,
       {
-        name: 'Вайп на Растрории',
-        description: 'Отметьтесь, пожалуйста, о вашем присутствии на вайпе!',
+        name: t('clan_vote_title_placeholder', 'Вайп на Растрории'),
+        description: t('clan_vote_default_desc', 'Отметьтесь, пожалуйста, о вашем присутствии на вайпе!'),
         isAnonymous: false,
-        day: t('clan_thursday', 'Четверг'),
+        day: 'Четверг',
         time: '16:00',
         ip: '',
         banner: ''
@@ -791,7 +807,7 @@ export default function VotesTab() {
     }
     const currentTemplate = wTemplates[selectedPreviewIndex] || wTemplates[0];
     if (!currentTemplate) {
-      return { success: false, error: 'Шаблон не выбран или список пуст' };
+      return { success: false, error: t('clan_vote_err_no_template', 'Шаблон не выбран или список пуст') };
     }
 
     const res = await sendProxyAction('create_vote', {
@@ -820,17 +836,17 @@ export default function VotesTab() {
       fetchVoteHistory();
       return { success: true };
     }
-    return { success: false, error: res?.error || 'Ошибка публикации голосования' };
-  }, [sendProxyAction, wTemplates, selectedPreviewIndex, publishDuration, vConfig, cConfig, config, queueAutoSave, fetchVoteHistory]);
+    return { success: false, error: res?.error || t('clan_vote_err_publish', 'Ошибка публикации голосования') };
+  }, [sendProxyAction, wTemplates, selectedPreviewIndex, publishDuration, vConfig, cConfig, config, queueAutoSave, fetchVoteHistory, t]);
 
   // Early close vote handler
   const handleCloseVote = useCallback(async (voteId) => {
     if (typeof sendProxyAction !== 'function') return;
     const confirmed = await showConfirm({
-      title: 'Завершение голосования',
-      message: 'Вы уверены, что хотите досрочно завершить это голосование? Кнопки будут отключены в Discord.',
-      confirmText: 'Завершить голосование',
-      cancelText: 'Отмена',
+      title: t('clan_vote_close_title', 'Завершение голосования'),
+      message: t('clan_vote_close_confirm', 'Вы уверены, что хотите досрочно завершить это голосование? Кнопки будут отключены в Discord.'),
+      confirmText: t('clan_vote_close_confirm_btn', 'Завершить голосование'),
+      cancelText: t('cancel', 'Отмена'),
       danger: true
     });
     if (!confirmed) return;
@@ -846,7 +862,7 @@ export default function VotesTab() {
     } finally {
       setActionInProgressVoteId(null);
     }
-  }, [sendProxyAction, fetchVoteHistory]);
+  }, [sendProxyAction, fetchVoteHistory, t]);
 
   // Auto-schedule management
   const updateScheduleRule = useCallback((ruleIdx, field, val) => {
@@ -909,7 +925,7 @@ export default function VotesTab() {
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-blue-500 shrink-0" />
             <span className="font-semibold text-slate-700 dark:text-slate-300">
-              Срок действия при публикации:
+              {t('clan_vote_duration_label', 'Срок действия при публикации:')}
             </span>
           </div>
 
@@ -920,14 +936,14 @@ export default function VotesTab() {
               disabled={isReadOnly}
               className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-semibold cursor-pointer outline-none focus:ring-2 focus:ring-blue-500/30 text-xs shadow-2xs"
             >
-              <option value={0}>Бессрочно (до ручного закрытия)</option>
-              <option value={2}>2 часа</option>
-              <option value={6}>6 часов</option>
-              <option value={12}>12 часов</option>
-              <option value={24}>24 часа (1 день)</option>
-              <option value={48}>48 часов (2 дня)</option>
-              <option value={72}>3 дня (72 ч)</option>
-              <option value={168}>7 дней (1 неделя)</option>
+              <option value={0}>{t('clan_vote_dur_unlimited', 'Бессрочно (до ручного закрытия)')}</option>
+              <option value={2}>{t('clan_vote_dur_2h', '2 часа')}</option>
+              <option value={6}>{t('clan_vote_dur_6h', '6 часов')}</option>
+              <option value={12}>{t('clan_vote_dur_12h', '12 часов')}</option>
+              <option value={24}>{t('clan_vote_dur_24h', '24 часа (1 день)')}</option>
+              <option value={48}>{t('clan_vote_dur_48h', '48 часов (2 дня)')}</option>
+              <option value={72}>{t('clan_vote_dur_72h', '3 дня (72 ч)')}</option>
+              <option value={168}>{t('clan_vote_dur_168h', '7 дней (1 неделя)')}</option>
             </select>
           </div>
         </div>
@@ -938,30 +954,30 @@ export default function VotesTab() {
         <button
           type="button"
           onClick={() => setActiveSubTab('templates')}
-          className={`flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
+          className={`flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
             activeSubTab === 'templates'
               ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm border-slate-200/80 dark:border-slate-700'
               : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
           }`}
         >
           <Layers className="w-4 h-4 shrink-0" />
-          <span>Шаблоны ({wTemplates.length})</span>
+          <span>{t('clan_vote_sub_templates', 'Шаблоны')} ({wTemplates.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveSubTab('history')}
-          className={`flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
+          className={`flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
             activeSubTab === 'history'
               ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-sm border-slate-200/80 dark:border-slate-700'
               : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
           }`}
         >
           <History className="w-4 h-4 shrink-0" />
-          <span>История</span>
+          <span>{t('clan_vote_sub_history', 'История')}</span>
           {activeVotesCount > 0 && (
-            <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-emerald-500 text-white animate-pulse">
-              {activeVotesCount} акт.
+            <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-emerald-500 text-white">
+              {activeVotesCount} {t('clan_vote_active_short', 'акт.')}
             </span>
           )}
         </button>
@@ -969,14 +985,14 @@ export default function VotesTab() {
         <button
           type="button"
           onClick={() => setActiveSubTab('schedule')}
-          className={`flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
+          className={`flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
             activeSubTab === 'schedule'
               ? 'bg-white dark:bg-slate-800 text-purple-600 dark:text-purple-400 shadow-sm border-slate-200/80 dark:border-slate-700'
               : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
           }`}
         >
           <Calendar className="w-4 h-4 shrink-0" />
-          <span>Авторасписание</span>
+          <span>{t('clan_vote_sub_schedule', 'Авторасписание')}</span>
           {autoScheduleRules.filter(r => r.enabled !== false).length > 0 && (
             <span className="px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-purple-500 text-white">
               {autoScheduleRules.filter(r => r.enabled !== false).length}
@@ -988,14 +1004,14 @@ export default function VotesTab() {
           <button
             type="button"
             onClick={() => setActiveSubTab('compare')}
-            className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
+            className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
               activeSubTab === 'compare'
                 ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm border-slate-200/80 dark:border-slate-700'
                 : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <ArrowLeftRight className="w-4 h-4 shrink-0" />
-            <span>Сравнить</span>
+            <span>{t('clan_vote_sub_compare', 'Сравнить')}</span>
           </button>
         )}
       </div>
@@ -1052,7 +1068,7 @@ export default function VotesTab() {
                   >
                     {wTemplates.map((tpl, i) => (
                       <option key={i} value={i}>
-                        Шаблон #{i + 1}: {tpl.name || 'Без названия'} ({tpl.day || '—'})
+                        {t('clan_vote_template_title', 'Шаблон')} #{i + 1}: {tpl.name || t('clan_vote_untitled', 'Без названия')} ({translateDay(tpl.day, t)})
                       </option>
                     ))}
                   </select>
@@ -1106,10 +1122,10 @@ export default function VotesTab() {
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <History className="w-4 h-4 text-emerald-500" />
-                <span>История и результаты голосований</span>
+                <span>{t('clan_vote_history_title', 'История и результаты голосований')}</span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Просматривайте активные опросы, результаты явки и списки проголосовавших участников
+                {t('clan_vote_history_desc', 'Просматривайте активные опросы, результаты явки и списки проголосовавших участников')}
               </p>
             </div>
             <button
@@ -1119,23 +1135,23 @@ export default function VotesTab() {
               className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingHistory ? 'animate-spin' : ''}`} />
-              <span>Обновить</span>
+              <span>{t('common_refresh', 'Обновить')}</span>
             </button>
           </div>
 
           {loadingHistory && voteHistory.length === 0 ? (
             <div className="py-12 text-center text-slate-400">
               <Loader2 className="w-8 h-8 animate-spin mx-auto text-emerald-500 mb-2" />
-              <span className="text-xs">Загрузка истории голосований...</span>
+              <span className="text-xs">{t('clan_vote_history_loading', 'Загрузка истории голосований...')}</span>
             </div>
           ) : voteHistory.length === 0 ? (
             <div className="py-12 text-center bg-slate-50/50 dark:bg-slate-800/30 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
               <Vote className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
               <div className="font-semibold text-sm text-slate-700 dark:text-slate-300">
-                История голосований пуста
+                {t('clan_vote_history_empty', 'История голосований пуста')}
               </div>
               <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1 mb-4">
-                Опубликуйте опрос в Discord, чтобы отслеживать явку и результаты голосования здесь.
+                {t('clan_vote_history_empty_desc', 'Опубликуйте опрос в Discord, чтобы отслеживать явку и результаты голосования здесь.')}
               </p>
             </div>
           ) : (
@@ -1147,7 +1163,7 @@ export default function VotesTab() {
                 return (
                   <div
                     key={vote.id}
-                    className={`p-5 rounded-2xl border transition-all ${
+                    className={`p-5 rounded-2xl border transition-colors ${
                       vote.active
                         ? 'bg-emerald-50/20 dark:bg-emerald-950/15 border-emerald-500/40 shadow-xs'
                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
@@ -1156,29 +1172,29 @@ export default function VotesTab() {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
                       <div className="flex items-center gap-2.5 flex-wrap">
                         <span className="font-bold text-sm text-slate-900 dark:text-white">
-                          {vote.title || 'Опрос'}
+                          {vote.title || t('clan_vote_poll_fallback', 'Опрос')}
                         </span>
 
                         {vote.active ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                            Активно
+                            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                            {t('clan_vote_status_active', 'Активно')}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                            Завершено
+                            {t('clan_vote_status_finished', 'Завершено')}
                           </span>
                         )}
 
                         {vote.isAnonymous && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
                             <Lock className="w-3 h-3" />
-                            Анонимный
+                            {t('clan_vote_badge_anon', 'Анонимный')}
                           </span>
                         )}
 
                         <span className="text-xs text-slate-400">
-                          {new Date(vote.createdAt).toLocaleString('ru-RU')}
+                          {new Date(vote.createdAt).toLocaleString()}
                         </span>
                         {channel && (
                           <span className="text-xs font-mono text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
@@ -1200,20 +1216,26 @@ export default function VotesTab() {
                             ) : (
                               <X className="w-3.5 h-3.5" />
                             )}
-                            <span>Завершить досрочно</span>
+                            <span>{t('clan_vote_close_early', 'Завершить досрочно')}</span>
                           </button>
                         )}
 
                         {vote.messageId && vote.channelId && effectiveGuildId && (
-                          <a
-                            href={`https://discord.com/channels/${effectiveGuildId}/${vote.channelId}/${vote.messageId}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors flex items-center gap-1.5"
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const discordUrl = `https://discord.com/channels/${encodeURIComponent(effectiveGuildId)}/${encodeURIComponent(vote.channelId)}/${encodeURIComponent(vote.messageId)}`;
+                              if (window.electronAPI?.shell?.openExternal) {
+                                window.electronAPI.shell.openExternal(discordUrl);
+                              } else {
+                                window.open(discordUrl, '_blank', 'noopener,noreferrer');
+                              }
+                            }}
+                            className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors flex items-center gap-1.5 cursor-pointer"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                             <span>Discord</span>
-                          </a>
+                          </button>
                         )}
                       </div>
                     </div>
@@ -1221,7 +1243,7 @@ export default function VotesTab() {
                     {/* Results Progress Bars */}
                     <div className="mt-4 space-y-3">
                       <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
-                        <span>Всего голосов: {vote.totalVotes || 0}</span>
+                        <span>{t('clan_vote_total_votes', 'Всего голосов')}: {vote.totalVotes || 0}</span>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1240,7 +1262,7 @@ export default function VotesTab() {
                             {/* Progress bar */}
                             <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                               <div
-                                className="h-full bg-blue-500 rounded-full transition-all duration-300"
+                                className="h-full bg-blue-500 rounded-full transition-[width] duration-300"
                                 style={{ width: `${opt.percentage}%` }}
                               />
                             </div>
@@ -1284,10 +1306,10 @@ export default function VotesTab() {
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-purple-500" />
-                <span>Авторасписание периодической публикации</span>
+                <span>{t('clan_vote_sched_title', 'Авторасписание периодической публикации')}</span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Настройте точное время и дни недели (МСК) для автоматической публикации опросов на вайп или новости
+                {t('clan_vote_sched_desc', 'Настройте точное время и дни недели (МСК) для автоматической публикации опросов на вайп или новости')}
               </p>
             </div>
             <button
@@ -1297,7 +1319,7 @@ export default function VotesTab() {
               className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-purple-600 hover:bg-purple-700 text-white transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Добавить правило</span>
+              <span>{t('clan_vote_sched_add_btn', 'Добавить правило')}</span>
             </button>
           </div>
 
@@ -1305,10 +1327,10 @@ export default function VotesTab() {
             <div className="py-12 text-center bg-slate-50/50 dark:bg-slate-800/30 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
               <Calendar className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
               <div className="font-semibold text-sm text-slate-700 dark:text-slate-300">
-                Авторасписание еще не настроено
+                {t('clan_vote_sched_empty', 'Авторасписание еще не настроено')}
               </div>
               <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1 mb-4">
-                Добавьте правила, например: публикация шаблона по четвергам в 10:00 и понедельникам в 12:00.
+                {t('clan_vote_sched_empty_desc', 'Добавьте правила, например: публикация шаблона по четвергам в 10:00 и понедельникам в 12:00.')}
               </p>
               <button
                 type="button"
@@ -1317,7 +1339,7 @@ export default function VotesTab() {
                 className="px-4 py-2 text-xs font-semibold bg-purple-600 hover:bg-purple-700 text-white rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Plus className="w-4 h-4" />
-                <span>Создать первое правило</span>
+                <span>{t('clan_vote_sched_create_first', 'Создать первое правило')}</span>
               </button>
             </div>
           ) : (
@@ -1329,7 +1351,7 @@ export default function VotesTab() {
                 return (
                   <div
                     key={rule.id || rIdx}
-                    className={`p-5 rounded-2xl border transition-all ${
+                    className={`p-5 rounded-2xl border transition-colors ${
                       isEnabled
                         ? 'bg-white dark:bg-slate-900 border-purple-200/80 dark:border-purple-900/40 shadow-xs'
                         : 'bg-slate-50/60 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-70'
@@ -1341,14 +1363,14 @@ export default function VotesTab() {
                           {rIdx + 1}
                         </span>
                         <span className="font-bold text-sm text-slate-900 dark:text-white">
-                          Правило #{rIdx + 1}
+                          {t('clan_vote_sched_rule_num', 'Правило #{{num}}', { num: rIdx + 1 })}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-3">
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-slate-500 font-medium">
-                            {isEnabled ? 'Активно' : 'Выключено'}
+                            {isEnabled ? t('clan_vote_status_active', 'Активно') : t('clan_vote_sched_disabled', 'Выключено')}
                           </span>
                           <ToggleSwitch
                             checked={isEnabled}
@@ -1361,7 +1383,7 @@ export default function VotesTab() {
                           disabled={isReadOnly}
                           onClick={() => removeScheduleRule(rIdx)}
                           className="text-red-500 hover:text-red-700 p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer disabled:opacity-40"
-                          title="Удалить правило"
+                          title={t('clan_vote_sched_delete_rule', 'Удалить правило')}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1372,7 +1394,7 @@ export default function VotesTab() {
                       {/* Days of week chips */}
                       <div className="md:col-span-2 lg:col-span-3">
                         <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
-                          Дни публикации:
+                          {t('clan_vote_sched_days_label', 'Дни публикации:')}
                         </label>
                         <div className="flex flex-wrap gap-1.5">
                           {daysOfWeek.map((day) => {
@@ -1389,13 +1411,13 @@ export default function VotesTab() {
                                     : [...selectedDays, day];
                                   updateScheduleRule(rIdx, 'days', updated);
                                 }}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                                   isSelected
                                     ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200'
                                 }`}
                               >
-                                {day}
+                                {translateDay(day, t)}
                               </button>
                             );
                           })}
@@ -1405,7 +1427,7 @@ export default function VotesTab() {
                       {/* Time (MSK) */}
                       <div>
                         <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                          Время публикации (МСК):
+                          {t('clan_vote_sched_time_label', 'Время публикации (МСК):')}
                         </label>
                         <input
                           type="text"
@@ -1420,7 +1442,7 @@ export default function VotesTab() {
                       {/* Template Selector */}
                       <div>
                         <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                          Шаблон для публикации:
+                          {t('clan_vote_sched_tpl_label', 'Шаблон для публикации:')}
                         </label>
                         <select
                           disabled={isReadOnly}
@@ -1430,7 +1452,7 @@ export default function VotesTab() {
                         >
                           {wTemplates.map((tpl, ti) => (
                             <option key={ti} value={ti}>
-                              Шаблон #{ti + 1}: {tpl.name || 'Без названия'}
+                              {t('clan_vote_template_title', 'Шаблон')} #{ti + 1}: {tpl.name || t('clan_vote_untitled', 'Без названия')}
                             </option>
                           ))}
                         </select>
@@ -1439,7 +1461,7 @@ export default function VotesTab() {
                       {/* Target Channel */}
                       <div>
                         <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                          Канал Discord:
+                          {t('clan_vote_sched_channel_label', 'Канал Discord:')}
                         </label>
                         <select
                           disabled={isReadOnly}
@@ -1447,7 +1469,7 @@ export default function VotesTab() {
                           onChange={e => updateScheduleRule(rIdx, 'targetChannelId', e.target.value)}
                           className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-medium cursor-pointer outline-none focus:ring-2 focus:ring-purple-500/30"
                         >
-                          <option value="">-- Канал по умолчанию --</option>
+                          <option value="">{t('clan_vote_sched_default_channel', '-- Канал по умолчанию --')}</option>
                           {(discordInfo?.channels || []).filter(c => c.type === 0).map(ch => (
                             <option key={ch.id} value={ch.id}>
                               # {ch.name}
@@ -1459,7 +1481,7 @@ export default function VotesTab() {
                       {/* Auto-Close Duration */}
                       <div>
                         <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                          Срок действия (Автозавершение):
+                          {t('clan_vote_sched_duration_label', 'Срок действия (Автозавершение):')}
                         </label>
                         <select
                           disabled={isReadOnly}
@@ -1467,14 +1489,14 @@ export default function VotesTab() {
                           onChange={e => updateScheduleRule(rIdx, 'durationHours', Number(e.target.value))}
                           className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-medium cursor-pointer outline-none focus:ring-2 focus:ring-purple-500/30"
                         >
-                          <option value={0}>Бессрочно (до ручного закрытия)</option>
-                          <option value={2}>2 часа</option>
-                          <option value={6}>6 часов</option>
-                          <option value={12}>12 часов</option>
-                          <option value={24}>24 часа (1 день)</option>
-                          <option value={48}>48 часов (2 дня)</option>
-                          <option value={72}>3 дня</option>
-                          <option value={168}>7 дней</option>
+                          <option value={0}>{t('clan_vote_dur_unlimited', 'Бессрочно (до ручного закрытия)')}</option>
+                          <option value={2}>{t('clan_vote_dur_2h', '2 часа')}</option>
+                          <option value={6}>{t('clan_vote_dur_6h', '6 часов')}</option>
+                          <option value={12}>{t('clan_vote_dur_12h', '12 часов')}</option>
+                          <option value={24}>{t('clan_vote_dur_24h', '24 часа (1 день)')}</option>
+                          <option value={48}>{t('clan_vote_dur_48h', '48 часов (2 дня)')}</option>
+                          <option value={72}>{t('clan_vote_dur_72h_short', '3 дня')}</option>
+                          <option value={168}>{t('clan_vote_dur_168h_short', '7 дней')}</option>
                         </select>
                       </div>
                     </div>

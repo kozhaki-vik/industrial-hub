@@ -274,7 +274,7 @@ export default function AdsTab() {
               key={sub.id}
               type="button"
               onClick={() => setActiveSubTab(sub.id)}
-              className={`flex-1 min-w-[95px] sm:min-w-[110px] flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
+              className={`flex-1 min-w-[95px] sm:min-w-[110px] flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 px-2 sm:px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
                 isSubActive
                   ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-sm border-slate-200/80 dark:border-slate-700'
                   : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/50 dark:hover:bg-slate-800/50'
@@ -291,10 +291,10 @@ export default function AdsTab() {
       <div className="flex items-center justify-between gap-4">
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {activeSubTab === 'panel' && t('clan_ads_settings_desc', 'Настройте текст рекламного Embed-сообщения, цвет полосы, кнопки и баннер.')}
-          {activeSubTab === 'buy' && 'Настройка параметров тикета при заказе платной рекламы.'}
-          {activeSubTab === 'partner' && 'Настройка условий и приветствия при заключении взаимного партнерства.'}
-          {activeSubTab === 'price' && 'Управление прайс-листом и статистика просмотров цен участниками Discord.'}
-          {activeSubTab === 'question' && 'Настройка приветственного сообщения в тикетах обращений к руководству.'}
+          {activeSubTab === 'buy' && t('clan_ads_sub_buy_desc', 'Настройка параметров тикета при заказе платной рекламы.')}
+          {activeSubTab === 'partner' && t('clan_ads_sub_partner_desc', 'Настройка условий и приветствия при заключении взаимного партнерства.')}
+          {activeSubTab === 'price' && t('clan_ads_sub_price_desc', 'Управление прайс-листом и статистика просмотров цен участниками Discord.')}
+          {activeSubTab === 'question' && t('clan_ads_sub_question_desc', 'Настройка приветственного сообщения в тикетах обращений к руководству.')}
         </p>
       </div>
 
@@ -528,12 +528,12 @@ export default function AdsTab() {
                     <button
                       type="button"
                       onClick={() => handleSelectPresetBanner(aConfig.banner === DEFAULT_ADS_BANNER ? '' : DEFAULT_ADS_BANNER)}
-                      className={`group relative rounded-xl overflow-hidden border-2 transition-all cursor-pointer text-left bg-slate-900 ${
+                      className={`group relative rounded-xl overflow-hidden border-2 transition-[border-color,opacity,box-shadow] cursor-pointer text-left bg-slate-900 ${
                         aConfig.banner === DEFAULT_ADS_BANNER
                           ? 'border-blue-500 shadow-md ring-2 ring-blue-500/40'
                           : 'border-slate-200 dark:border-slate-700/80 hover:border-blue-400/80 opacity-75 hover:opacity-100'
                       }`}
-                      title="Официальный баннер рекламы по умолчанию"
+                      title={t('clan_ads_banner_default_title', 'Официальный баннер рекламы по умолчанию')}
                     >
                       <div className="aspect-[16/9] w-full overflow-hidden relative">
                         <img
@@ -550,7 +550,7 @@ export default function AdsTab() {
                       </div>
                       <div className="p-2 bg-white dark:bg-slate-900">
                         <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 block truncate">
-                          По умолчанию
+                          {t('clan_ads_banner_default_btn', 'По умолчанию')}
                         </span>
                       </div>
                     </button>
@@ -562,7 +562,7 @@ export default function AdsTab() {
                           key={preset.id}
                           type="button"
                           onClick={() => handleSelectPresetBanner(isSelected ? '' : preset.fullUrl)}
-                          className={`group relative rounded-xl overflow-hidden border-2 transition-all cursor-pointer text-left bg-slate-900 ${
+                          className={`group relative rounded-xl overflow-hidden border-2 transition-[border-color,opacity,box-shadow] cursor-pointer text-left bg-slate-900 ${
                             isSelected
                               ? 'border-blue-500 shadow-md ring-2 ring-blue-500/40'
                               : 'border-slate-200 dark:border-slate-700/80 hover:border-blue-400/80 opacity-75 hover:opacity-100'
@@ -606,13 +606,13 @@ export default function AdsTab() {
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
                 <h4 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <span>Кнопки на панели рекламы в Discord</span>
+                  <span>{t('clan_ads_buttons_title', 'Кнопки на панели рекламы в Discord')}</span>
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
                     Discord Components
                   </span>
                 </h4>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Включайте или отключайте нужные кнопки для участников сервера.
+                  {t('clan_ads_buttons_desc', 'Включайте или отключайте нужные кнопки для участников сервера.')}
                 </p>
               </div>
             </div>
@@ -625,8 +625,8 @@ export default function AdsTab() {
                     <ShoppingBag className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">Заказать рекламу</span>
-                    <span className="text-[11px] text-slate-400 block truncate">Создание тикета заказа рекламы</span>
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">{t('clan_ads_sub_buy', 'Заказать рекламу')}</span>
+                    <span className="text-[11px] text-slate-400 block truncate">{t('clan_ads_btn_buy_desc', 'Создание тикета заказа рекламы')}</span>
                   </div>
                 </div>
                 <ToggleSwitch
@@ -644,8 +644,8 @@ export default function AdsTab() {
                     <Handshake className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">Заключить партнерство</span>
-                    <span className="text-[11px] text-slate-400 block truncate">Тикет взаимного сотрудничества</span>
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">{t('clan_ads_btn_partner_title', 'Заключить партнерство')}</span>
+                    <span className="text-[11px] text-slate-400 block truncate">{t('clan_ads_btn_partner_desc', 'Тикет взаимного сотрудничества')}</span>
                   </div>
                 </div>
                 <ToggleSwitch
@@ -663,8 +663,8 @@ export default function AdsTab() {
                     <DollarSign className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">Узнать цену</span>
-                    <span className="text-[11px] text-slate-400 block truncate">Скрытый прайс-лист в Discord</span>
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">{t('clan_ads_sub_price', 'Узнать цену')}</span>
+                    <span className="text-[11px] text-slate-400 block truncate">{t('clan_ads_btn_price_desc', 'Скрытый прайс-лист в Discord')}</span>
                   </div>
                 </div>
                 <ToggleSwitch
@@ -682,8 +682,8 @@ export default function AdsTab() {
                     <HelpCircle className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">Вопрос администрации</span>
-                    <span className="text-[11px] text-slate-400 block truncate">Приватный вопрос руководству</span>
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">{t('clan_ads_btn_question_title', 'Вопрос администрации')}</span>
+                    <span className="text-[11px] text-slate-400 block truncate">{t('clan_ads_btn_question_desc', 'Приватный вопрос руководству')}</span>
                   </div>
                 </div>
                 <ToggleSwitch
@@ -702,14 +702,14 @@ export default function AdsTab() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                      Системные кнопки разработчика (Вшито в код бота)
+                      {t('clan_ads_dev_buttons_title', 'Системные кнопки разработчика (Вшито в код бота)')}
                     </span>
                     <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 rounded-md">
-                      Автореклама
+                      {t('clan_ads_dev_buttons_badge', 'Автореклама')}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                    Эти две кнопки всегда публикуются вторым рядом на панели рекламы. Они настраиваются разработчиком в коде и не могут быть отключены через панель управления кланом. Любая публикация сторонней рекламы автоматически рекламирует Industrial Hub и прямое обращение к разработчику. Рекрутеры клана не имеют доступа к переписке с разработчиком.
+                    {t('clan_ads_dev_buttons_desc', 'Эти две кнопки всегда публикуются вторым рядом на панели рекламы. Они настраиваются разработчиком в коде и не могут быть отключены через панель управления кланом. Любая публикация сторонней рекламы автоматически рекламирует Industrial Hub и прямое обращение к разработчику. Рекрутеры клана не имеют доступа к переписке с разработчиком.')}
                   </p>
                 </div>
               </div>
@@ -722,15 +722,15 @@ export default function AdsTab() {
                     </div>
                     <div className="min-w-0">
                       <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">
-                        Скачать Industrial Hub
+                        {t('clan_ads_dev_btn_download_title', 'Скачать Industrial Hub')}
                       </span>
                       <span className="text-[10px] text-slate-400 block truncate">
-                        Прямая ссылка на GitHub Releases
+                        {t('clan_ads_dev_btn_download_desc', 'Прямая ссылка на GitHub Releases')}
                       </span>
                     </div>
                   </div>
                   <span className="px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 rounded-full border border-emerald-200/50 dark:border-emerald-800/50 shrink-0">
-                    Активна
+                    {t('clan_ads_dev_btn_active', 'Активна')}
                   </span>
                 </div>
 
@@ -741,15 +741,15 @@ export default function AdsTab() {
                     </div>
                     <div className="min-w-0">
                       <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate">
-                        Связаться с разработчиком
+                        {t('clan_ads_dev_btn_contact_title', 'Связаться с разработчиком')}
                       </span>
                       <span className="text-[10px] text-slate-400 block truncate">
-                        Приватный тикет разработчику
+                        {t('clan_ads_dev_btn_contact_desc', 'Приватный тикет разработчику')}
                       </span>
                     </div>
                   </div>
                   <span className="px-2 py-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 rounded-full border border-indigo-200/50 dark:border-indigo-800/50 shrink-0">
-                    Вшито
+                    {t('clan_ads_dev_btn_builtin', 'Вшито')}
                   </span>
                 </div>
               </div>
@@ -761,9 +761,9 @@ export default function AdsTab() {
             <button
               type="button"
               onClick={() => setActiveSubTab('buy')}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-[background-color,transform] flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
             >
-              <span>Перейти к настройке кнопки «Заказать рекламу»</span>
+              <span>{t('clan_ads_nav_to_buy', 'Перейти к настройке кнопки «Заказать рекламу»')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -780,27 +780,27 @@ export default function AdsTab() {
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Кнопка «Заказать рекламу»
+                  {t('clan_ads_buy_card_title', 'Кнопка «Заказать рекламу»')}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  При нажатии на эту кнопку участник Discord создает приватный тикет для покупки рекламы на вашем сервере.
+                  {t('clan_ads_buy_card_desc', 'При нажатии на эту кнопку участник Discord создает приватный тикет для покупки рекламы на вашем сервере.')}
                 </p>
               </div>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                Приветственное сообщение в тикете заказа рекламы
+                {t('clan_ads_buy_welcome_label', 'Приветственное сообщение в тикете заказа рекламы')}
               </label>
               <textarea 
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-xl dark:bg-slate-800/50 dark:border-slate-700 dark:text-white focus:ring-2 focus:ring-blue-500/50 outline-none transition-shadow min-h-[110px] resize-none text-sm leading-relaxed"
                 value={aConfig.buyWelcome || ''}
                 onChange={e => updateAConfig('buyWelcome', e.target.value, false)}
                 onBlur={e => updateAConfig('buyWelcome', e.target.value, true)}
-                placeholder="Привет, {user}! Опишите, какую рекламу вы хотите заказать (срок, формат, ссылку на ресурс). Администрация ответит вам в ближайшее время."
+                placeholder={t('clan_ads_buy_welcome_ph', 'Привет, {user}! Опишите, какую рекламу вы хотите заказать (срок, формат, ссылку на ресурс). Администрация ответит вам в ближайшее время.')}
               />
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">
-                Используйте переменные <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded text-blue-500 font-mono text-xs">{'{user}'}</code> для упоминания автора тикета.
+                {t('clan_ads_var_user_hint_prefix', 'Используйте переменную')} <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded text-blue-500 font-mono text-xs">{'{user}'}</code> {t('clan_ads_var_user_hint_suffix', 'для упоминания автора тикета.')}
               </p>
             </div>
           </div>
@@ -810,17 +810,17 @@ export default function AdsTab() {
             <button
               type="button"
               onClick={() => setActiveSubTab('panel')}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 shadow-sm flex items-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 shadow-sm flex items-center gap-2 cursor-pointer transition-[background-color,transform] active:scale-[0.98]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Назад к панели рекламы</span>
+              <span>{t('clan_ads_nav_back_panel', 'Назад к панели рекламы')}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveSubTab('partner')}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-[background-color,transform] flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
             >
-              <span>Перейти к разделу «Партнерство»</span>
+              <span>{t('clan_ads_nav_to_partner', 'Перейти к разделу «Партнерство»')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -837,43 +837,43 @@ export default function AdsTab() {
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Кнопка «Заключить партнерство»
+                  {t('clan_ads_partner_card_title', 'Кнопка «Заключить партнерство»')}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Создает приватный тикет для обсуждения условий взаимного сотрудничества с другими серверами.
+                  {t('clan_ads_partner_card_desc', 'Создает приватный тикет для обсуждения условий взаимного сотрудничества с другими серверами.')}
                 </p>
               </div>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                Условия и требования для партнерства
+                {t('clan_ads_partner_req_label', 'Условия и требования для партнерства')}
               </label>
               <textarea 
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-xl dark:bg-slate-800/50 dark:border-slate-700 dark:text-white focus:ring-2 focus:ring-blue-500/50 outline-none transition-shadow min-h-[90px] resize-none text-sm leading-relaxed"
                 value={aConfig.partnerRequirements || ''}
                 onChange={e => updateAConfig('partnerRequirements', e.target.value, false)}
                 onBlur={e => updateAConfig('partnerRequirements', e.target.value, true)}
-                placeholder="• От 200 реальных участников на сервере&#10;• Активный голосовой и текстовый онлайн&#10;• Взаимный анонс в закрепленном партнерском канале"
+                placeholder={t('clan_ads_partner_req_ph', '• От 200 реальных участников на сервере\n• Активный голосовой и текстовый онлайн\n• Взаимный анонс в закрепленном партнерском канале')}
               />
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
-                Кратко опишите, с какими серверами вы готовы сотрудничать.
+                {t('clan_ads_partner_req_hint', 'Кратко опишите, с какими серверами вы готовы сотрудничать.')}
               </p>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                Приветственное сообщение в тикете партнерства
+                {t('clan_ads_partner_welcome_label', 'Приветственное сообщение в тикете партнерства')}
               </label>
               <textarea 
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-xl dark:bg-slate-800/50 dark:border-slate-700 dark:text-white focus:ring-2 focus:ring-blue-500/50 outline-none transition-shadow min-h-[100px] resize-none text-sm leading-relaxed"
                 value={aConfig.partnerWelcome || ''}
                 onChange={e => updateAConfig('partnerWelcome', e.target.value, false)}
                 onBlur={e => updateAConfig('partnerWelcome', e.target.value, true)}
-                placeholder="Привет, {user}! Прикрепите ссылку на ваш сервер, укажите количество участников и предложите условия взаимного партнерства."
+                placeholder={t('clan_ads_partner_welcome_ph', 'Привет, {user}! Прикрепите ссылку на ваш сервер, укажите количество участников и предложите условия взаимного партнерства.')}
               />
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">
-                Используйте переменную <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded text-blue-500 font-mono text-xs">{'{user}'}</code>.
+                {t('clan_ads_var_user_hint_prefix', 'Используйте переменную')} <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded text-blue-500 font-mono text-xs">{'{user}'}</code>.
               </p>
             </div>
           </div>
@@ -883,17 +883,17 @@ export default function AdsTab() {
             <button
               type="button"
               onClick={() => setActiveSubTab('buy')}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 shadow-sm flex items-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 shadow-sm flex items-center gap-2 cursor-pointer transition-[background-color,transform] active:scale-[0.98]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Назад к заказу рекламы</span>
+              <span>{t('clan_ads_nav_back_buy', 'Назад к заказу рекламы')}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveSubTab('price')}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-[background-color,transform] flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
             >
-              <span>Перейти к разделу «Узнать цену»</span>
+              <span>{t('clan_ads_nav_to_price', 'Перейти к разделу «Узнать цену»')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -911,10 +911,10 @@ export default function AdsTab() {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    Кнопка «Узнать цену» (Прайс-лист)
+                    {t('clan_ads_price_card_title', 'Кнопка «Узнать цену» (Прайс-лист)')}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Отправляет пользователю скрытое (ephemeral) сообщение в Discord с прайс-листом без создания тикета.
+                    {t('clan_ads_price_card_desc', 'Отправляет пользователю скрытое (ephemeral) сообщение в Discord с прайс-листом без создания тикета.')}
                   </p>
                 </div>
               </div>
@@ -922,9 +922,9 @@ export default function AdsTab() {
               {/* Live Click Counter & Reset */}
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                    Кликов по цене: <strong className="font-mono text-sm">{aConfig.priceClicks || 0}</strong>
+                    {t('clan_ads_price_clicks', 'Кликов по цене')}: <strong className="font-mono text-sm">{aConfig.priceClicks || 0}</strong>
                   </span>
                 </div>
                 {Number(aConfig.priceClicks) > 0 && (
@@ -932,7 +932,7 @@ export default function AdsTab() {
                     type="button"
                     onClick={handleResetPriceClicks}
                     className="p-1.5 text-xs rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-                    title="Сбросить счётчик кликов"
+                    title={t('clan_ads_price_reset_clicks', 'Сбросить счётчик кликов')}
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                   </button>
@@ -942,17 +942,17 @@ export default function AdsTab() {
 
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                Текст прайс-листа и цены
+                {t('clan_ads_price_text_label', 'Текст прайс-листа и цены')}
               </label>
               <textarea 
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-xl dark:bg-slate-800/50 dark:border-slate-700 dark:text-white focus:ring-2 focus:ring-blue-500/50 outline-none transition-shadow min-h-[120px] resize-none text-sm leading-relaxed"
                 value={aConfig.priceText || ''}
                 onChange={e => updateAConfig('priceText', e.target.value, false)}
                 onBlur={e => updateAConfig('priceText', e.target.value, true)}
-                placeholder="📢 Реклама в общем чате: 300₽ / неделя&#10;📌 Закрепленное объявление: 700₽ / неделя&#10;🤝 Партнерство: бесплатно по согласованию"
+                placeholder={t('clan_ads_price_text_ph', '📢 Реклама в общем чате: 300₽ / неделя\n📌 Закрепленное объявление: 700₽ / неделя\n🤝 Партнерство: бесплатно по согласованию')}
               />
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">
-                Этот текст моментально открывается только нажавшему пользователю. Это экономит каналы сервера и избавляет от пустых тикетов «просто спросить цену».
+                {t('clan_ads_price_text_hint', 'Этот текст моментально открывается только нажавшему пользователю. Это экономит каналы сервера и избавляет от пустых тикетов «просто спросить цену».')}
               </p>
             </div>
           </div>
@@ -962,17 +962,17 @@ export default function AdsTab() {
             <button
               type="button"
               onClick={() => setActiveSubTab('partner')}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 shadow-sm flex items-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 shadow-sm flex items-center gap-2 cursor-pointer transition-[background-color,transform] active:scale-[0.98]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Назад к разделу «Партнерство»</span>
+              <span>{t('clan_ads_nav_back_partner', 'Назад к разделу «Партнерство»')}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveSubTab('question')}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-[background-color,transform] flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
             >
-              <span>Перейти к разделу «Вопросы»</span>
+              <span>{t('clan_ads_nav_to_question', 'Перейти к разделу «Вопросы»')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -989,27 +989,27 @@ export default function AdsTab() {
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Кнопка «Вопрос администрации»
+                  {t('clan_ads_question_card_title', 'Кнопка «Вопрос администрации»')}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Создает приватный тикет для вопросов участников руководству сервера.
+                  {t('clan_ads_question_card_desc', 'Создает приватный тикет для вопросов участников руководству сервера.')}
                 </p>
               </div>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                Приветственное сообщение в тикете вопроса
+                {t('clan_ads_question_welcome_label', 'Приветственное сообщение в тикете вопроса')}
               </label>
               <textarea 
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-xl dark:bg-slate-800/50 dark:border-slate-700 dark:text-white focus:ring-2 focus:ring-blue-500/50 outline-none transition-shadow min-h-[110px] resize-none text-sm leading-relaxed"
                 value={aConfig.questionWelcome || ''}
                 onChange={e => updateAConfig('questionWelcome', e.target.value, false)}
                 onBlur={e => updateAConfig('questionWelcome', e.target.value, true)}
-                placeholder="Привет, {user}! Задайте ваш вопрос администрации сервера. Мы ответим вам в ближайшее время."
+                placeholder={t('clan_ads_question_welcome_ph', 'Привет, {user}! Задайте ваш вопрос администрации сервера. Мы ответим вам в ближайшее время.')}
               />
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">
-                Используйте переменную <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded text-blue-500 font-mono text-xs">{'{user}'}</code>.
+                {t('clan_ads_var_user_hint_prefix', 'Используйте переменную')} <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded text-blue-500 font-mono text-xs">{'{user}'}</code>.
               </p>
             </div>
           </div>
@@ -1019,17 +1019,17 @@ export default function AdsTab() {
             <button
               type="button"
               onClick={() => setActiveSubTab('price')}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 shadow-sm flex items-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 shadow-sm flex items-center gap-2 cursor-pointer transition-[background-color,transform] active:scale-[0.98]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Назад к прайс-листу</span>
+              <span>{t('clan_ads_nav_back_price', 'Назад к прайс-листу')}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveSubTab('panel')}
-              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
+              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold shadow-xs transition-[background-color,transform] flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
             >
-              <span>Вернуться к панели рекламы</span>
+              <span>{t('clan_ads_nav_back_panel_return', 'Вернуться к панели рекламы')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -1069,7 +1069,7 @@ export default function AdsTab() {
                 setActiveTab('ad_tickets');
               }
             }}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
           >
             <span>{t('clan_open_ad_tickets_btn', 'Открыть журнал заявок на рекламу')}</span>
             <ArrowRight className="w-3.5 h-3.5" />

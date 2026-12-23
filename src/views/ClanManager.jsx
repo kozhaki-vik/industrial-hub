@@ -49,11 +49,11 @@ const DiscordIcon = ({ className = 'w-5 h-5' }) => (
 import { 
   RosterSkeleton, 
   StatsTableSkeleton, 
-  DossierCardsSkeleton, 
   ApplicationsTableSkeleton, 
   VoiceRoomsSkeleton, 
   SelectSkeleton 
 } from '../components/Skeleton';
+import { getAppVersionInfo } from '../services/diagnostics';
 
 export const DEFAULT_BAD_WORDS = [
   'хохол', 'хохлы', 'хохлов', 'хохлу', 'хохлом', 'хохлам', 'хохлами', 'хохлах', 'хохляра', 'хохлят',
@@ -187,18 +187,23 @@ export function getBotSettingSearchScore(item, query) {
   return score;
 }
 
-export const reportClanErrorToTelegram = (errorTitle, errorDetails) => {
+export const reportClanErrorToTelegram = async (errorTitle, errorDetails) => {
   const fullErrorText = `🚨 [Clan Manager Error]\n${errorTitle}\n${errorDetails}`;
   if (window.electronAPI?.app?.reportError) {
     window.electronAPI.app.reportError(fullErrorText).catch(() => {});
   } else {
     try {
+      let version = 'unknown';
+      try {
+        const info = await getAppVersionInfo();
+        if (info?.version) version = info.version;
+      } catch {}
       fetch('https://industrial-hub.duckdns.org/api/crash', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hwid: localStorage.getItem('hub_hwid') || 'UnknownClient',
-          version: '2.23.22',
+          version,
           errorStack: fullErrorText
         })
       }).catch(() => {});
@@ -232,10 +237,6 @@ const sanitizeClanConfig = (cfg) => {
 
   return sanitized;
 };
-
-export function SaveButton() {
-  return null;
-}
 
 export function ToggleSwitch({ 
   checked, 
@@ -276,7 +277,7 @@ export function ToggleSwitch({
       <div 
         className={`${
           isSmall ? 'w-9 h-5 after:h-4 after:w-4' : 'w-11 h-6 after:h-5 after:w-5'
-        } bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 dark:after:border-slate-600 after:border after:rounded-full after:transition-all after:duration-200 transition-colors duration-200 shadow-inner ${activeBg}`}
+        } bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 dark:after:border-slate-600 after:border after:rounded-full after:transition-transform after:duration-200 transition-colors duration-200 shadow-inner ${activeBg}`}
       ></div>
       {displayLabel !== null && (
         <span className={`text-xs font-semibold select-none transition-colors ${
@@ -349,7 +350,11 @@ const getLoggingEventGroups = (t) => [
 export default function ClanManager() {
   const { t } = useTranslation();
   const loggingEventGroups = getLoggingEventGroups(t);
-  const { ws: rawWs, status: wsStatus } = useNetwork();
+  const { ws: rawWs, status: wsStatus, hwid: networkHwid } = useNetwork();
+  const networkHwidRef = useRef(networkHwid);
+  useEffect(() => {
+    networkHwidRef.current = networkHwid;
+  }, [networkHwid]);
   const [status, setStatus] = useState('checking');
   const [guildId, setGuildId] = useState(null);
   const guildIdRef = useRef(guildId);
@@ -526,8 +531,6 @@ export default function ClanManager() {
   // Member Dossier & Archive state
   const [dossiersData, setDossiersData] = useState([]);
   const [loadingDossiers, setLoadingDossiers] = useState(false);
-  const [dossierFilter, setDossierFilter] = useState('ALL'); // 'ALL' | 'ACTIVE' | 'LEFT' | 'KICKED' | 'BLACKLISTED'
-  const [dossierSearch, setDossierSearch] = useState('');
   const [selectedProfileForDossier, setSelectedProfileForDossier] = useState(null);
 
   // Recruitment Invite verification & creation state
@@ -984,7 +987,10 @@ export default function ClanManager() {
       try {
         const data = JSON.parse(e.data);
         if (data.type && data.type.startsWith('clan_') && data.type !== 'clan_proxy_res') {
-          addLog(`Received: ${JSON.stringify(data)}`);
+          const sanitizedLogData = { ...data };
+          delete sanitizedLogData.clan_secret;
+          delete sanitizedLogData.deviceToken;
+          addLog(`Received: ${JSON.stringify(sanitizedLogData)}`);
         }
         
         if (data.type === 'clan_dev_challenge') {
@@ -1080,10 +1086,21 @@ export default function ClanManager() {
             setError(null);
           }
           if (data.current_controller) {
+            const myHwid = networkHwidRef.current || localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+            const isMe =
+              typeof data.isMe === 'boolean'
+                ? data.isMe
+                : typeof data.isController === 'boolean'
+                  ? data.isController
+                  : typeof data.is_controller === 'boolean'
+                    ? data.is_controller
+                    : typeof data.current_controller?.isMe === 'boolean'
+                      ? data.current_controller.isMe
+                      : Boolean(myHwid && data.current_controller?.hwid && data.current_controller.hwid === myHwid);
             setControllerState({
               activeController: data.current_controller,
-              isController: !!data.is_controller,
-              isReadOnly: !data.is_controller,
+              isController: isMe,
+              isReadOnly: !isMe,
               takeoverWarning: null
             });
           }
@@ -1094,30 +1111,46 @@ export default function ClanManager() {
           }
         } else if (data.type === 'clan_controller_takeover_started') {
           if (takeoverCountdownRef.current) clearInterval(takeoverCountdownRef.current);
-          let remaining = data.countdownSec || 5;
-          setControllerState(prev => ({
-            ...prev,
-            takeoverWarning: { ...data, remaining }
-          }));
-          takeoverCountdownRef.current = setInterval(() => {
-            remaining -= 1;
-            if (remaining <= 0) {
-              clearInterval(takeoverCountdownRef.current);
-              takeoverCountdownRef.current = null;
-            } else {
-              setControllerState(prev => prev.takeoverWarning ? {
-                ...prev,
-                takeoverWarning: { ...prev.takeoverWarning, remaining }
-              } : prev);
-            }
-          }, 1000);
+          const myHwid = networkHwidRef.current || localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+          const isMe =
+            typeof data.isMe === 'boolean'
+              ? data.isMe
+              : typeof data.newController?.isMe === 'boolean'
+                ? data.newController.isMe
+                : Boolean(myHwid && data.newController?.hwid && data.newController.hwid === myHwid);
+          if (!isMe) {
+            let remaining = data.countdownSec || 5;
+            setControllerState(prev => ({
+              ...prev,
+              takeoverWarning: { ...data, remaining }
+            }));
+            takeoverCountdownRef.current = setInterval(() => {
+              remaining -= 1;
+              if (remaining <= 0) {
+                clearInterval(takeoverCountdownRef.current);
+                takeoverCountdownRef.current = null;
+              } else {
+                setControllerState(prev => prev.takeoverWarning ? {
+                  ...prev,
+                  takeoverWarning: { ...prev.takeoverWarning, remaining }
+                } : prev);
+              }
+            }, 1000);
+          }
         } else if (data.type === 'clan_controller_changed') {
           if (takeoverCountdownRef.current) {
             clearInterval(takeoverCountdownRef.current);
             takeoverCountdownRef.current = null;
           }
-          let myHwid = localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
-          const isMe = data.activeController && data.activeController.hwid === myHwid;
+          const myHwid = networkHwidRef.current || localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+          const isMe =
+            typeof data.isMe === 'boolean'
+              ? data.isMe
+              : typeof data.isController === 'boolean'
+                ? data.isController
+                : typeof data.activeController?.isMe === 'boolean'
+                  ? data.activeController.isMe
+                  : Boolean(myHwid && data.activeController?.hwid && data.activeController.hwid === myHwid);
           setControllerState({
             activeController: data.activeController,
             isController: isMe,
@@ -1127,11 +1160,20 @@ export default function ClanManager() {
           addLog(`Управление переключено: ${data.activeController?.managerName || 'Администратор'}`);
         } else if (data.type === 'clan_take_control_res') {
           if (data.success && data.activeController) {
+            const myHwid = networkHwidRef.current || localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+            const isMe =
+              typeof data.isMe === 'boolean'
+                ? data.isMe
+                : typeof data.isController === 'boolean'
+                  ? data.isController
+                  : typeof data.activeController?.isMe === 'boolean'
+                    ? data.activeController.isMe
+                    : (data.activeController?.hwid ? data.activeController.hwid === myHwid : true);
             setControllerState(prev => ({
               ...prev,
               activeController: data.activeController,
-              isController: true,
-              isReadOnly: false,
+              isController: isMe,
+              isReadOnly: !isMe,
               takeoverWarning: null
             }));
           }
@@ -1746,8 +1788,9 @@ export default function ClanManager() {
 
   const handleLink = (e) => {
     e.preventDefault();
-    if (!linkCode.trim()) {
-      setError(t('clan_setup_placeholder') || 'Введите 6-значный код');
+    const cleanedCode = linkCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!cleanedCode || cleanedCode.length < 6 || cleanedCode.length > 10) {
+      setError(t('clan_setup_placeholder') || 'Введите 8-значный код (6–10 символов)');
       const inputEl = e?.target?.querySelector('input');
       if (inputEl) scrollToAndHighlight(inputEl);
       return;
@@ -1762,8 +1805,8 @@ export default function ClanManager() {
     
     setError('');
     hasPromptedRef.current = false;
-    addLog(`Sending link code request: ${linkCode}`);
-    ws.send(JSON.stringify({ type: 'clan', action: 'link', code: linkCode }));
+    addLog(`Sending link code request (${cleanedCode.length} chars)`);
+    ws.send(JSON.stringify({ type: 'clan', action: 'link', code: cleanedCode }));
   };
 
   const handleUnlink = async () => {
@@ -2702,7 +2745,7 @@ export default function ClanManager() {
     } else if (activeTab === 'applications') {
       fetchApplications();
       fetchAdTickets();
-    } else if (activeTab === 'ads') {
+    } else if (activeTab === 'ads' || activeTab === 'ad_tickets') {
       fetchAdTickets();
     } else if (activeTab === 'recruitment') {
       fetchApplications();
@@ -2718,9 +2761,6 @@ export default function ClanManager() {
       if (!rosterData) {
         ws.send(JSON.stringify({ type: 'clan', action: 'proxy', reqId: `get_roster_${Date.now()}`, payload: { action: 'get_roster' } }));
       }
-    } else if (activeTab === 'dossier') {
-      fetchDossiers(dossierFilter, dossierSearch);
-      fetchClanWarnings();
     } else if (activeTab === 'roster') {
       if (!rosterData) {
         addLog('Fetching roster via proxy');
@@ -2860,9 +2900,6 @@ export default function ClanManager() {
           <div className="space-y-6">
             {/* Developer Mode Header Banner */}
             <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-6 md:p-8 border border-indigo-500/30 shadow-2xl relative overflow-hidden">
-              <div className="absolute -right-10 -bottom-10 w-64 h-64 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
-              <div className="absolute -left-10 -top-10 w-64 h-64 bg-purple-600/10 rounded-full blur-3xl pointer-events-none" />
-
               <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-2.5 max-w-2xl">
                   <div className="flex items-center gap-2.5 flex-wrap">
@@ -2874,7 +2911,7 @@ export default function ClanManager() {
                     </span>
                     {isDevAuthenticated ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 font-medium text-xs border border-emerald-500/20">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="w-2 h-2 rounded-full bg-emerald-400" />
                         {t('dev_session_active', 'Сессия активна')}
                       </span>
                     ) : (
@@ -2910,7 +2947,7 @@ export default function ClanManager() {
                     type="button"
                     onClick={handleRefreshDevGuilds}
                     disabled={loadingDevGuilds}
-                    className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 active:scale-98 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-600/20 transition-all cursor-pointer"
+                    className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 active:scale-98 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-600/20 transition-[background-color,transform] cursor-pointer"
                   >
                     <RefreshCw className={`w-4 h-4 ${loadingDevGuilds ? 'animate-spin' : ''}`} />
                     <span>{loadingDevGuilds ? t('loading', 'Загрузка...') : t('dev_refresh_list', 'Обновить список')}</span>
@@ -2919,7 +2956,7 @@ export default function ClanManager() {
                   <button
                     type="button"
                     onClick={() => openExternalUrl(BOT_INVITE_URL)}
-                    className="flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 active:scale-98 text-slate-200 rounded-xl text-xs font-bold border border-slate-700 hover:border-slate-600 transition-all cursor-pointer"
+                    className="flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 active:scale-98 text-slate-200 rounded-xl text-xs font-bold border border-slate-700 hover:border-slate-600 transition-[background-color,border-color,transform] cursor-pointer"
                   >
                     <Plus className="w-4 h-4 text-indigo-400" />
                     <span>{t('dev_invite_bot', 'Пригласить бота')}</span>
@@ -3042,7 +3079,7 @@ export default function ClanManager() {
                     return (
                       <div
                         key={g.id}
-                        className={`bg-white dark:bg-slate-900 rounded-2xl p-5 border transition-all flex flex-col justify-between gap-4 shadow-2xs hover:shadow-md group ${
+                        className={`bg-white dark:bg-slate-900 rounded-2xl p-5 border transition-[border-color,box-shadow] flex flex-col justify-between gap-4 shadow-2xs hover:shadow-md group ${
                           isSelected
                             ? 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-50/15 dark:bg-indigo-950/20'
                             : 'border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600'
@@ -3099,7 +3136,7 @@ export default function ClanManager() {
                         <button
                           type="button"
                           onClick={() => handleSelectDevGuild(g)}
-                          className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                          className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer ${
                             isSelected
                               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20 hover:bg-indigo-500'
                               : 'bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-800 dark:text-slate-200'
@@ -3116,7 +3153,7 @@ export default function ClanManager() {
             </div>
 
             {/* Collapsible Standard Link Section */}
-            <details className="group border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-5 transition-all">
+            <details className="group border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 p-5 transition-colors">
               <summary className="cursor-pointer font-bold text-xs text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 flex items-center justify-between select-none">
                 <span>{t('dev_standard_link_summary', 'Стандартная привязка клана по коду (/hub_link)')}</span>
                 <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180 text-slate-400" />
@@ -3195,7 +3232,7 @@ export default function ClanManager() {
                       <button
                         type="button"
                         onClick={() => openExternalUrl(BOT_INVITE_URL)}
-                        className="w-full flex items-center justify-center gap-2.5 py-3 px-4 bg-[#5865F2] hover:bg-[#4752C4] text-white rounded-xl text-sm font-semibold shadow-md shadow-indigo-500/15 transition-all cursor-pointer group"
+                        className="w-full flex items-center justify-center gap-2.5 py-3 px-4 bg-[#5865F2] hover:bg-[#4752C4] text-white rounded-xl text-sm font-semibold shadow-md shadow-indigo-500/15 transition-colors cursor-pointer group"
                       >
                         <DiscordIcon className="w-5 h-5 text-white group-hover:scale-105 transition-transform" />
                         <span>{t('clan_invite_btn', 'Пригласить бота в Discord')}</span>
@@ -3217,7 +3254,7 @@ export default function ClanManager() {
                         <button
                           type="button"
                           onClick={handleCopyCommand}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-600 shadow-2xs transition-all cursor-pointer"
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-600 shadow-2xs transition-colors cursor-pointer"
                         >
                           {copiedCommand ? (
                             <>
@@ -3238,7 +3275,7 @@ export default function ClanManager() {
                       <div className="flex items-center gap-2.5">
                         <div className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-xs shrink-0">3</div>
                         <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                          {t('clan_step3_label', 'Введите полученный 6-значный код:')}
+                          {t('clan_step3_label', 'Введите полученный 8-значный код:')}
                         </span>
                       </div>
                       <form onSubmit={handleLink} className="space-y-3">
@@ -3246,17 +3283,18 @@ export default function ClanManager() {
                           <input 
                             type="text" 
                             required
-                            placeholder="000000" 
-                            className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800/80 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 text-center text-2xl tracking-[0.5em] font-mono shadow-inner transition-all placeholder:text-slate-300 dark:placeholder:text-slate-600 placeholder:tracking-normal placeholder:font-sans placeholder:text-lg"
+                            placeholder="ABCD2345" 
+                            className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800/80 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 text-center text-2xl tracking-[0.35em] font-mono uppercase shadow-inner transition-colors placeholder:text-slate-300 dark:placeholder:text-slate-600 placeholder:tracking-normal placeholder:font-sans placeholder:text-lg"
                             value={linkCode}
-                            onChange={(e) => setLinkCode(e.target.value.replace(/[^a-zA-Z0-9]/g, ''))}
-                            maxLength={6}
+                            onChange={(e) => setLinkCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())}
+                            minLength={6}
+                            maxLength={10}
                           />
                         </div>
                         {error && !error.includes('clan_secret') && !error.includes('Unauthorized') && <div className="text-red-500 text-xs font-medium text-center">{error}</div>}
                         <button 
                           type="submit" 
-                          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl focus:ring-4 focus:ring-blue-500/20 transition-all shadow-md shadow-blue-500/20 cursor-pointer flex items-center justify-center gap-2"
+                          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl focus:ring-4 focus:ring-blue-500/20 transition-colors shadow-md shadow-blue-500/20 cursor-pointer flex items-center justify-center gap-2"
                         >
                           <Sparkles className="w-4 h-4 text-blue-200" />
                           <span>{t('clan_setup_btn', 'Привязать сервер')}</span>
@@ -3392,7 +3430,7 @@ export default function ClanManager() {
                   <button
                     type="button"
                     onClick={() => openExternalUrl(BOT_INVITE_URL)}
-                    className="w-full flex items-center justify-center gap-2.5 py-3 px-4 bg-[#5865F2] hover:bg-[#4752C4] text-white rounded-xl text-sm font-semibold shadow-md shadow-indigo-500/15 transition-all cursor-pointer group"
+                    className="w-full flex items-center justify-center gap-2.5 py-3 px-4 bg-[#5865F2] hover:bg-[#4752C4] text-white rounded-xl text-sm font-semibold shadow-md shadow-indigo-500/15 transition-colors cursor-pointer group"
                   >
                     <DiscordIcon className="w-5 h-5 text-white group-hover:scale-105 transition-transform" />
                     <span>{t('clan_invite_btn', 'Пригласить бота в Discord')}</span>
@@ -3415,7 +3453,7 @@ export default function ClanManager() {
                     <button
                       type="button"
                       onClick={handleCopyCommand}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-600 shadow-2xs transition-all cursor-pointer"
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-600 shadow-2xs transition-colors cursor-pointer"
                     >
                       {copiedCommand ? (
                         <>
@@ -3437,7 +3475,7 @@ export default function ClanManager() {
                   <div className="flex items-center gap-2.5">
                     <div className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold text-xs shrink-0">3</div>
                     <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      {t('clan_step3_label', 'Введите полученный 6-значный код:')}
+                      {t('clan_step3_label', 'Введите полученный 8-значный код:')}
                     </span>
                   </div>
                   <form onSubmit={handleLink} className="space-y-3">
@@ -3445,18 +3483,19 @@ export default function ClanManager() {
                       <input 
                         type="text" 
                         required
-                        placeholder="000000" 
-                        className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 text-center text-2xl tracking-[0.5em] font-mono shadow-inner transition-all placeholder:text-slate-300 dark:placeholder:text-slate-600 placeholder:tracking-normal placeholder:font-sans placeholder:text-lg"
+                        placeholder="ABCD2345" 
+                        className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800/50 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/50 text-center text-2xl tracking-[0.35em] font-mono uppercase shadow-inner transition-colors placeholder:text-slate-300 dark:placeholder:text-slate-600 placeholder:tracking-normal placeholder:font-sans placeholder:text-lg"
                         value={linkCode}
-                        onChange={(e) => setLinkCode(e.target.value.replace(/[^a-zA-Z0-9]/g, ''))}
-                        maxLength={6}
+                        onChange={(e) => setLinkCode(e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())}
+                        minLength={6}
+                        maxLength={10}
                         autoFocus
                       />
                     </div>
                     {error && !error.includes('clan_secret') && !error.includes('Unauthorized') && <div className="text-red-500 text-xs font-medium text-center">{error}</div>}
                     <button 
                       type="submit" 
-                      className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl focus:ring-4 focus:ring-blue-500/20 transition-all shadow-md shadow-blue-500/20 cursor-pointer flex items-center justify-center gap-2"
+                      className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl focus:ring-4 focus:ring-blue-500/20 transition-colors shadow-md shadow-blue-500/20 cursor-pointer flex items-center justify-center gap-2"
                     >
                       <Sparkles className="w-4 h-4 text-blue-200" />
                       <span>{t('clan_setup_btn', 'Привязать сервер')}</span>
@@ -4537,8 +4576,6 @@ const contextValue = {
   devShowServerGrid: typeof devShowServerGrid !== "undefined" ? devShowServerGrid : undefined,
   discordInfo: typeof discordInfo !== "undefined" ? discordInfo : undefined,
   discordRole: typeof discordRole !== "undefined" ? discordRole : undefined,
-  dossierFilter: typeof dossierFilter !== "undefined" ? dossierFilter : undefined,
-  dossierSearch: typeof dossierSearch !== "undefined" ? dossierSearch : undefined,
   dossiersData: typeof dossiersData !== "undefined" ? dossiersData : undefined,
   dynamicVoiceData: typeof dynamicVoiceData !== "undefined" ? dynamicVoiceData : undefined,
   editingRoomLimit: typeof editingRoomLimit !== "undefined" ? editingRoomLimit : undefined,
@@ -4745,8 +4782,6 @@ const contextValue = {
   setDevGuilds: typeof setDevGuilds !== "undefined" ? setDevGuilds : undefined,
   setDevShowServerGrid: typeof setDevShowServerGrid !== "undefined" ? setDevShowServerGrid : undefined,
   setDiscordInfo: typeof setDiscordInfo !== "undefined" ? setDiscordInfo : undefined,
-  setDossierFilter: typeof setDossierFilter !== "undefined" ? setDossierFilter : undefined,
-  setDossierSearch: typeof setDossierSearch !== "undefined" ? setDossierSearch : undefined,
   setDossiersData: typeof setDossiersData !== "undefined" ? setDossiersData : undefined,
   setDynamicVoiceData: typeof setDynamicVoiceData !== "undefined" ? setDynamicVoiceData : undefined,
   setEditingRoomLimit: typeof setEditingRoomLimit !== "undefined" ? setEditingRoomLimit : undefined,
@@ -4986,7 +5021,7 @@ const contextValue = {
                 <button
                   type="button"
                   onClick={() => setDevShowServerGrid(true)}
-                  className="mt-1.5 w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 hover:text-indigo-200 text-[10px] font-bold transition-all cursor-pointer"
+                  className="mt-1.5 w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 hover:text-indigo-200 text-[10px] font-bold transition-colors cursor-pointer"
                 >
                   <span>← {t('dev_all_servers_btn', 'Все серверы ({{count}})', { count: devGuilds.length })}</span>
                 </button>
@@ -4998,12 +5033,12 @@ const contextValue = {
                 {t('clan_nav_sections') || 'Разделы'}
               </span>
               {saveStatus && (
-                <span className={`text-[10px] font-medium transition-all ${
+                <span className={`text-[10px] font-medium transition-colors ${
                   saveStatus === 'success' 
                     ? 'text-emerald-500' 
                     : typeof saveStatus === 'string' && saveStatus.startsWith('error') 
                       ? 'text-rose-500 font-semibold' 
-                      : 'text-blue-500 animate-pulse'
+                      : 'text-blue-500'
                 }`}>
                   {saveStatus === 'success' 
                     ? `✓ ${t('clan_saved_success') || 'Сохранено'}` 
@@ -5029,7 +5064,7 @@ const contextValue = {
                     }
                   }}
                   placeholder={t('clan_search_placeholder') || 'Поиск настроек...'}
-                  className={`w-full pl-8 pr-7 py-1.5 text-xs rounded-lg bg-slate-200/50 dark:bg-slate-850 border-0 transition-all ${
+                  className={`w-full pl-8 pr-7 py-1.5 text-xs rounded-lg bg-slate-200/50 dark:bg-slate-850 border-0 transition-colors ${
                     activeTab === 'search'
                       ? 'ring-1 ring-blue-500 text-slate-900 dark:text-white font-medium'
                       : 'text-slate-800 dark:text-slate-200'
@@ -5085,7 +5120,7 @@ const contextValue = {
                         key={tab.id}
                         type="button"
                         onClick={() => setActiveTab(tab.id)}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all text-left whitespace-nowrap cursor-pointer shrink-0 ${
+                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left whitespace-nowrap cursor-pointer shrink-0 ${
                           isActive
                             ? 'bg-blue-600 text-white shadow-2xs font-semibold'
                             : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100'
@@ -5184,7 +5219,7 @@ const contextValue = {
                                   setActiveTab(tab.id);
                                 }
                               }}
-                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all text-left whitespace-nowrap cursor-pointer shrink-0 ${
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors text-left whitespace-nowrap cursor-pointer shrink-0 ${
                                 isActive
                                   ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20 font-semibold'
                                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100'
@@ -5201,7 +5236,7 @@ const contextValue = {
 
                             {/* Moderation Sub-Variations under Moderation tab */}
                             {showModSub && (
-                              <div className="pl-3 pr-1 py-0.5 space-y-1 flex flex-col transition-all">
+                              <div className="pl-3 pr-1 py-0.5 space-y-1 flex flex-col">
                                 {modSubTabs.map(sub => {
                                   const isSubActive = activeTab === 'moderation' && modSubTab === sub.id;
                                   const SubIcon = sub.icon;
@@ -5214,7 +5249,7 @@ const contextValue = {
                                         setActiveTab('moderation');
                                         setModSubTab(sub.id);
                                       }}
-                                      className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-all text-left whitespace-nowrap cursor-pointer ${
+                                      className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors text-left whitespace-nowrap cursor-pointer ${
                                         isSubActive
                                           ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 font-bold border-l-2 border-blue-500 pl-2 shadow-2xs'
                                           : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200'
@@ -5258,7 +5293,7 @@ const contextValue = {
           <div className="flex-1 p-6 md:p-8 overflow-y-auto h-full scrollbar-thin min-h-0">
             {/* Multi-Admin Active Controller Banner & Takeover Warning */}
             {controllerState.takeoverWarning && (
-              <div className="mb-4 p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3 animate-pulse shadow-sm">
+              <div className="mb-4 p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3 shadow-sm">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />
                   <span className="text-xs font-semibold">
@@ -5300,7 +5335,7 @@ const contextValue = {
                 <button
                   type="button"
                   onClick={handleTakeControl}
-                  className="px-3.5 py-1.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 self-start sm:self-auto"
+                  className="px-3.5 py-1.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shrink-0 self-start sm:self-auto"
                 >
                   <ArrowRightLeft className="w-3.5 h-3.5" />
                   <span>Взять управление на себя</span>
@@ -5357,12 +5392,12 @@ const contextValue = {
               <div className="flex items-center gap-2 shrink-0">
                 {controllerState.activeController && controllerState.isController && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 shadow-2xs" title="Вы являетесь активным администратором с правом редактирования">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
                     <span className="truncate max-w-[140px]">Управление: {controllerState.activeController.managerName || 'Вы'}</span>
                   </span>
                 )}
                 {saveStatus === 'saving' ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200/80 dark:border-blue-800/80 shadow-2xs animate-pulse">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-200/80 dark:border-blue-800/80 shadow-2xs">
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                     <span>{t('clan_roles_syncing', 'Синхронизация с ботом...')}</span>
                   </span>
@@ -5442,7 +5477,7 @@ const contextValue = {
                       return (
                         <div
                           key={item.id}
-                          className="p-4 rounded-xl bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 hover:border-blue-500/40 hover:shadow-md transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group"
+                          className="p-4 rounded-xl bg-white dark:bg-slate-850 border border-slate-200 dark:border-slate-800 hover:border-blue-500/40 hover:shadow-md transition-[border-color,box-shadow] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group"
                         >
                           <div className="flex items-start gap-3.5 flex-1 min-w-0">
                             <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
@@ -5477,7 +5512,7 @@ const contextValue = {
                               }
                               setActiveTab(item.tabId);
                             }}
-                            className="w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-blue-600 dark:bg-slate-800 dark:hover:bg-blue-600 text-slate-700 dark:text-slate-300 hover:text-white dark:hover:text-white transition-all flex items-center justify-center gap-1.5 shadow-sm shrink-0 cursor-pointer"
+                            className="w-full sm:w-auto px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-blue-600 dark:bg-slate-800 dark:hover:bg-blue-600 text-slate-700 dark:text-slate-300 hover:text-white dark:hover:text-white transition-colors flex items-center justify-center gap-1.5 shadow-sm shrink-0 cursor-pointer"
                           >
                             <span>{t('clan_search_open_tab') || 'Перейти к разделу'}</span>
                             <ExternalLink className="w-3.5 h-3.5" />
@@ -5527,7 +5562,7 @@ const contextValue = {
 
         {/* Discord Companion Window (Real Discord Desktop Dimensions) */}
         {isCompanionWindowVisible && previewData && (
-          <aside className="w-[360px] lg:w-[390px] xl:w-[420px] 2xl:w-[450px] shrink-0 h-full flex flex-col min-h-0 transition-all duration-200">
+          <aside className="w-[360px] lg:w-[390px] xl:w-[420px] 2xl:w-[450px] shrink-0 h-full flex flex-col min-h-0 transition-[width] duration-200">
             {previewData.type === 'modal' ? (
               <DiscordModalPreview
                 channelName={previewData.channelName}
@@ -5590,7 +5625,7 @@ const contextValue = {
               key={g.id}
               type="button"
               onClick={() => handleSelectDevGuild(g)}
-              className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border border-slate-200 dark:border-slate-700/60 hover:border-indigo-500/40 transition-all text-left cursor-pointer group"
+              className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border border-slate-200 dark:border-slate-700/60 hover:border-indigo-500/40 transition-colors text-left cursor-pointer group"
             >
               <div className="flex items-center gap-3 min-w-0">
                 {g.icon ? (
@@ -5675,7 +5710,7 @@ const contextValue = {
 
       {/* Role Sync Progress / Verification Modal */}
       {syncModalData && syncModalData.isOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-900/75 z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center gap-3 mb-4">
               {syncModalData.isFailed ? (
@@ -5705,7 +5740,7 @@ const contextValue = {
               <div className="space-y-4">
                 <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden">
                   <div 
-                    className="bg-blue-600 h-2.5 rounded-full transition-all duration-300"
+                    className="bg-blue-600 h-2.5 rounded-full transition-[width] duration-300"
                     style={{ width: `${Math.round((syncModalData.currentStep / Math.max(syncModalData.totalSteps, 1)) * 100)}%` }}
                   ></div>
                 </div>
@@ -5730,7 +5765,7 @@ const contextValue = {
                 <button
                   type="button"
                   onClick={() => setSyncModalData(null)}
-                  className="w-full py-2.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-semibold transition-all cursor-pointer"
+                  className="w-full py-2.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
                 >
                   {t('clan_sync_close') || 'Закрыть'}
                 </button>
@@ -5742,14 +5777,14 @@ const contextValue = {
 
       {/* Auto-setup Progress Modal */}
       {autoSetupModalData && autoSetupModalData.isOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-900/75 z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200">
             <div className="text-center mb-5">
               {autoSetupModalData.status === 'loading' && (
                 <div className="relative w-16 h-16 mx-auto mb-3.5 flex items-center justify-center">
                   <div className="absolute inset-0 rounded-full border-2 border-orange-500/20 border-t-orange-500 animate-spin"></div>
                   <div className="w-12 h-12 rounded-2xl bg-orange-50 dark:bg-orange-950/40 border border-orange-200/80 dark:border-orange-500/30 flex items-center justify-center shadow-inner">
-                    <Sparkles className="w-6 h-6 text-orange-500 animate-pulse" />
+                    <Sparkles className="w-6 h-6 text-orange-500" />
                   </div>
                 </div>
               )}
@@ -5788,7 +5823,7 @@ const contextValue = {
                 return (
                   <div 
                     key={s.num}
-                    className={`flex items-center gap-3 p-2.5 rounded-xl text-xs transition-all ${
+                    className={`flex items-center gap-3 p-2.5 rounded-xl text-xs transition-colors ${
                       isDone 
                         ? 'bg-emerald-50/80 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 font-medium'
                         : isCurrent
@@ -5819,7 +5854,7 @@ const contextValue = {
               <button
                 type="button"
                 onClick={() => setAutoSetupModalData(null)}
-                className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all cursor-pointer"
+                className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer"
               >
                 {t('common_close', 'Закрыть')}
               </button>
@@ -5828,7 +5863,7 @@ const contextValue = {
               <button
                 type="button"
                 onClick={() => setAutoSetupModalData(null)}
-                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all cursor-pointer"
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer"
               >
                 {t('common_done', 'Готово')}
               </button>
@@ -5839,7 +5874,7 @@ const contextValue = {
 
       {/* Selective Factory Reset Modal */}
       {showResetModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-900/75 z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-5 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 mb-3 shrink-0">
               <div className="flex items-center gap-2.5">
@@ -5908,7 +5943,7 @@ const contextValue = {
                 return (
                   <label
                     key={sec.id}
-                    className={`flex items-start gap-3 p-2.5 rounded-xl border transition-all cursor-pointer select-none ${
+                    className={`flex items-start gap-3 p-2.5 rounded-xl border transition-colors cursor-pointer select-none ${
                       isChecked
                         ? 'bg-blue-50/60 dark:bg-blue-950/30 border-blue-200 dark:border-blue-900/60'
                         : 'bg-slate-50/60 dark:bg-slate-800/30 border-slate-200 dark:border-slate-800 opacity-80 hover:opacity-100'
@@ -5940,7 +5975,7 @@ const contextValue = {
                 type="button"
                 onClick={() => setShowResetModal(false)}
                 disabled={isResetting}
-                className="flex-1 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-all cursor-pointer"
+                className="flex-1 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
               >
                 {t('clan_reset_cancel') || 'Отмена'}
               </button>
@@ -5948,7 +5983,7 @@ const contextValue = {
                 type="button"
                 onClick={handleExecuteFactoryReset}
                 disabled={isResetting || resetSections.length === 0}
-                className="flex-1 py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold shadow-sm hover:shadow transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
+                className="flex-1 py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold shadow-sm hover:shadow transition-[background-color,box-shadow] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
               >
                 {isResetting ? (
                   <>
@@ -6066,7 +6101,7 @@ const contextValue = {
                       type="button"
                       disabled={warnActionLoading || !newWarnReason.trim()}
                       onClick={handleAddWarn}
-                      className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-all cursor-pointer shrink-0 shadow-sm"
+                      className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 shadow-sm"
                     >
                       {warnActionLoading ? '...' : (t('clan_warn_add_btn') || 'Выдать')}
                     </button>
@@ -6131,7 +6166,7 @@ const contextValue = {
                             type="button"
                             disabled={warnActionLoading}
                             onClick={() => handleRemoveWarn(w.id)}
-                            className="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg text-xs font-medium cursor-pointer shrink-0 transition-all"
+                            className="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg text-xs font-medium cursor-pointer shrink-0 transition-colors"
                           >
                             {t('clan_auto_v2_1041', t('clan_warn_remove', 'Снять'))}
                           </button>
@@ -6161,7 +6196,7 @@ const contextValue = {
               <button
                 type="button"
                 onClick={() => setSelectedUserForWarns(null)}
-                className="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-semibold cursor-pointer transition-all"
+                className="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-semibold cursor-pointer transition-colors"
               >
                 {t('clan_sync_close') || 'Закрыть'}
               </button>
@@ -6172,7 +6207,7 @@ const contextValue = {
 
       {/* Dynamic Voice Room Limit Modal */}
       {editingRoomLimit && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-slate-900/75 z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
               <div className="flex items-center gap-2">

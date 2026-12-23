@@ -2,10 +2,12 @@ import { Tray, Menu, nativeImage } from 'electron';
 import child_process from 'child_process';
 import fs from 'fs';
 import { createBatteryTrayImage } from './batteryTrayIcon.js';
+import { isAnySteamGameRunning } from './cleaner.js';
 
 const INITIAL_POLL_DELAY_MS = 2500;
 const HELPER_TIMEOUT_MS = 12000;
 const DIAG_TIMEOUT_MS = 5000;
+const GAME_RESUME_CHECK_INTERVAL_MS = 5000;
 const MAX_TOOLTIP_LEN = 120;
 const RESET_HYSTERESIS_PCT = 5;
 
@@ -157,19 +159,24 @@ function sanitizeSettings(raw) {
 }
 
 export class BatteryManager {
-  constructor({ store = null, logger = null, overlayManager = null, getMainWindow = null, getHelperPath = null, openBatteryTab = null } = {}) {
+  constructor({ store = null, logger = null, overlayManager = null, getMainWindow = null, getHelperPath = null, openBatteryTab = null, getRustPath = null } = {}) {
     this.store = store;
     this.logger = logger;
     this.overlayManager = overlayManager;
     this.getMainWindow = getMainWindow;
     this.getHelperPath = getHelperPath;
     this.openBatteryTab = openBatteryTab;
+    this.getRustPath = getRustPath;
 
     this.settings = sanitizeSettings(this.store ? this.store.get('batterySettings') : null);
     this.devices = [];
     this.lastUpdatedAt = null;
     this.lastError = null;
     this.isScanning = false;
+    this.pausedByGame = false;
+    this.pausedGameName = null;
+    this.gameResumeTimer = null;
+    this.isCheckingGameResume = false;
     this.pollPromise = null;
     this.initialTimer = null;
     this.pollTimer = null;
@@ -232,6 +239,8 @@ export class BatteryManager {
       devices: this._getEnrichedDevices(),
       lastUpdatedAt: this.lastUpdatedAt,
       isScanning: this.isScanning,
+      pausedByGame: this.pausedByGame,
+      pausedGameName: this.pausedGameName,
       lastError: this.lastError,
       settings: this.getSettings()
     };
@@ -282,8 +291,53 @@ export class BatteryManager {
       devices: this._getEnrichedDevices(),
       lastUpdatedAt: this.lastUpdatedAt,
       isScanning: this.isScanning,
+      pausedByGame: this.pausedByGame,
+      pausedGameName: this.pausedGameName,
       lastError: this.lastError
     };
+  }
+
+  _startGameResumeWatcher() {
+    if (this.destroyed || this.gameResumeTimer) return;
+    this.gameResumeTimer = setInterval(async () => {
+      if (this.destroyed || this.isCheckingGameResume) return;
+      this.isCheckingGameResume = true;
+      try {
+        const rustPath = typeof this.getRustPath === 'function' ? this.getRustPath() : null;
+        const status = await isAnySteamGameRunning(rustPath);
+        if (this.destroyed) return;
+        if (!status || !status.running) {
+          this._stopGameResumeWatcher();
+          if (this.pausedByGame) {
+            this.pausedByGame = false;
+            this.pausedGameName = null;
+            this._log('info', 'Game closed, resuming active HID battery polling.');
+          }
+          if (this.settings.enabled) {
+            this.pollNow().catch(() => {});
+          } else {
+            this._broadcastUpdate();
+          }
+        } else {
+          const gameName = status.runningGameName || (status.rustRunning ? 'Rust' : 'Steam Game');
+          if (gameName !== this.pausedGameName) {
+            this.pausedGameName = gameName;
+            this._broadcastUpdate();
+          }
+        }
+      } catch (err) {
+        this._log('warn', 'Game resume watcher check failed:', err?.message || err);
+      } finally {
+        this.isCheckingGameResume = false;
+      }
+    }, GAME_RESUME_CHECK_INTERVAL_MS);
+  }
+
+  _stopGameResumeWatcher() {
+    if (this.gameResumeTimer) {
+      clearInterval(this.gameResumeTimer);
+      this.gameResumeTimer = null;
+    }
   }
 
   getSettings() {
@@ -366,6 +420,29 @@ export class BatteryManager {
       return { success: false, error: 'Battery diagnostics are only available on Windows' };
     }
 
+    try {
+      const rustPath = typeof this.getRustPath === 'function' ? this.getRustPath() : null;
+      const gameStatus = await isAnySteamGameRunning(rustPath);
+      if (gameStatus && gameStatus.running) {
+        const gameName = gameStatus.runningGameName || (gameStatus.rustRunning ? 'Rust' : 'Steam Game');
+        if (!this.pausedByGame || this.pausedGameName !== gameName) {
+          this.pausedByGame = true;
+          this.pausedGameName = gameName;
+          this._log('info', `Game detected (${gameName}), pausing battery diagnostics & HID polling (EAC guard).`);
+        }
+        this._startGameResumeWatcher();
+        this._broadcastUpdate();
+        return {
+          success: false,
+          pausedByGame: true,
+          gameName,
+          error: `Diagnostics paused while game is running (${gameName})`
+        };
+      }
+    } catch (err) {
+      this._log('warn', 'Failed to check game status before diagnostics:', err?.message || err);
+    }
+
     const helperPath = typeof this.getHelperPath === 'function' ? this.getHelperPath() : null;
     if (!helperPath || !fs.existsSync(helperPath)) {
       return { success: false, error: 'Battery helper executable not found' };
@@ -433,6 +510,35 @@ export class BatteryManager {
       this.syncTrays();
       this._broadcastUpdate();
       return this.getDevices();
+    }
+
+    // EAC safety guard: pause active HID battery polling while Rust or any Steam game is running
+    try {
+      const rustPath = typeof this.getRustPath === 'function' ? this.getRustPath() : null;
+      const gameStatus = await isAnySteamGameRunning(rustPath);
+      if (this.destroyed) return this.getDevices();
+
+      if (gameStatus && gameStatus.running) {
+        const gameName = gameStatus.runningGameName || (gameStatus.rustRunning ? 'Rust' : 'Steam Game');
+        if (!this.pausedByGame || this.pausedGameName !== gameName) {
+          this.pausedByGame = true;
+          this.pausedGameName = gameName;
+          this._log('info', `Game detected (${gameName}), pausing active HID battery polling (EAC guard).`);
+        }
+        this._startGameResumeWatcher();
+        // Preserve last known battery data and trays without spawning HID helper
+        this._broadcastUpdate();
+        return this.getDevices();
+      }
+
+      if (this.pausedByGame) {
+        this._stopGameResumeWatcher();
+        this.pausedByGame = false;
+        this.pausedGameName = null;
+        this._log('info', 'Game closed, resuming active HID battery polling.');
+      }
+    } catch (err) {
+      this._log('warn', 'Failed to check running game status before battery poll:', err?.message || err);
     }
 
     const helperPath = typeof this.getHelperPath === 'function' ? this.getHelperPath() : null;
@@ -769,6 +875,7 @@ export class BatteryManager {
 
   destroy() {
     this.destroyed = true;
+    this._stopGameResumeWatcher();
     if (this.initialTimer) {
       clearTimeout(this.initialTimer);
       this.initialTimer = null;

@@ -45,7 +45,7 @@ export default function EmojiPickerModal({ isOpen, onClose, onSelect, currentEmo
 
   return (
     <>
-      <div className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+      <div className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/75 p-4 animate-in fade-in duration-150">
         <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[85vh]">
           {/* Header */}
           <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/80 dark:bg-slate-800/50">
@@ -81,7 +81,7 @@ export default function EmojiPickerModal({ isOpen, onClose, onSelect, currentEmo
               <button
                 type="button"
                 onClick={() => setActiveTab('white')}
-                className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
                   activeTab === 'white'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -94,7 +94,7 @@ export default function EmojiPickerModal({ isOpen, onClose, onSelect, currentEmo
               <button
                 type="button"
                 onClick={() => setActiveTab('unicode')}
-                className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
                   activeTab === 'unicode'
                     ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -131,7 +131,7 @@ export default function EmojiPickerModal({ isOpen, onClose, onSelect, currentEmo
                       type="button"
                       onClick={() => handleSelectEmoji(key)}
                       title={key}
-                      className={`relative p-2 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
+                      className={`relative p-2 rounded-xl flex items-center justify-center transition-colors cursor-pointer group ${
                         isSelected
                           ? 'bg-orange-500/20 border-2 border-orange-500 shadow-xs'
                           : 'bg-slate-900 hover:bg-slate-800 border border-slate-700/60 hover:border-orange-500/50'
@@ -168,7 +168,7 @@ export default function EmojiPickerModal({ isOpen, onClose, onSelect, currentEmo
                       key={emojiChar}
                       type="button"
                       onClick={() => handleSelectEmoji(emojiChar)}
-                      className={`h-10 text-xl rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                      className={`h-10 text-xl rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
                         isSelected
                           ? 'bg-orange-100 dark:bg-orange-950/60 border-2 border-orange-500 shadow-xs'
                           : 'bg-slate-100 dark:bg-slate-800/60 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200/60 dark:border-slate-700/60'

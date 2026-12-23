@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutDashboard, Settings, Server, Wrench, Bell, Download, User, RefreshCw, ExternalLink, LogOut } from 'lucide-react';
+import { LayoutDashboard, Settings, Wrench, Bell, Download, User, RefreshCw, ExternalLink, LogOut } from 'lucide-react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useNetwork } from '../contexts/NetworkContext';
@@ -44,7 +44,7 @@ export default function Header() {
   const isClanRoute = location.pathname === '/clan';
   const bgClasses = isConveyorsRoute 
     ? "bg-[#F8F9FA] dark:bg-slate-950" 
-    : "bg-white/80 dark:bg-slate-950/80 backdrop-blur-md";
+    : "bg-white/95 dark:bg-slate-950/95";
 
   return (
     <header className={`sticky top-0 z-50 h-14 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center px-4 sm:px-6 transition-colors duration-300 ${bgClasses}`}>
@@ -64,12 +64,6 @@ export default function Header() {
             <LayoutDashboard className="w-3.5 h-3.5" /> {t('nav_dashboard')}
           </NavLink>
           <NavLink 
-            to="/servers" 
-            className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
-          >
-            <Server className="w-3.5 h-3.5" /> {t('nav_servers')}
-          </NavLink>
-          <NavLink 
             to="/settings" 
             className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
           >
@@ -86,7 +80,7 @@ export default function Header() {
                   window.electronAPI.ipcRenderer.invoke('network:apply-deferred-update', deferredUpdatePayload);
                 }
               }}
-              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-blue-600 hover:bg-blue-500 active:scale-95 transition-all rounded-lg text-white text-xs font-medium cursor-pointer"
+              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-blue-600 hover:bg-blue-500 active:scale-95 transition-[background-color,transform] rounded-lg text-white text-xs font-medium cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>
@@ -100,7 +94,7 @@ export default function Header() {
               className="hidden sm:flex items-center gap-2 px-2.5 py-1 bg-slate-100/80 dark:bg-slate-800/50 rounded-full text-xs text-slate-600 dark:text-slate-300 transition-colors"
               title={isDownloading ? `Загрузка обновления: ${downloadPercent}%` : undefined}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${isDownloading ? 'bg-blue-500' : 'bg-emerald-500'} animate-pulse`} />
+              <span className={`w-1.5 h-1.5 rounded-full ${isDownloading ? 'bg-blue-500' : 'bg-emerald-500'}`} />
               <span className="font-medium">
                 {t('online_count')} {onlineCount.toLocaleString()}{isDownloading ? ` (${downloadPercent}%)` : ''}
               </span>
@@ -111,7 +105,7 @@ export default function Header() {
               className="hidden sm:flex items-center gap-2 px-2.5 py-1 bg-slate-100/80 dark:bg-slate-800/50 rounded-full text-xs text-amber-600 dark:text-amber-400 transition-colors"
               title={isDownloading ? `Загрузка обновления: ${downloadPercent}%` : undefined}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${isDownloading ? 'bg-blue-500 animate-pulse' : 'bg-amber-500 animate-ping'}`} />
+              <span className={`w-1.5 h-1.5 rounded-full ${isDownloading ? 'bg-blue-500' : 'bg-amber-500'}`} />
               <span className="font-medium">
                 {t('status_connecting', 'Подключение...')}{isDownloading ? ` (${downloadPercent}%)` : ''}
               </span>
@@ -122,7 +116,7 @@ export default function Header() {
               className="hidden sm:flex items-center gap-2 px-2.5 py-1 bg-slate-100/80 dark:bg-slate-800/50 rounded-full text-xs text-slate-400 dark:text-slate-500 transition-colors"
               title={isDownloading ? `Загрузка обновления: ${downloadPercent}%` : undefined}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${isDownloading ? 'bg-blue-500 animate-pulse' : 'bg-slate-400'}`} />
+              <span className={`w-1.5 h-1.5 rounded-full ${isDownloading ? 'bg-blue-500' : 'bg-slate-400'}`} />
               <span className="font-medium">
                 {t('status_offline', 'Не в сети')}{isDownloading ? ` (${downloadPercent}%)` : ''}
               </span>

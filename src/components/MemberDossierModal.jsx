@@ -14,10 +14,20 @@ import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
 const isValidHttpUrl = (string) => {
   if (!string || typeof string !== 'string') return false;
   try {
-    const url = new URL(string);
+    const url = new URL(string.trim());
     return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch (_) {
+  } catch {
     return false;
+  }
+};
+
+const openSafeExternalUrl = (rawUrl) => {
+  if (!isValidHttpUrl(rawUrl)) return;
+  const href = new URL(rawUrl.trim()).href;
+  if (window.electronAPI?.shell?.openExternal) {
+    window.electronAPI.shell.openExternal(href);
+  } else {
+    window.open(href, '_blank', 'noopener,noreferrer');
   }
 };
 
@@ -483,25 +493,23 @@ function MemberDossierModal({
                                 </div>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                                {acc.steamUrl && (
-                                  <a
-                                    href={acc.steamUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="px-2 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded text-[11px] font-medium flex items-center gap-1"
+                                {acc.steamUrl && isValidHttpUrl(acc.steamUrl) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openSafeExternalUrl(acc.steamUrl)}
+                                    className="px-2 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded text-[11px] font-medium flex items-center gap-1 cursor-pointer"
                                   >
                                     Steam <ExternalLink className="w-3 h-3" />
-                                  </a>
+                                  </button>
                                 )}
-                                {acc.bmUrl && (
-                                  <a
-                                    href={acc.bmUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="px-2 py-1 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-400 rounded text-[11px] font-medium flex items-center gap-1"
+                                {acc.bmUrl && isValidHttpUrl(acc.bmUrl) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openSafeExternalUrl(acc.bmUrl)}
+                                    className="px-2 py-1 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-400 rounded text-[11px] font-medium flex items-center gap-1 cursor-pointer"
                                   >
                                     BM <ExternalLink className="w-3 h-3" />
-                                  </a>
+                                  </button>
                                 )}
                               </div>
                             </div>
@@ -639,7 +647,7 @@ function MemberDossierModal({
                           type="button"
                           disabled={!canEdit}
                           onClick={() => handleStatusChange(opt.id)}
-                          className={`py-1.5 px-2 rounded-xl text-[11px] font-semibold border transition-all cursor-pointer text-center ${
+                          className={`py-1.5 px-2 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer text-center ${
                             status === opt.id
                               ? opt.color === 'emerald'
                                 ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
@@ -696,7 +704,7 @@ function MemberDossierModal({
                             type="button"
                             disabled={!canEdit}
                             onClick={() => setViolationStatus('NONE')}
-                            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-all cursor-pointer ${
+                            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer ${
                               violationStatus === 'NONE'
                                 ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm'
                                 : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
@@ -708,7 +716,7 @@ function MemberDossierModal({
                             type="button"
                             disabled={!canEdit}
                             onClick={() => setViolationStatus('SUSPICION')}
-                            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-all cursor-pointer ${
+                            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer ${
                               violationStatus === 'SUSPICION'
                                 ? 'bg-amber-500 text-white shadow-sm shadow-amber-500/20'
                                 : 'text-slate-500 hover:text-amber-600 dark:hover:text-amber-400'
@@ -720,7 +728,7 @@ function MemberDossierModal({
                             type="button"
                             disabled={!canEdit}
                             onClick={() => setViolationStatus('CONFIRMED')}
-                            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-all cursor-pointer ${
+                            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer ${
                               violationStatus === 'CONFIRMED'
                                 ? 'bg-red-600 text-white shadow-sm shadow-red-600/20'
                                 : 'text-slate-500 hover:text-red-600 dark:hover:text-red-400'
@@ -765,16 +773,15 @@ function MemberDossierModal({
                                 className="flex-1 px-3 py-1.5 border border-red-200 dark:border-red-800 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs outline-none focus:ring-2 focus:ring-red-500/50 font-mono"
                               />
                               {violationProofUrl && isValidHttpUrl(violationProofUrl) && (
-                                <a
-                                  href={violationProofUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={() => openSafeExternalUrl(violationProofUrl)}
                                   className="px-2.5 py-1.5 bg-red-100 hover:bg-red-200 dark:bg-red-900/60 text-red-700 dark:text-red-200 rounded-xl text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer shrink-0"
                                   title={t('dossier_verify_link', 'Проверить ссылку')}
                                 >
                                   <ExternalLink className="w-3.5 h-3.5" />
                                   <span>{t('common_open', 'Открыть')}</span>
-                                </a>
+                                </button>
                               )}
                             </div>
                             <span className="text-[10px] text-slate-400 mt-0.5 block">
@@ -862,7 +869,7 @@ function MemberDossierModal({
                                   onViewTranscript(app);
                                 }
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-orange-500 hover:text-orange-600 dark:hover:text-orange-400 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-orange-500 hover:text-orange-600 dark:hover:text-orange-400 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
                             >
                               <ScrollText className="w-3.5 h-3.5 text-orange-500" />
                               <span>{t('clan_dossier_view_transcript') || 'Транскрипт тикета'}</span>
@@ -979,7 +986,7 @@ function MemberDossierModal({
                   type="button"
                   disabled={searchingGlobal}
                   onClick={handleRunGlobalSearch}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shrink-0"
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shrink-0"
                 >
                   {searchingGlobal ? (
                     <>
@@ -1088,17 +1095,16 @@ function MemberDossierModal({
                             {(rec.violationReason || rec.cheaterReason) && (
                               <div className="p-2 rounded bg-red-100/90 dark:bg-red-900/40 text-red-800 dark:text-red-200 text-[11px] space-y-1">
                                 <div><strong>{t('dossier_violator_reason_label', 'Причина отметки нарушителя правил:')}</strong> {rec.violationReason || rec.cheaterReason}</div>
-                                {(rec.violationProofUrl || rec.cheaterProofUrl) && (
+                                {(rec.violationProofUrl || rec.cheaterProofUrl) && isValidHttpUrl(rec.violationProofUrl || rec.cheaterProofUrl) && (
                                   <div>
-                                    <a
-                                      href={rec.violationProofUrl || rec.cheaterProofUrl}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="text-red-700 dark:text-red-300 underline font-semibold flex items-center gap-1"
+                                    <button
+                                      type="button"
+                                      onClick={() => openSafeExternalUrl(rec.violationProofUrl || rec.cheaterProofUrl)}
+                                      className="text-red-700 dark:text-red-300 underline font-semibold flex items-center gap-1 text-left cursor-pointer"
                                     >
                                       <span>{t('dossier_proofs_label', 'Доказательства:')} {rec.violationProofUrl || rec.cheaterProofUrl}</span>
-                                      <ExternalLink className="w-3 h-3" />
-                                    </a>
+                                      <ExternalLink className="w-3 h-3 shrink-0" />
+                                    </button>
                                   </div>
                                 )}
                               </div>
@@ -1144,17 +1150,16 @@ function MemberDossierModal({
                                     {copiedLeaderId === `leader_${rec.guildId}` ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                                     <span>{t('common_copy_id', 'Копировать ID')}</span>
                                   </button>
-                                  {guildLeader.leaderId && (
-                                    <a
-                                      href={`https://discord.com/users/${guildLeader.leaderId}`}
-                                      target="_blank"
-                                      rel="noreferrer"
+                                  {guildLeader.leaderId && /^\d{15,22}$/.test(String(guildLeader.leaderId)) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openSafeExternalUrl(`https://discord.com/users/${guildLeader.leaderId}`)}
                                       className="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                                       title={t('dossier_open_discord_profile', 'Открыть профиль в Discord')}
                                     >
                                       <ExternalLink className="w-3 h-3" />
                                       <span>Discord</span>
-                                    </a>
+                                    </button>
                                   )}
                                 </div>
                               </div>
@@ -1207,7 +1212,7 @@ function MemberDossierModal({
                         <button
                           type="submit"
                           disabled={!leaderMessageText.trim() || sendingLeaderMessage}
-                          className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shrink-0"
+                          className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shrink-0"
                         >
                           <Send className="w-3.5 h-3.5" />
                           <span>{sendingLeaderMessage ? t('common_sending', 'Отправка...') : t('common_send', 'Отправить')}</span>
@@ -1242,7 +1247,7 @@ function MemberDossierModal({
               type="button"
               disabled={saving}
               onClick={handleSave}
-              className="px-5 py-2 rounded-xl text-xs font-semibold bg-orange-600 hover:bg-orange-700 text-white shadow-sm shadow-orange-500/20 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-5 py-2 rounded-xl text-xs font-semibold bg-orange-600 hover:bg-orange-700 text-white shadow-sm shadow-orange-500/20 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {saving ? (
                 <>

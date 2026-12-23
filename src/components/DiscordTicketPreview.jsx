@@ -196,7 +196,7 @@ function DiscordTicketPreview({
           <button
             type="button"
             onClick={() => setTicketMode('approved')}
-            className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
+            className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
               ticketMode === 'approved'
                 ? 'bg-[#248046] text-white shadow-xs'
                 : 'text-[#949ba4] hover:text-[#f2f3f5]'
@@ -207,7 +207,7 @@ function DiscordTicketPreview({
           <button
             type="button"
             onClick={() => setTicketMode('rejected')}
-            className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
+            className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
               ticketMode === 'rejected'
                 ? 'bg-[#da373c] text-white shadow-xs'
                 : 'text-[#949ba4] hover:text-[#f2f3f5]'
@@ -259,7 +259,7 @@ function DiscordTicketPreview({
 
           {/* Embed Container - Authentic Discord 4px radius */}
           <div 
-            className="bg-[#2b2d31] rounded-r-[4px] rounded-bl-[4px] p-4 text-[#dbdee1] shadow-md w-full border-l-4 transition-all space-y-3.5"
+            className="bg-[#2b2d31] rounded-r-[4px] rounded-bl-[4px] p-4 text-[#dbdee1] shadow-md w-full border-l-4 transition-colors space-y-3.5"
             style={{ borderLeftColor: embedColor }}
           >
             {/* Embed Title */}

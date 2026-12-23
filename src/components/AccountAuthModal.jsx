@@ -97,7 +97,7 @@ export default function AccountAuthModal() {
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-main-fade-in"
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/75 animate-main-fade-in"
       onClick={closeAuthModal}
     >
       <div
@@ -207,7 +207,7 @@ export default function AccountAuthModal() {
                 <button
                   type="button"
                   onClick={() => setAuthModalTab('login')}
-                  className={`py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  className={`py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                     authModalTab === 'login'
                       ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -218,7 +218,7 @@ export default function AccountAuthModal() {
                 <button
                   type="button"
                   onClick={() => setAuthModalTab('register')}
-                  className={`py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  className={`py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                     authModalTab === 'register'
                       ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'

@@ -22,7 +22,7 @@ const StandardRoleRow = React.memo(function StandardRoleRow({
   onDeleteRole
 }) {
   return (
-    <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400/40 dark:hover:border-blue-500/40 transition-all shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400/40 dark:hover:border-blue-500/40 transition-colors shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
       {/* Role name in bot */}
       <div className="w-full md:w-60 lg:w-72 shrink-0">
         <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
@@ -30,7 +30,7 @@ const StandardRoleRow = React.memo(function StandardRoleRow({
         </label>
         <input
           type="text"
-          className="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all"
+          className="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-colors"
           value={currentName}
           onChange={e => onNameChange(role.key, e.target.value, false)}
           onBlur={e => onNameBlur(role.key, role.dbKey, e.target.value, false)}
@@ -65,7 +65,7 @@ const StandardRoleRow = React.memo(function StandardRoleRow({
             type="button"
             onClick={() => onCreateRole(role, false, currentName)}
             disabled={isCreatingThis || isAnyCreating}
-            className="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 border border-slate-300 dark:border-slate-700 hover:border-blue-400 text-blue-600 dark:text-blue-400 rounded-xl text-xs font-semibold transition-all shadow-sm shrink-0 flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            className="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 border border-slate-300 dark:border-slate-700 hover:border-blue-400 text-blue-600 dark:text-blue-400 rounded-xl text-xs font-semibold transition-colors shadow-sm shrink-0 flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             title={t('clan_roles_create_in_discord') || 'Создать роль на Discord сервере и привязать'}
           >
             {isCreatingThis ? (
@@ -120,7 +120,7 @@ const CustomRoleRow = React.memo(function CustomRoleRow({
   onDeleteRole
 }) {
   return (
-    <div className="bg-amber-50/20 dark:bg-amber-950/10 p-3.5 rounded-xl border border-amber-200/50 dark:border-amber-800/40 hover:border-amber-400 dark:hover:border-amber-600 transition-all shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="bg-amber-50/20 dark:bg-amber-950/10 p-3.5 rounded-xl border border-amber-200/50 dark:border-amber-800/40 hover:border-amber-400 dark:hover:border-amber-600 transition-colors shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
       {/* Role name in bot */}
       <div className="w-full md:w-60 lg:w-72 shrink-0">
         <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1.5">
@@ -131,7 +131,7 @@ const CustomRoleRow = React.memo(function CustomRoleRow({
         </label>
         <input
           type="text"
-          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition-all"
+          className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 transition-colors"
           value={cr.name || ''}
           onChange={e => onNameChange(cr.key, e.target.value, true, cr.id)}
           onBlur={e => onNameBlur(cr.key, null, e.target.value, true, cr.id)}
@@ -166,7 +166,7 @@ const CustomRoleRow = React.memo(function CustomRoleRow({
             type="button"
             onClick={() => onCreateRole(cr, true, cr.name)}
             disabled={isCreatingThis || isAnyCreating}
-            className="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/50 border border-slate-300 dark:border-slate-700 hover:border-amber-400 text-amber-600 dark:text-amber-400 rounded-xl text-xs font-semibold transition-all shadow-sm shrink-0 flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            className="px-3 py-2 bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/50 border border-slate-300 dark:border-slate-700 hover:border-amber-400 text-amber-600 dark:text-amber-400 rounded-xl text-xs font-semibold transition-colors shadow-sm shrink-0 flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             title={t('clan_roles_create_in_discord') || 'Создать роль на Discord сервере и привязать'}
           >
             {isCreatingThis ? (
@@ -196,7 +196,7 @@ const CustomRoleRow = React.memo(function CustomRoleRow({
         <button
           type="button"
           onClick={() => onDeleteRole(cr.id)}
-          className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-xl transition-all cursor-pointer"
+          className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-xl transition-colors cursor-pointer"
           title={t('clan_roles_delete_template') || 'Удалить шаблон роли'}
         >
           <Trash2 className="w-4 h-4" />
@@ -279,7 +279,7 @@ export default function RolesTab() {
           <button
             type="button"
             onClick={() => setActiveSubTab('list')}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               activeSubTab === 'list'
                 ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -291,7 +291,7 @@ export default function RolesTab() {
           <button
             type="button"
             onClick={() => setActiveSubTab('role_perms')}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               activeSubTab === 'role_perms'
                 ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -303,7 +303,7 @@ export default function RolesTab() {
           <button
             type="button"
             onClick={() => setActiveSubTab('channel_perms')}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               activeSubTab === 'channel_perms'
                 ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -339,7 +339,7 @@ export default function RolesTab() {
             <button
               type="button"
               onClick={handleRestoreStandardRoles}
-              className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80 rounded-xl text-xs font-semibold shadow-sm transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80 rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer"
               title={t('clan_roles_restore_std') || 'Восстановить удаленные стандартные роли'}
             >
               <RotateCcw className="w-3.5 h-3.5 text-amber-500" />
@@ -351,7 +351,7 @@ export default function RolesTab() {
           <button
             type="button"
             onClick={handleSyncDiscordRoles}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm hover:shadow transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm hover:shadow transition-[background-color,box-shadow] cursor-pointer"
             title={t('clan_auto_96', 'Подтянуть все роли из Discord и привязать их как кастомные, сохраняя текущие настройки')}
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -363,7 +363,7 @@ export default function RolesTab() {
             type="button"
             onClick={handleMoveRolesUp}
             disabled={movingRoles}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm hover:shadow transition-all cursor-pointer disabled:opacity-50"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm hover:shadow transition-[background-color,box-shadow] cursor-pointer disabled:opacity-50"
             title={t('clan_auto_97', 'Переместить созданные и клановые роли вверх в иерархии Discord (под роль бота)')}
           >
             <ArrowUp className={`w-3.5 h-3.5 ${movingRoles ? 'animate-bounce' : ''}`} />
@@ -374,7 +374,7 @@ export default function RolesTab() {
           <button
             type="button"
             onClick={handleAddCustomRole}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm hover:shadow transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm hover:shadow transition-[background-color,box-shadow] cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{t('clan_roles_add_custom') || 'Добавить роль'}</span>
@@ -395,7 +395,7 @@ export default function RolesTab() {
             <button
               type="button"
               onClick={handleRestoreStandardRoles}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{t('clan_roles_restore_std') || 'Восстановить роли'}</span>
@@ -451,7 +451,7 @@ export default function RolesTab() {
         {customRoles.length === 0 ? (
           <div 
             onClick={handleAddCustomRole}
-            className="p-6 border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-600 rounded-2xl text-center cursor-pointer transition-all bg-slate-50/50 dark:bg-slate-950/20 group"
+            className="p-6 border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-600 rounded-2xl text-center cursor-pointer transition-colors bg-slate-50/50 dark:bg-slate-950/20 group"
           >
             <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 mb-2 group-hover:scale-110 transition-transform">
               <Plus className="w-5 h-5" />

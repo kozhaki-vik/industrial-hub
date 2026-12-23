@@ -63,7 +63,7 @@ export default function ConfirmModal() {
 
   return (
     <div 
-      className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 animate-fade-in"
       onClick={() => handleClose(false)}
     >
       <div 
@@ -100,7 +100,7 @@ export default function ConfirmModal() {
             type="button"
             autoFocus
             onClick={() => handleClose(true)}
-            className={`px-5 py-2 rounded-xl text-xs font-bold text-white shadow-md transition-all active:scale-95 cursor-pointer ${
+            className={`px-5 py-2 rounded-xl text-xs font-bold text-white shadow-md transition-[background-color,transform] active:scale-95 cursor-pointer ${
               modalState.danger
                 ? 'bg-red-500 hover:bg-red-600 shadow-red-500/20'
                 : 'bg-orange-500 hover:bg-orange-600 shadow-orange-500/20'

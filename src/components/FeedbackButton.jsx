@@ -39,7 +39,7 @@ export default function FeedbackButton() {
     <>
       <button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-6 right-6 z-40 px-4 py-2.5 bg-white dark:bg-slate-800 text-orange-500 hover:text-orange-600 dark:text-orange-400 dark:hover:text-orange-300 backdrop-blur rounded-full shadow-lg hover:shadow-xl transition-all duration-300 flex items-center justify-center gap-2 border border-slate-200 dark:border-slate-700/60 font-semibold text-sm cursor-pointer group"
+        className="fixed bottom-6 right-6 z-40 px-4 py-2.5 bg-white dark:bg-slate-800 text-orange-500 hover:text-orange-600 dark:text-orange-400 dark:hover:text-orange-300 rounded-full shadow-lg hover:shadow-xl transition-[color,box-shadow] duration-200 flex items-center justify-center gap-2 border border-slate-200 dark:border-slate-700/60 font-semibold text-sm cursor-pointer group"
         title={t('feedback_btn')}
       >
         <MessageSquarePlus className="w-5 h-5 text-orange-500 shrink-0 transition-transform duration-300 group-hover:scale-110" />
@@ -47,7 +47,7 @@ export default function FeedbackButton() {
       </button>
 
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-main-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 animate-main-fade-in">
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 w-full max-w-md shadow-2xl relative flex flex-col">
             <button 
               onClick={() => setIsOpen(false)}

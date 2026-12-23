@@ -115,7 +115,7 @@ export default function DiscordPanelChannelBar({
   const isLive = Boolean(channelId);
 
   return (
-    <div className="p-3 sm:px-4 sm:py-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-850/60 transition-all mb-4">
+    <div className="p-3 sm:px-4 sm:py-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-850/60 transition-colors mb-4">
       {/* Top Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         {/* Left: Icon & Title & Active Channel */}

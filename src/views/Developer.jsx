@@ -60,55 +60,61 @@ export default function Developer() {
   }, []);
 
   useEffect(() => {
-    if (window.electronAPI?.dev) {
+    // Purge any legacy plaintext dev keys from localStorage
+    try {
+      localStorage.removeItem('hub_dev_key');
+      localStorage.removeItem('hub_dev_master_key');
+    } catch {}
+
+    if (window.electronAPI?.dev?.hasKey) {
       window.electronAPI.dev.hasKey().then(has => {
-        setHasSavedKey(has);
-        if (has) {
-          window.electronAPI.dev.getKey().then(k => {
-            if (k) setDevKeyInput(k);
-          });
-        }
+        setHasSavedKey(Boolean(has));
+      }).catch(() => {
+        setHasSavedKey(false);
       });
-    } else {
-      const saved = localStorage.getItem('hub_dev_key');
-      if (saved) {
-        setHasSavedKey(true);
-        setDevKeyInput(saved);
-      }
     }
   }, []);
 
   const handleSaveDevKey = async () => {
     const trimmed = devKeyInput.trim();
     if (!trimmed || !/^([a-fA-F0-9]{32}|[a-fA-F0-9]{64})$/.test(trimmed)) {
-      setKeyStatusMsg({ text: 'Ключ должен содержать 32 или 64 hex-символа!', type: 'error' });
+      setKeyStatusMsg({ text: t('dev_key_err_length', 'Ключ должен содержать 32 или 64 hex-символа!'), type: 'error' });
       setTimeout(() => setKeyStatusMsg({ text: '', type: 'info' }), 4000);
       return;
     }
-    if (window.electronAPI?.dev) {
+    if (window.electronAPI?.dev?.saveKey) {
       const res = await window.electronAPI.dev.saveKey(trimmed);
       if (res && res.success) {
         setHasSavedKey(true);
-        setKeyStatusMsg({ text: 'Ключ успешно сохранен!', type: 'success' });
+        setDevKeyInput('');
+        setShowDevKey(false);
+        setKeyStatusMsg({ text: t('dev_key_saved', 'Ключ успешно сохранен в защищённом хранилище!'), type: 'success' });
       } else {
-        setKeyStatusMsg({ text: 'Ошибка сохранения: ' + (res?.error || 'Неизвестная ошибка'), type: 'error' });
+        setKeyStatusMsg({
+          text: t('dev_key_save_err', 'Ошибка сохранения: {{error}}', { error: res?.error || t('dev_unknown_error', 'Неизвестная ошибка') }),
+          type: 'error'
+        });
       }
     } else {
-      localStorage.setItem('hub_dev_key', trimmed);
-      setHasSavedKey(true);
-      setKeyStatusMsg({ text: 'Сохранено локально', type: 'success' });
+      setKeyStatusMsg({
+        text: t('dev_key_electron_only', 'Сохранение ключа разработчика доступно только в настольном приложении Electron.'),
+        type: 'error'
+      });
     }
     setTimeout(() => setKeyStatusMsg({ text: '', type: 'info' }), 4000);
   };
 
   const handleRemoveDevKey = async () => {
-    if (window.electronAPI?.dev) {
+    if (window.electronAPI?.dev?.removeKey) {
       await window.electronAPI.dev.removeKey();
     }
-    localStorage.removeItem('hub_dev_key');
+    try {
+      localStorage.removeItem('hub_dev_key');
+      localStorage.removeItem('hub_dev_master_key');
+    } catch {}
     setDevKeyInput('');
     setHasSavedKey(false);
-    setKeyStatusMsg({ text: 'Ключ удален', type: 'info' });
+    setKeyStatusMsg({ text: t('dev_key_deleted', 'Ключ удален'), type: 'info' });
     setTimeout(() => setKeyStatusMsg({ text: '', type: 'info' }), 3000);
   };
 
@@ -275,10 +281,10 @@ export default function Developer() {
         <button 
           type="button"
           onClick={() => navigate('/settings')} 
-          className="group p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-orange-400/60 dark:hover:border-orange-500/50 shadow-xs hover:shadow-sm active:scale-95 transition-all cursor-pointer"
+          className="group p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-orange-400/60 dark:hover:border-orange-500/50 shadow-xs hover:shadow-sm active:scale-95 transition-[color,background-color,border-color,transform] cursor-pointer"
           title={t('back', 'Назад')}
         >
-          <ArrowLeft className="w-6 h-6 text-slate-700 dark:text-slate-300 group-hover:text-orange-500 dark:group-hover:text-orange-400 group-hover:-translate-x-1 transition-all duration-200" />
+          <ArrowLeft className="w-6 h-6 text-slate-700 dark:text-slate-300 group-hover:text-orange-500 dark:group-hover:text-orange-400 group-hover:-translate-x-1 transition-[color,transform] duration-200" />
         </button>
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{t('developer_title')}</h2>
@@ -342,7 +348,7 @@ export default function Developer() {
               type="button"
               onClick={() => handleOpenPath(rustPath)}
               disabled={!rustPath || rustPath === 'Not Set'}
-              className="w-full group flex items-start gap-3 p-3 rounded-xl bg-slate-50 hover:bg-orange-50/60 dark:bg-slate-800/40 dark:hover:bg-orange-950/20 border border-slate-200/60 hover:border-orange-300 dark:border-slate-800 dark:hover:border-orange-800/50 transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 shadow-2xs"
+              className="w-full group flex items-start gap-3 p-3 rounded-xl bg-slate-50 hover:bg-orange-50/60 dark:bg-slate-800/40 dark:hover:bg-orange-950/20 border border-slate-200/60 hover:border-orange-300 dark:border-slate-800 dark:hover:border-orange-800/50 transition-colors text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 shadow-2xs"
               title={t('dev_open_in_explorer', 'Нажмите, чтобы открыть в проводнике')}
             >
               <div className="p-2 rounded-lg bg-orange-500/10 text-orange-500 group-hover:bg-orange-500 group-hover:text-white transition-colors shrink-0 mt-0.5">
@@ -366,7 +372,7 @@ export default function Developer() {
               type="button"
               onClick={() => handleOpenPath(appPath)}
               disabled={!appPath}
-              className="w-full group flex items-start gap-3 p-3 rounded-xl bg-slate-50 hover:bg-orange-50/60 dark:bg-slate-800/40 dark:hover:bg-orange-950/20 border border-slate-200/60 hover:border-orange-300 dark:border-slate-800 dark:hover:border-orange-800/50 transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 shadow-2xs"
+              className="w-full group flex items-start gap-3 p-3 rounded-xl bg-slate-50 hover:bg-orange-50/60 dark:bg-slate-800/40 dark:hover:bg-orange-950/20 border border-slate-200/60 hover:border-orange-300 dark:border-slate-800 dark:hover:border-orange-800/50 transition-colors text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 shadow-2xs"
               title={t('dev_open_in_explorer', 'Нажмите, чтобы открыть в проводнике')}
             >
               <div className="p-2 rounded-lg bg-orange-500/10 text-orange-500 group-hover:bg-orange-500 group-hover:text-white transition-colors shrink-0 mt-0.5">
@@ -390,7 +396,7 @@ export default function Developer() {
               type="button"
               onClick={() => handleOpenPath(appDataPath)}
               disabled={!appDataPath}
-              className="w-full group flex items-start gap-3 p-3 rounded-xl bg-slate-50 hover:bg-orange-50/60 dark:bg-slate-800/40 dark:hover:bg-orange-950/20 border border-slate-200/60 hover:border-orange-300 dark:border-slate-800 dark:hover:border-orange-800/50 transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 shadow-2xs"
+              className="w-full group flex items-start gap-3 p-3 rounded-xl bg-slate-50 hover:bg-orange-50/60 dark:bg-slate-800/40 dark:hover:bg-orange-950/20 border border-slate-200/60 hover:border-orange-300 dark:border-slate-800 dark:hover:border-orange-800/50 transition-colors text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 shadow-2xs"
               title={t('dev_open_in_explorer', 'Нажмите, чтобы открыть в проводнике')}
             >
               <div className="p-2 rounded-lg bg-orange-500/10 text-orange-500 group-hover:bg-orange-500 group-hover:text-white transition-colors shrink-0 mt-0.5">
@@ -537,7 +543,7 @@ export default function Developer() {
                 <span className="text-slate-400 block text-[11px]">{t('dev_local_version', 'Версия приложения')}:</span>
                 <span className="font-bold font-mono text-slate-800 dark:text-slate-200">
                   v{appVersionInfo.version}
-                  {isTestBuild && <span className="text-orange-500 font-bold ml-1.5">(Тест)</span>}
+                  {isTestBuild && <span className="text-orange-500 font-bold ml-1.5">{t('dev_test_build_badge', '(Тест)')}</span>}
                 </span>
               </div>
               <div>
@@ -563,7 +569,7 @@ export default function Developer() {
                 <button
                   type="button"
                   onClick={() => handleChannelChange('main')}
-                  className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                  className={`p-3 rounded-xl border-2 text-left transition-colors cursor-pointer ${
                     updateChannel === 'main'
                       ? 'border-orange-500 bg-orange-50/50 dark:bg-orange-950/20 text-orange-900 dark:text-orange-100 ring-2 ring-orange-500/20'
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/40 text-slate-600 dark:text-slate-300 hover:border-slate-300'
@@ -574,14 +580,14 @@ export default function Developer() {
                     {updateChannel === 'main' && <Check className="w-3.5 h-3.5 text-orange-500 stroke-[3]" />}
                   </div>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">
-                    Только стабильные проверенные релизы
+                    {t('dev_update_main_short', 'Только стабильные проверенные релизы')}
                   </p>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleChannelChange('test')}
-                  className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                  className={`p-3 rounded-xl border-2 text-left transition-colors cursor-pointer ${
                     updateChannel === 'test'
                       ? 'border-purple-500 bg-purple-50/50 dark:bg-purple-950/20 text-purple-900 dark:text-purple-100 ring-2 ring-purple-500/20'
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/40 text-slate-600 dark:text-slate-300 hover:border-slate-300'
@@ -592,7 +598,7 @@ export default function Developer() {
                     {updateChannel === 'test' && <Check className="w-3.5 h-3.5 text-purple-500 stroke-[3]" />}
                   </div>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">
-                    Тестовые предрелизы и стабильные
+                    {t('dev_update_test_short', 'Тестовые предрелизы и стабильные')}
                   </p>
                 </button>
               </div>
@@ -604,13 +610,13 @@ export default function Developer() {
                 <span className="text-slate-500">{t('dev_status_label', 'Статус:')}</span>
                 <span className="font-semibold text-slate-800 dark:text-slate-200">
                   {updateProgress?.status === 'downloading'
-                    ? 'Скачивание обновления...'
+                    ? t('dev_update_status_downloading', 'Скачивание обновления...')
                     : updateProgress?.status === 'extracting'
-                    ? 'Применение и распаковка...'
+                    ? t('dev_update_status_extracting', 'Применение и распаковка...')
                     : updateProgress?.status === 'deferred'
-                    ? 'Готово к установке'
+                    ? t('dev_update_status_deferred', 'Готово к установке')
                     : updateProgress?.status === 'error'
-                    ? 'Ошибка обновления'
+                    ? t('dev_update_status_error', 'Ошибка обновления')
                     : t('dev_auto_update_active', 'Автоматическое обновление активно')}
                 </span>
               </div>
@@ -619,7 +625,7 @@ export default function Developer() {
                 <div className="space-y-1.5 pt-1">
                   <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden">
                     <div 
-                      className="bg-blue-500 h-full transition-all duration-300 rounded-full"
+                      className="bg-blue-500 h-full transition-[width] duration-300 rounded-full"
                       style={{ width: `${updateProgress.totalBytes ? Math.round((updateProgress.downloadedBytes / updateProgress.totalBytes) * 100) : 0}%` }}
                     />
                   </div>
@@ -667,7 +673,7 @@ export default function Developer() {
                   setIsForceDownloading(false);
                 }
               }} 
-              className="flex items-center justify-center gap-2 py-2 px-3 bg-orange-500 hover:bg-orange-600 active:scale-95 disabled:opacity-50 disabled:hover:bg-orange-500 text-white rounded-xl text-xs font-bold shadow-sm shadow-orange-500/20 transition-all cursor-pointer"
+              className="flex items-center justify-center gap-2 py-2 px-3 bg-orange-500 hover:bg-orange-600 active:scale-95 disabled:opacity-50 disabled:hover:bg-orange-500 text-white rounded-xl text-xs font-bold shadow-sm shadow-orange-500/20 transition-[background-color,transform] cursor-pointer"
               title={t('dev_force_download_update_tooltip', 'Принудительно скачать и переустановить последний релиз из выбранной ветки')}
             >
               <DownloadCloud className={`w-3.5 h-3.5 ${isForceDownloading || updateProgress?.status === 'downloading' ? 'animate-bounce' : ''}`} /> 
@@ -705,7 +711,7 @@ export default function Developer() {
                 className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-750 flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Terminal className="w-3.5 h-3.5" />
-                <span>Консоль логов ({updateLogs.length})</span>
+                <span>{t('dev_logs_console_btn', 'Консоль логов ({{count}})', { count: updateLogs.length })}</span>
                 {showLogsConsole ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
               </button>
             )}
@@ -733,7 +739,7 @@ export default function Developer() {
             <button 
               type="button"
               onClick={handleCopyLogs} 
-              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 logCopied 
                   ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/20' 
                   : 'bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300'
@@ -746,7 +752,7 @@ export default function Developer() {
             <button 
               type="button"
               onClick={handleResetFlames}
-              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 flamesResetSuccess 
                   ? 'bg-green-500 text-white shadow-md shadow-green-500/20' 
                   : 'bg-orange-50 dark:bg-orange-950/30 hover:bg-orange-100 dark:hover:bg-orange-900/40 text-orange-600 dark:text-orange-400 border border-orange-200/80 dark:border-orange-500/20'
@@ -802,7 +808,7 @@ export default function Developer() {
                     if (res?.status) setSeasonalStatus(res.status);
                   }
                 }}
-                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                   seasonalStatus.fireworksActive
                     ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm shadow-rose-600/20'
                     : 'bg-gradient-to-r from-fuchsia-600 to-indigo-600 hover:from-fuchsia-500 hover:to-indigo-500 text-white shadow-sm shadow-fuchsia-600/20'
@@ -963,9 +969,11 @@ export default function Developer() {
                     type={showDevKey ? 'text' : 'password'}
                     value={devKeyInput}
                     onChange={(e) => setDevKeyInput(e.target.value)}
-                    placeholder={t('dev_key_input_placeholder', 'Введите или вставьте 32- или 64-значный ключ...')}
+                    placeholder={hasSavedKey
+                      ? t('dev_key_saved_placeholder', 'Ключ сохранён в DPAPI — введите новый для замены...')
+                      : t('dev_key_input_placeholder', 'Введите или вставьте 32- или 64-значный ключ...')}
                     maxLength={64}
-                    className="w-full px-3.5 py-2 pr-10 text-sm font-mono rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all"
+                    className="w-full px-3.5 py-2 pr-10 text-sm font-mono rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-colors"
                   />
                   <button
                     type="button"
@@ -979,7 +987,7 @@ export default function Developer() {
                 <button
                   type="button"
                   onClick={handleSaveDevKey}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-500/20 flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors shadow-md shadow-indigo-500/20 flex items-center gap-1.5 cursor-pointer"
                 >
                   <Lock className="w-3.5 h-3.5" />
                   {t('dev_save_key', 'Сохранить ключ')}
@@ -1038,8 +1046,8 @@ const PingResult = ({ label, res }) => {
         {!res ? (
           <span className="text-slate-400">{t('dev_ping_wait')}</span>
         ) : res.status === 'loading' ? (
-          <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-blue-500/10 text-blue-500 animate-pulse text-xs font-semibold">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-ping" />
+          <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-blue-500/10 text-blue-500 text-xs font-semibold">
+            <RefreshCw className="w-3 h-3 animate-spin" />
             <span>{t('dev_ping_check') || 'Проверка...'}</span>
           </div>
         ) : res.status === 'ok' ? (

@@ -10,6 +10,7 @@ export default function TicketChatModal({ isOpen, onClose }) {
   
   const [message, setMessage] = useState('');
   const [imageFile, setImageFile] = useState(null);
+  const [lightboxImage, setLightboxImage] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const chatEndRef = useRef(null);
@@ -18,8 +19,23 @@ export default function TicketChatModal({ isOpen, onClose }) {
     if (isOpen) {
       markTicketsRead();
       chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      setLightboxImage(null);
     }
   }, [isOpen, ticketHistory, markTicketsRead]);
+
+  useEffect(() => {
+    if (!isOpen || !lightboxImage) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setLightboxImage(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, lightboxImage]);
 
   if (!isOpen) return null;
 
@@ -58,7 +74,7 @@ export default function TicketChatModal({ isOpen, onClose }) {
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-4 animate-in fade-in">
       <div className="bg-white dark:bg-slate-900 w-full max-w-2xl h-[80vh] rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
         
         {/* Header */}
@@ -86,7 +102,13 @@ export default function TicketChatModal({ isOpen, onClose }) {
                 <div className={`p-3 rounded-2xl whitespace-pre-wrap break-words ${msg.sender === 'user' ? 'bg-orange-500 text-white rounded-br-none' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-bl-none'}`}>
                   {msg.message}
                   {msg.image_data && msg.image_data.startsWith('data:image') && (
-                    <img src={msg.image_data} alt="attachment" className="mt-2 rounded-lg max-h-48 object-cover cursor-pointer hover:opacity-90" onClick={() => window.open(msg.image_data)} />
+                    <img
+                      src={msg.image_data}
+                      alt="attachment"
+                      title={t('chat_open_image', 'Открыть изображение')}
+                      className="mt-2 rounded-lg max-h-48 object-cover cursor-pointer hover:opacity-90 transition-opacity"
+                      onClick={() => setLightboxImage(msg.image_data)}
+                    />
                   )}
                 </div>
               </div>
@@ -137,6 +159,30 @@ export default function TicketChatModal({ isOpen, onClose }) {
         </div>
         
       </div>
+
+      {/* Inline Image Lightbox */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/90 p-4 sm:p-8"
+          onClick={() => setLightboxImage(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImage(null)}
+            className="absolute top-4 right-4 p-2 rounded-full bg-slate-900/90 hover:bg-slate-800 text-slate-200 hover:text-white border border-slate-700/70 shadow-lg transition-colors cursor-pointer"
+            title={t('chat_lightbox_close', 'Закрыть просмотр')}
+            aria-label={t('chat_lightbox_close', 'Закрыть просмотр')}
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={lightboxImage}
+            alt="attachment preview"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-[92vw] max-h-[88vh] object-contain rounded-xl shadow-2xl border border-slate-700/60 bg-slate-950"
+          />
+        </div>
+      )}
     </div>,
     document.body
   );

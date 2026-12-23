@@ -39,7 +39,7 @@ export function HelpTooltip({ text, className = '' }) {
       <span className="w-4 h-4 rounded-full bg-slate-200 dark:bg-slate-700 hover:bg-orange-100 dark:hover:bg-orange-950/50 hover:text-orange-600 dark:hover:text-orange-400 text-slate-500 dark:text-slate-400 flex items-center justify-center text-[10px] font-bold cursor-default transition-colors select-none">
         ?
       </span>
-      <span className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-60 sm:w-72 p-2.5 bg-slate-900/95 text-slate-100 text-[11px] rounded-xl shadow-xl border border-slate-700/60 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150 z-50 pointer-events-none leading-relaxed text-left font-normal normal-case backdrop-blur-xs">
+      <span className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-60 sm:w-72 p-2.5 bg-slate-900/95 text-slate-100 text-[11px] rounded-xl shadow-xl border border-slate-700/60 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-opacity duration-150 z-50 pointer-events-none leading-relaxed text-left font-normal normal-case">
         {text}
         <span className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 w-2 h-2 bg-slate-900 rotate-45 border-r border-b border-slate-700/60"></span>
       </span>
@@ -104,7 +104,7 @@ export default function RecruitmentTab() {
     let rc = {
       link: config?.discordLink || '',
       banner: 'https://i.imgur.com/UaMfYMK.png',
-      title: config?.name ? `Набор в клан ${config.name}` : t('clan_rec_base', 'Набор в клан'),
+      title: config?.name ? `${t('clan_recruit_title_prefix', 'Набор в клан')} ${config.name}` : t('clan_rec_base', 'Набор в клан'),
       text: t('clan_auto_v2_1023', 'Требования:\n\n**MAIN**\nВозраст: 20+\nЧасы: 5000+\nТребования: 8+ часов онлайна\nНавыки: Желательна универсальность\n\n**Билдер:**\nВозраст: 18+\nЧасы: 3000+\nТребования: 6+ часов онлайна\nНавыки: Умение быстро строить кастомные базы'),
       customLeaderId: '',
       autoRejectEnabled: false,
@@ -198,43 +198,43 @@ export default function RecruitmentTab() {
   const [activeVarPickerIdx, setActiveVarPickerIdx] = useState(null);
 
   const ROLE_PRESETS = useMemo(() => ({
-    name: { label: 'Ваше имя / Никнейм', placeholder: 'Иван / Alex_Rust', style: 'short' },
-    age: { label: 'Ваш возраст', placeholder: '18', style: 'short' },
-    hours: { label: 'Часы в игре', placeholder: '3500ч', style: 'short' },
-    steam: { label: 'Ссылка на Steam / Battlemetrics', placeholder: 'https://steamcommunity.com/id/...', style: 'short' },
-    clan_history: { label: 'Предыдущие кланы / История', placeholder: 'Играл в кланах ..., причины ухода...', style: 'paragraph' },
-    skills: { label: 'Роль в команде / Навыки', placeholder: 'ПВП, фармер, билдер, электрик...', style: 'short' },
-    device: { label: 'Характеристики ПК / FPS в игре', placeholder: 'i7 13700k, RTX 4070, 140 fps', style: 'short' },
-    activity: { label: 'Прайм-тайм / Онлайн в день', placeholder: '18:00 - 02:00 МСК (6+ часов)', style: 'short' },
-    timezone: { label: 'Город / Часовой пояс', placeholder: 'Москва (МСК +0)', style: 'short' },
-    experience: { label: 'О себе / Дополнительно', placeholder: 'Расскажите немного о себе...', style: 'paragraph' },
-    custom: { label: 'Вопрос кандидату', placeholder: 'Ваш ответ...', style: 'short' }
-  }), []);
+    name: { label: t('clan_rec_preset_name_label', 'Ваше имя / Никнейм'), placeholder: t('clan_rec_preset_name_ph', 'Иван / Alex_Rust'), style: 'short' },
+    age: { label: t('clan_rec_preset_age_label', 'Ваш возраст'), placeholder: '18', style: 'short' },
+    hours: { label: t('clan_rec_preset_hours_label', 'Часы в игре'), placeholder: t('clan_rec_preset_hours_ph', '3500ч'), style: 'short' },
+    steam: { label: t('clan_rec_preset_steam_label', 'Ссылка на Steam / Battlemetrics'), placeholder: 'https://steamcommunity.com/id/...', style: 'short' },
+    clan_history: { label: t('clan_rec_preset_clans_label', 'Предыдущие кланы / История'), placeholder: t('clan_rec_preset_clans_ph', 'Играл в кланах ..., причины ухода...'), style: 'paragraph' },
+    skills: { label: t('clan_rec_preset_skills_label', 'Роль в команде / Навыки'), placeholder: t('clan_rec_preset_skills_ph', 'ПВП, фармер, билдер, электрик...'), style: 'short' },
+    device: { label: t('clan_rec_preset_device_label', 'Характеристики ПК / FPS в игре'), placeholder: 'i7 13700k, RTX 4070, 140 fps', style: 'short' },
+    activity: { label: t('clan_rec_preset_activity_label', 'Прайм-тайм / Онлайн в день'), placeholder: t('clan_rec_preset_activity_ph', '18:00 - 02:00 МСК (6+ часов)'), style: 'short' },
+    timezone: { label: t('clan_rec_preset_tz_label', 'Город / Часовой пояс'), placeholder: t('clan_rec_preset_tz_ph', 'Москва (МСК +0)'), style: 'short' },
+    experience: { label: t('clan_rec_preset_exp_label', 'О себе / Дополнительно'), placeholder: t('clan_rec_preset_exp_ph', 'Расскажите немного о себе...'), style: 'paragraph' },
+    custom: { label: t('clan_rec_preset_custom_label', 'Вопрос кандидату'), placeholder: t('clan_rec_preset_custom_ph', 'Ваш ответ...'), style: 'short' }
+  }), [t]);
 
   const defaultFormFields = useMemo(() => [
-    { id: 'f_name', role: 'name', label: 'Ваше имя', placeholder: 'Иван', required: true, style: 'short' },
-    { id: 'f_age', role: 'age', label: 'Ваш возраст', placeholder: '18', required: true, style: 'short' },
-    { id: 'f_hours', role: 'hours', label: 'Часы в Rust (со всех аккаунтов)', placeholder: '3500ч', required: true, style: 'short' },
-    { id: 'f_steam', role: 'steam', label: 'Ссылка на Steam (на котором играете)', placeholder: 'https://steamcommunity.com/id/...', required: true, style: 'short' },
-    { id: 'f_exp', role: 'experience', label: 'Опыт игры / предыдущие кланы', placeholder: 'Играл в кланах ..., позиция фармер/пвп', required: false, style: 'paragraph' }
-  ], []);
+    { id: 'f_name', role: 'name', label: t('clan_rec_def_field_name', 'Ваше имя'), placeholder: t('clan_rec_def_field_name_ph', 'Иван'), required: true, style: 'short' },
+    { id: 'f_age', role: 'age', label: t('clan_rec_preset_age_label', 'Ваш возраст'), placeholder: '18', required: true, style: 'short' },
+    { id: 'f_hours', role: 'hours', label: t('clan_rec_def_field_hours', 'Часы в Rust (со всех аккаунтов)'), placeholder: t('clan_rec_preset_hours_ph', '3500ч'), required: true, style: 'short' },
+    { id: 'f_steam', role: 'steam', label: t('clan_rec_def_field_steam', 'Ссылка на Steam (на котором играете)'), placeholder: 'https://steamcommunity.com/id/...', required: true, style: 'short' },
+    { id: 'f_exp', role: 'experience', label: t('clan_rec_def_field_exp', 'Опыт игры / предыдущие кланы'), placeholder: t('clan_rec_def_field_exp_ph', 'Играл в кланах ..., позиция фармер/пвп'), required: false, style: 'paragraph' }
+  ], [t]);
 
   const formConfig = useMemo(() => {
     return {
-      title: rConfig.formConfig?.title !== undefined ? rConfig.formConfig.title : 'Подача заявки в клан',
+      title: rConfig.formConfig?.title !== undefined ? rConfig.formConfig.title : t('clan_rec_modal_default_title', 'Подача заявки в клан'),
       fields: (Array.isArray(rConfig.formConfig?.fields) && rConfig.formConfig.fields.length > 0)
         ? rConfig.formConfig.fields
         : defaultFormFields
     };
-  }, [rConfig.formConfig, defaultFormFields]);
+  }, [rConfig.formConfig, defaultFormFields, t]);
 
   const defaultTicketCardFields = useMemo(() => [
-    { id: 'tcf_1', name: '<:usercircle:1571506569705824367> Имя', value: '{Имя}', inline: true },
-    { id: 'tcf_2', name: '<:hourglassempty:1571506480337915914> Возраст', value: '{Возраст} лет', inline: true },
-    { id: 'tcf_3', name: '<:devicedesktop:1571506456048566354> Игровые часы', value: '{Часы}', inline: true },
-    { id: 'tcf_4', name: '<:link:1571506483718258850> Steam профиль', value: '{Steam}', inline: false },
-    { id: 'tcf_5', name: '<:filedescription:1571506468723761233> Информация о кандидате', value: '{Опыт}', inline: false }
-  ], []);
+    { id: 'tcf_1', name: `<:usercircle:1571506569705824367> ${t('clan_rec_tcf_name', 'Имя')}`, value: '{Имя}', inline: true },
+    { id: 'tcf_2', name: `<:hourglassempty:1571506480337915914> ${t('clan_rec_tcf_age', 'Возраст')}`, value: `{Возраст} ${t('clan_rec_tcf_years', 'лет')}`, inline: true },
+    { id: 'tcf_3', name: `<:devicedesktop:1571506456048566354> ${t('clan_rec_tcf_hours', 'Игровые часы')}`, value: '{Часы}', inline: true },
+    { id: 'tcf_4', name: `<:link:1571506483718258850> ${t('clan_rec_tcf_steam', 'Steam профиль')}`, value: '{Steam}', inline: false },
+    { id: 'tcf_5', name: `<:filedescription:1571506468723761233> ${t('clan_rec_tcf_info', 'Информация о кандидате')}`, value: '{Опыт}', inline: false }
+  ], [t]);
 
   const ticketCardConfig = useMemo(() => {
     if (Array.isArray(rConfig.ticketCardConfig?.fields) && rConfig.ticketCardConfig.fields.length > 0) {
@@ -259,17 +259,17 @@ export default function RecruitmentTab() {
 
   const availableVariables = useMemo(() => {
     const list = [
-      { tag: '{Имя}', label: 'Имя / Ник' },
-      { tag: '{Возраст}', label: 'Возраст' },
-      { tag: '{Часы}', label: 'Часы Rust' },
-      { tag: '{Реальные часы}', label: 'Реальные часы' },
-      { tag: '{Steam}', label: 'Steam ссылка' },
-      { tag: '{Кланы}', label: 'История кланов' },
-      { tag: '{Навыки}', label: 'Навыки / Роль' },
-      { tag: '{ПК}', label: 'Характеристики ПК' },
-      { tag: '{Онлайн}', label: 'Прайм-тайм / Онлайн' },
-      { tag: '{Город}', label: 'Город / Пояс' },
-      { tag: '{Опыт}', label: 'О себе / Опыт' }
+      { tag: '{Имя}', label: t('clan_rec_var_name', 'Имя / Ник') },
+      { tag: '{Возраст}', label: t('clan_rec_tcf_age', 'Возраст') },
+      { tag: '{Часы}', label: t('clan_rec_var_hours', 'Часы Rust') },
+      { tag: '{Реальные часы}', label: t('clan_rec_var_real_hours', 'Реальные часы') },
+      { tag: '{Steam}', label: t('clan_rec_var_steam', 'Steam ссылка') },
+      { tag: '{Кланы}', label: t('clan_rec_var_clans', 'История кланов') },
+      { tag: '{Навыки}', label: t('clan_rec_var_skills', 'Навыки / Роль') },
+      { tag: '{ПК}', label: t('clan_rec_var_pc', 'Характеристики ПК') },
+      { tag: '{Онлайн}', label: t('clan_rec_var_online', 'Прайм-тайм / Онлайн') },
+      { tag: '{Город}', label: t('clan_rec_var_city', 'Город / Пояс') },
+      { tag: '{Опыт}', label: t('clan_rec_var_exp', 'О себе / Опыт') }
     ];
     (formConfig.fields || []).forEach(f => {
       if (f.label && !list.some(item => item.tag.toLowerCase() === `{${f.label.toLowerCase()}}`)) {
@@ -277,7 +277,7 @@ export default function RecruitmentTab() {
       }
     });
     return list;
-  }, [formConfig.fields]);
+  }, [formConfig.fields, t]);
 
   const modalTitleValidation = useMemo(
     () => validateModalTitle(formConfig.title),
@@ -359,20 +359,20 @@ export default function RecruitmentTab() {
     const newField = {
       id: `f_${Date.now()}`,
       role: 'custom',
-      label: `Вопрос ${formConfig.fields.length + 1}`,
-      placeholder: 'Ваш ответ...',
+      label: t('clan_rec_question_num', 'Вопрос {{num}}', { num: formConfig.fields.length + 1 }),
+      placeholder: t('clan_rec_preset_custom_ph', 'Ваш ответ...'),
       required: false,
       style: 'short'
     };
     updateRConfig('formConfig', { ...formConfig, fields: [...formConfig.fields, newField] }, true);
-  }, [formConfig, updateRConfig]);
+  }, [formConfig, updateRConfig, t]);
 
   const resetFormFields = useCallback(() => {
     updateRConfig('formConfig', {
-      title: 'Подача заявки в клан',
+      title: t('clan_rec_modal_default_title', 'Подача заявки в клан'),
       fields: defaultFormFields
     }, true);
-  }, [defaultFormFields, updateRConfig]);
+  }, [defaultFormFields, updateRConfig, t]);
 
   const updateTicketCardField = useCallback((idx, key, val, immediate = false) => {
     const currentFields = [...ticketCardConfig.fields];
@@ -388,12 +388,12 @@ export default function RecruitmentTab() {
     if (ticketCardConfig.fields.length >= 10) return;
     const newField = {
       id: `tcf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      name: 'Новое поле',
+      name: t('clan_rec_new_field', 'Новое поле'),
       value: '{Имя}',
       inline: false
     };
     updateRConfig('ticketCardConfig', { ...ticketCardConfig, fields: [...ticketCardConfig.fields, newField] }, true);
-  }, [ticketCardConfig, updateRConfig]);
+  }, [ticketCardConfig, updateRConfig, t]);
 
   const removeTicketCardField = useCallback((idx) => {
     if (ticketCardConfig.fields.length <= 1) return;
@@ -415,7 +415,7 @@ export default function RecruitmentTab() {
   }, [defaultTicketCardFields, updateRConfig]);
 
   const resetRecruitmentMessageConfig = useCallback(() => {
-    const defaultTitle = config?.name ? `${t('clan_recruit_title_prefix', 'Набор в клан')} ${config.name}` : 'Набор в клан';
+    const defaultTitle = config?.name ? `${t('clan_recruit_title_prefix', 'Набор в клан')} ${config.name}` : t('clan_rec_base', 'Набор в клан');
     const defaultText = t('clan_auto_v2_1023', 'Требования:\n\n**MAIN**\nВозраст: 20+\nЧасы: 5000+\nТребования: 8+ часов онлайна\nНавыки: Желательна универсальность\n\n**Билдер:**\nВозраст: 18+\nЧасы: 3000+\nТребования: 6+ часов онлайна\nНавыки: Умение быстро строить кастомные базы');
     const defaultBanner = 'https://i.imgur.com/UaMfYMK.png';
     const defaultBtn = t('clan_recruit_btn_default', 'Подать заявку');
@@ -451,7 +451,7 @@ export default function RecruitmentTab() {
 
     if (fieldKey === 'name') {
       const { cleanText } = parseEmojiAndText(field.name || '');
-      const updatedName = combineEmojiAndText(emojiTag, cleanText || `Поле #${idx + 1}`);
+      const updatedName = combineEmojiAndText(emojiTag, cleanText || t('clan_rec_field_num', 'Поле #{{num}}', { num: idx + 1 }));
       updateTicketCardField(idx, 'name', updatedName, true);
     } else if (fieldKey === 'value') {
       const { cleanText } = parseEmojiAndText(field.value || '');
@@ -459,7 +459,7 @@ export default function RecruitmentTab() {
       updateTicketCardField(idx, 'value', updatedValue, true);
     }
     setEmojiPickerTarget(null);
-  }, [emojiPickerTarget, ticketCardConfig.fields, updateTicketCardField]);
+  }, [emojiPickerTarget, ticketCardConfig.fields, updateTicketCardField, t]);
 
   const handleRunProofreading = useCallback(async () => {
     const textToAnalyze = rConfig.text;
@@ -831,11 +831,13 @@ export default function RecruitmentTab() {
                       {t('clan_tab_applications', 'Заявки в клан')}
                     </h4>
                     <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-orange-500 text-white shadow-xs">
-                      {pendingAppsCount === 1 ? '1 активная заявка' : `${pendingAppsCount} активных заявок`}
+                      {pendingAppsCount === 1
+                        ? t('clan_rec_active_app_one', '1 активная заявка')
+                        : t('clan_rec_active_app_many', '{{count}} активных заявок', { count: pendingAppsCount })}
                     </span>
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                      Ожидают решения
+                      <span className="w-2 h-2 rounded-full bg-amber-500" />
+                      {t('clan_rec_awaiting_decision', 'Ожидают решения')}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -847,7 +849,7 @@ export default function RecruitmentTab() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('applications')}
-                  className="w-full sm:w-auto px-4 py-2.5 bg-orange-500 hover:bg-orange-600 active:scale-[0.98] text-white rounded-xl text-xs font-bold shadow-md shadow-orange-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
+                  className="w-full sm:w-auto px-4 py-2.5 bg-orange-500 hover:bg-orange-600 active:scale-[0.98] text-white rounded-xl text-xs font-bold shadow-md shadow-orange-500/20 transition-[background-color,transform] flex items-center justify-center gap-2 cursor-pointer shrink-0"
                 >
                   <span>{t('clan_open_applications_btn', 'Открыть журнал заявок')}</span>
                   <ArrowRight className="w-4 h-4" />
@@ -867,10 +869,10 @@ export default function RecruitmentTab() {
               type="button"
               onClick={resetRecruitmentMessageConfig}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer border border-slate-200 dark:border-slate-700"
-              title="Сбросить параметры сообщения к значениям по умолчанию"
+              title={t('clan_rec_reset_msg_tooltip', 'Сбросить параметры сообщения к значениям по умолчанию')}
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>По умолчанию</span>
+              <span>{t('clan_ads_banner_default_btn', 'По умолчанию')}</span>
             </button>
           </div>
 
@@ -920,7 +922,7 @@ export default function RecruitmentTab() {
                     onClick={handleUndoText}
                     disabled={historyIndexRef.current <= 0}
                     className="p-1 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                    title="Отменить последнее действие (Ctrl+Z)"
+                    title={t('clan_rec_undo_tooltip', 'Отменить последнее действие (Ctrl+Z)')}
                   >
                     <Undo2 className="w-3.5 h-3.5" />
                   </button>
@@ -929,7 +931,7 @@ export default function RecruitmentTab() {
                     onClick={handleRedoText}
                     disabled={historyIndexRef.current >= textHistoryRef.current.length - 1}
                     className="p-1 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                    title="Повторить отмененное действие (Ctrl+Y)"
+                    title={t('clan_rec_redo_tooltip', 'Повторить отмененное действие (Ctrl+Y)')}
                   >
                     <Redo2 className="w-3.5 h-3.5" />
                   </button>
@@ -940,7 +942,7 @@ export default function RecruitmentTab() {
                   type="button"
                   onClick={handleRunProofreading}
                   disabled={isAnalyzing || !rConfig.text?.trim()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition-colors cursor-pointer"
                   title={t('clan_recruitment_ai_analyze_hint', 'Анализ и исправление текста (грамматика, оформление и Markdown с сохранением игрового сленга Rust)')}
                 >
                   {isAnalyzing ? (
@@ -1046,7 +1048,9 @@ export default function RecruitmentTab() {
                       {t('clan_ai_our_variant', 'Наш вариант:')}
                     </span>
                     <span className="text-slate-400 text-[10px]">
-                      {aiSuggestion.hasChanges ? 'Внесены аккуратные правки' : 'Текст уже выглядит отлично'}
+                      {aiSuggestion.hasChanges
+                        ? t('clan_rec_ai_changes_made', 'Внесены аккуратные правки')
+                        : t('clan_rec_ai_no_changes', 'Текст уже выглядит отлично')}
                     </span>
                   </div>
                   <div className="p-3 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/60 font-mono text-[11px] whitespace-pre-wrap text-slate-800 dark:text-slate-200 max-h-48 overflow-y-auto leading-relaxed shadow-inner">
@@ -1059,12 +1063,14 @@ export default function RecruitmentTab() {
                   <button
                     type="button"
                     onClick={handleToggleAiPreview}
-                    className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
                       isAiPreviewing
                         ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-400 shadow-xs'
                         : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-emerald-400'
                     }`}
-                    title={isAiPreviewing ? 'Скрыть предложенный ИИ вариант в превью' : 'Показать предложенный вариант в окне превью Discord'}
+                    title={isAiPreviewing
+                      ? t('clan_rec_ai_preview_hide_tooltip', 'Скрыть предложенный ИИ вариант в превью')
+                      : t('clan_rec_ai_preview_show_tooltip', 'Показать предложенный вариант в окне превью Discord')}
                   >
                     {isAiPreviewing ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     <span>{isAiPreviewing ? t('clan_ai_preview_active_btn', 'Скрыть предпросмотр') : t('clan_ai_preview_btn', 'Предпросмотр')}</span>
@@ -1101,7 +1107,7 @@ export default function RecruitmentTab() {
                     <span>{t('clan_recruitment_include_meta', 'Добавлять в конец описания контакты лидеров и ссылку')}</span>
                     {!isMetaActive && (
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-500 border border-slate-300 dark:border-slate-700">
-                        Отключено
+                        {t('clan_rec_disabled_badge', 'Отключено')}
                       </span>
                     )}
                   </h4>
@@ -1117,7 +1123,7 @@ export default function RecruitmentTab() {
                   onClick={() => setUserMetaExpanded(!isMetaExpanded)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer border border-slate-200 dark:border-slate-700 shadow-2xs"
                 >
-                  <span>{isMetaExpanded ? 'Скрыть параметры' : 'Параметры контактов'}</span>
+                  <span>{isMetaExpanded ? t('clan_rec_hide_params', 'Скрыть параметры') : t('clan_rec_meta_params_btn', 'Параметры контактов')}</span>
                   <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isMetaExpanded ? 'rotate-180' : ''}`} />
                 </button>
 
@@ -1139,7 +1145,7 @@ export default function RecruitmentTab() {
                 {!isMetaActive && (
                   <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40 text-[11px] text-amber-800 dark:text-amber-300 flex items-center gap-2">
                     <Info className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <span>Добавление контактов и ссылки отключено. В сообщении Discord будет отображаться только ваш собственный текст выше.</span>
+                    <span>{t('clan_rec_meta_disabled_notice', 'Добавление контактов и ссылки отключено. В сообщении Discord будет отображаться только ваш собственный текст выше.')}</span>
                   </div>
                 )}
 
@@ -1283,7 +1289,7 @@ export default function RecruitmentTab() {
                       <button
                         type="button"
                         onClick={() => updateRConfig('customLeaderId', firstLeader.userId || firstLeader.id, true)}
-                        className="px-3 py-2 bg-orange-50 hover:bg-orange-100 dark:bg-orange-950/40 dark:hover:bg-orange-900/50 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-800/80 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
+                        className="px-3 py-2 bg-orange-50 hover:bg-orange-100 dark:bg-orange-950/40 dark:hover:bg-orange-900/50 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-800/80 rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
                         title={t('clan_auto_103', 'Вставить ID лидера по умолчанию')}
                       >
                         <UserCheck className="w-3.5 h-3.5" />
@@ -1454,7 +1460,7 @@ export default function RecruitmentTab() {
                         key={preset.id}
                         type="button"
                         onClick={() => handleSelectPresetBanner(isSelected ? '' : preset.fullUrl)}
-                        className={`group relative rounded-xl overflow-hidden border-2 transition-all cursor-pointer text-left bg-slate-900 ${
+                        className={`group relative rounded-xl overflow-hidden border-2 transition-[border-color,opacity,box-shadow] cursor-pointer text-left bg-slate-900 ${
                           isSelected
                             ? 'border-orange-500 shadow-md ring-2 ring-orange-500/40'
                             : 'border-slate-200 dark:border-slate-700/80 hover:border-orange-400/80 opacity-75 hover:opacity-100'
@@ -1506,7 +1512,7 @@ export default function RecruitmentTab() {
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
                   <span>{t('clan_embed_color', 'Цвет полосы Embed')}</span>
-                  <HelpTooltip text="Цвет левой полосы карточки набора в Discord." />
+                  <HelpTooltip text={t('clan_rec_help_embed_color', 'Цвет левой полосы карточки набора в Discord.')} />
                 </label>
                 <div className="flex items-center gap-2">
                   <input
@@ -1551,7 +1557,7 @@ export default function RecruitmentTab() {
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-orange-500" />
                     <span>{t('clan_embed_footer', 'Текст футера Embed (подвал)')}</span>
-                    <HelpTooltip text="Нижняя строчка мелким шрифтом в Embed карточке." />
+                    <HelpTooltip text={t('clan_rec_help_embed_footer', 'Нижняя строчка мелким шрифтом в Embed карточке.')} />
                   </label>
                   <span className={`text-[11px] font-mono ${footerValidation.isValid ? 'text-slate-400' : 'text-rose-500 font-bold'}`}>
                     {footerValidation.length} / {DISCORD_LIMITS.FOOTER_MAX}
@@ -1585,7 +1591,7 @@ export default function RecruitmentTab() {
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <span>{t('clan_button_label', 'Текст кнопки подачи заявки')}</span>
-                    <HelpTooltip text="Текст на зеленой кнопке в сообщении набора Discord." />
+                    <HelpTooltip text={t('clan_rec_help_btn_open', 'Текст на зеленой кнопке в сообщении набора Discord.')} />
                   </label>
                   <span className={`text-[11px] font-mono ${buttonValidation.isValid ? 'text-slate-400' : 'text-rose-500 font-bold'}`}>
                     {buttonValidation.length} / {DISCORD_LIMITS.BUTTON_LABEL_MAX}
@@ -1617,7 +1623,7 @@ export default function RecruitmentTab() {
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <span>{t('clan_button_closed_label', 'Текст кнопки при закрытом наборе')}</span>
-                    <HelpTooltip text="Текст на неактивной кнопке, когда набор выключен." />
+                    <HelpTooltip text={t('clan_rec_help_btn_closed', 'Текст на неактивной кнопке, когда набор выключен.')} />
                   </label>
                   <span className={`text-[11px] font-mono ${closedButtonValidation.isValid ? 'text-slate-400' : 'text-rose-500 font-bold'}`}>
                     {closedButtonValidation.length} / {DISCORD_LIMITS.BUTTON_LABEL_MAX}
@@ -1649,15 +1655,15 @@ export default function RecruitmentTab() {
           {/* Navigation to next step */}
           <div className="flex items-center justify-between p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
             <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-              <span>Шаг 1 из 3:</span>
-              <span className="font-semibold text-slate-700 dark:text-slate-300">Панель для набора</span>
+              <span>{t('clan_rec_step_1_of_3', 'Шаг 1 из 3:')}</span>
+              <span className="font-semibold text-slate-700 dark:text-slate-300">{t('clan_rec_step_1_name', 'Панель для набора')}</span>
             </div>
             <button
               type="button"
               onClick={() => setActiveSubTab('form')}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm flex items-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm flex items-center gap-2 cursor-pointer transition-[background-color,transform] active:scale-[0.98]"
             >
-              <span>Перейти к форме заявки</span>
+              <span>{t('clan_rec_nav_to_form', 'Перейти к форме заявки')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -1676,13 +1682,13 @@ export default function RecruitmentTab() {
               </div>
               <div>
                 <h4 className="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                  <span>Конструктор формы заявки (Discord Modal)</span>
+                  <span>{t('clan_rec_form_builder_title', 'Конструктор формы заявки (Discord Modal)')}</span>
                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 font-mono">
-                    {formConfig.fields.length} / 5 полей
+                    {t('clan_rec_form_fields_count', '{{count}} / 5 полей', { count: formConfig.fields.length })}
                   </span>
                 </h4>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Настройка всплывающего окна при клике на «Подать заявку». Максимум 5 полей (лимит Discord API).
+                  {t('clan_rec_form_builder_desc', 'Настройка всплывающего окна при клике на «Подать заявку». Максимум 5 полей (лимит Discord API).')}
                 </p>
               </div>
             </div>
@@ -1692,20 +1698,20 @@ export default function RecruitmentTab() {
                 type="button"
                 onClick={resetFormFields}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer border border-slate-200 dark:border-slate-700"
-                title="Восстановить стандартные 5 полей"
+                title={t('clan_rec_form_reset_title', 'Восстановить стандартные 5 полей')}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>По умолчанию</span>
+                <span>{t('clan_rec_default_btn', 'По умолчанию')}</span>
               </button>
 
               <button
                 type="button"
                 disabled={formConfig.fields.length >= 5}
                 onClick={addFormField}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Добавить поле ({formConfig.fields.length}/5)</span>
+                <span>{t('clan_rec_add_field_count', 'Добавить поле ({{count}}/{{max}})', { count: formConfig.fields.length, max: 5 })}</span>
               </button>
             </div>
           </div>
@@ -1716,8 +1722,8 @@ export default function RecruitmentTab() {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                    <span>Заголовок модального окна в Discord</span>
-                    <HelpTooltip text="Отображается в верхней строке всплывающего окна при подаче заявки. Лимит Discord: до 45 символов." />
+                    <span>{t('clan_rec_modal_title_label', 'Заголовок модального окна в Discord')}</span>
+                    <HelpTooltip text={t('clan_rec_modal_title_help', 'Отображается в верхней строке всплывающего окна при подаче заявки. Лимит Discord: до 45 символов.')} />
                   </label>
                   <span className={`text-[11px] font-mono ${modalTitleValidation.isValid ? 'text-slate-400' : 'text-rose-500 font-bold'}`}>
                     {modalTitleValidation.length} / {DISCORD_LIMITS.MODAL_TITLE_MAX}
@@ -1735,7 +1741,7 @@ export default function RecruitmentTab() {
                     const cleaned = cleanDiscordText(e.target.value);
                     updateRConfig('formConfig', { ...formConfig, title: cleaned }, true);
                   }}
-                  placeholder="Подача заявки в клан"
+                  placeholder={t('clan_rec_modal_title_placeholder', 'Подача заявки в клан')}
                   className={`w-full px-3.5 py-2 text-xs border rounded-xl dark:bg-slate-800/50 dark:text-white focus:ring-2 outline-none ${
                     !modalTitleValidation.isValid
                       ? 'border-rose-400 dark:border-rose-500/60 focus:ring-rose-500/40'
@@ -1748,10 +1754,10 @@ export default function RecruitmentTab() {
               <div className="space-y-3 pt-2">
                 <div className="flex items-center justify-between">
                   <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Поля формы (до 5 пунктов)
+                    {t('clan_rec_form_fields_heading', 'Поля формы (до 5 пунктов)')}
                   </h5>
                   <span className="text-[11px] text-slate-400">
-                    Кандидат увидит их в Discord именно в этом порядке
+                    {t('clan_rec_form_fields_order_hint', 'Кандидат увидит их в Discord именно в этом порядке')}
                   </span>
                 </div>
 
@@ -1762,7 +1768,7 @@ export default function RecruitmentTab() {
                   return (
                     <div
                       key={field.id || idx}
-                      className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/80 space-y-3 transition-all hover:border-indigo-400/50"
+                      className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/80 space-y-3 transition-colors hover:border-indigo-400/50"
                     >
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-2">
@@ -1770,12 +1776,12 @@ export default function RecruitmentTab() {
                             #{idx + 1}
                           </span>
                           <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            {field.label || `Вопрос`}
+                            {field.label || t('clan_rec_field_question_fallback', 'Вопрос')}
                           </span>
                           {field.required !== false ? (
-                            <span className="text-[10px] text-rose-500 font-bold">*Обязательное</span>
+                            <span className="text-[10px] text-rose-500 font-bold">{t('clan_rec_field_required_badge', '*Обязательное')}</span>
                           ) : (
-                            <span className="text-[10px] text-slate-400 font-medium">Необязательное</span>
+                            <span className="text-[10px] text-slate-400 font-medium">{t('clan_rec_field_optional_badge', 'Необязательное')}</span>
                           )}
                         </div>
 
@@ -1786,7 +1792,7 @@ export default function RecruitmentTab() {
                             disabled={idx === 0}
                             onClick={() => moveFormField(idx, -1)}
                             className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
-                            title="Переместить выше"
+                            title={t('clan_rec_move_up', 'Переместить выше')}
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
                           </button>
@@ -1795,7 +1801,7 @@ export default function RecruitmentTab() {
                             disabled={idx === formConfig.fields.length - 1}
                             onClick={() => moveFormField(idx, 1)}
                             className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
-                            title="Переместить ниже"
+                            title={t('clan_rec_move_down', 'Переместить ниже')}
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
                           </button>
@@ -1804,7 +1810,7 @@ export default function RecruitmentTab() {
                             disabled={formConfig.fields.length <= 1}
                             onClick={() => removeFormField(idx)}
                             className="p-1 rounded-lg text-rose-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer ml-1"
-                            title="Удалить поле"
+                            title={t('clan_rec_delete_field', 'Удалить поле')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1817,7 +1823,7 @@ export default function RecruitmentTab() {
                         <div className="sm:col-span-5">
                           <div className="flex items-center justify-between mb-1">
                             <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                              Название поля в форме
+                              {t('clan_rec_field_label', 'Название поля в форме')}
                             </label>
                             <span className={`text-[10px] font-mono ${isLabelValid ? 'text-slate-400' : 'text-rose-500 font-bold'}`}>
                               {labelLength} / {DISCORD_LIMITS.TEXT_INPUT_LABEL_MAX}
@@ -1829,7 +1835,7 @@ export default function RecruitmentTab() {
                             value={field.label || ''}
                             onChange={(e) => updateFormField(idx, 'label', e.target.value, false)}
                             onBlur={(e) => updateFormField(idx, 'label', e.target.value, true)}
-                            placeholder="Название поля..."
+                            placeholder={t('clan_rec_field_label_placeholder', 'Название поля...')}
                             className={`w-full px-2.5 py-1.5 text-xs border rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 outline-none ${
                               !isLabelValid
                                 ? 'border-rose-400 dark:border-rose-500/60 focus:ring-rose-500/40'
@@ -1841,52 +1847,52 @@ export default function RecruitmentTab() {
                         {/* 2. Semantic Role (компактная колонка, адаптированная под самый длинный текст) */}
                         <div className="sm:col-span-4">
                           <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                            Назначение поля (роль)
+                            {t('clan_rec_field_role_label', 'Назначение поля (роль)')}
                           </label>
                           <select
                             value={field.role || 'custom'}
                             onChange={(e) => handleRoleChange(idx, e.target.value)}
                             className="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-indigo-500/40 outline-none truncate"
                           >
-                            <option value="name">👤 Имя игрока / Никнейм</option>
-                            <option value="age">🎂 Возраст</option>
-                            <option value="hours">⏱️ Часы в игре (Rust)</option>
-                            <option value="steam">🔗 Ссылка на Steam</option>
-                            <option value="clan_history">🛡️ Предыдущие кланы / История</option>
-                            <option value="skills">🎯 Роль / Навыки (ПВП, фарм, билдинг)</option>
-                            <option value="device">🖥️ Характеристики ПК / Девайсы</option>
-                            <option value="activity">🕒 Прайм-тайм / Онлайн в день</option>
-                            <option value="timezone">🌍 Город / Часовой пояс</option>
-                            <option value="experience">📝 О себе / Дополнительно</option>
-                            <option value="custom">📌 Произвольный вопрос</option>
+                            <option value="name">{t('clan_rec_role_name', '👤 Имя игрока / Никнейм')}</option>
+                            <option value="age">{t('clan_rec_role_age', '🎂 Возраст')}</option>
+                            <option value="hours">{t('clan_rec_role_hours', '⏱️ Часы в игре (Rust)')}</option>
+                            <option value="steam">{t('clan_rec_role_steam', '🔗 Ссылка на Steam')}</option>
+                            <option value="clan_history">{t('clan_rec_role_clan_history', '🛡️ Предыдущие кланы / История')}</option>
+                            <option value="skills">{t('clan_rec_role_skills', '🎯 Роль / Навыки (ПВП, фарм, билдинг)')}</option>
+                            <option value="device">{t('clan_rec_role_device', '🖥️ Характеристики ПК / Девайсы')}</option>
+                            <option value="activity">{t('clan_rec_role_activity', '🕒 Прайм-тайм / Онлайн в день')}</option>
+                            <option value="timezone">{t('clan_rec_role_timezone', '🌍 Город / Часовой пояс')}</option>
+                            <option value="experience">{t('clan_rec_role_experience', '📝 О себе / Дополнительно')}</option>
+                            <option value="custom">{t('clan_rec_role_custom', '📌 Произвольный вопрос')}</option>
                           </select>
                         </div>
 
                         {/* 3. Type */}
                         <div className="sm:col-span-2">
                           <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                            Тип поля
+                            {t('clan_rec_field_type_label', 'Тип поля')}
                           </label>
                           <select
                             value={field.style || 'short'}
                             onChange={(e) => updateFormField(idx, 'style', e.target.value, true)}
                             className="w-full px-2 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-indigo-500/40 outline-none"
                           >
-                            <option value="short">Короткий</option>
-                            <option value="paragraph">Длинный</option>
+                            <option value="short">{t('clan_rec_field_type_short', 'Короткий')}</option>
+                            <option value="paragraph">{t('clan_rec_field_type_paragraph', 'Длинный')}</option>
                           </select>
                         </div>
 
                         {/* 4. Required Toggle */}
                         <div className="sm:col-span-1 pb-2 flex items-center justify-center">
-                          <label className="flex items-center gap-1 cursor-pointer text-[11px] text-slate-700 dark:text-slate-300 font-medium select-none" title="Обязательно ли заполнять это поле при отправке">
+                          <label className="flex items-center gap-1 cursor-pointer text-[11px] text-slate-700 dark:text-slate-300 font-medium select-none" title={t('clan_rec_field_required_tooltip', 'Обязательно ли заполнять это поле при отправке')}>
                             <input
                               type="checkbox"
                               checked={field.required !== false}
                               onChange={(e) => updateFormField(idx, 'required', e.target.checked, true)}
                               className="rounded text-orange-600 focus:ring-orange-500"
                             />
-                            <span>Обяз.</span>
+                            <span>{t('clan_rec_field_required_short', 'Обяз.')}</span>
                           </label>
                         </div>
                       </div>
@@ -1895,7 +1901,7 @@ export default function RecruitmentTab() {
                       <div>
                         <div className="flex items-center justify-between mb-0.5">
                           <label className="block text-[10px] font-medium text-slate-500">
-                            Текст-подсказка (placeholder)
+                            {t('clan_rec_field_placeholder_label', 'Текст-подсказка (placeholder)')}
                           </label>
                           <span className="text-[10px] font-mono text-slate-400">
                             {(field.placeholder || '').length} / {DISCORD_LIMITS.TEXT_INPUT_PLACEHOLDER_MAX}
@@ -1907,7 +1913,7 @@ export default function RecruitmentTab() {
                           value={field.placeholder || ''}
                           onChange={(e) => updateFormField(idx, 'placeholder', e.target.value, false)}
                           onBlur={(e) => updateFormField(idx, 'placeholder', e.target.value, true)}
-                          placeholder="Пример ответа, который увидит кандидат..."
+                          placeholder={t('clan_rec_field_placeholder_hint', 'Пример ответа, который увидит кандидат...')}
                           className="w-full px-2.5 py-1 text-xs border border-slate-200 dark:border-slate-700 rounded-lg dark:bg-slate-800/60 dark:text-white focus:ring-1 focus:ring-indigo-500 outline-none"
                         />
                       </div>
@@ -1922,10 +1928,10 @@ export default function RecruitmentTab() {
                   type="button"
                   disabled={formConfig.fields.length >= 5}
                   onClick={addFormField}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Добавить поле ({formConfig.fields.length}/5)</span>
+                  <span>{t('clan_rec_add_field_count', 'Добавить поле ({{count}}/{{max}})', { count: formConfig.fields.length, max: 5 })}</span>
                 </button>
               </div>
             </div>
@@ -1936,17 +1942,17 @@ export default function RecruitmentTab() {
             <button
               type="button"
               onClick={() => setActiveSubTab('message')}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 shadow-sm flex items-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 shadow-sm flex items-center gap-2 cursor-pointer transition-[background-color,transform] active:scale-[0.98]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Назад к панели набора</span>
+              <span>{t('clan_rec_nav_back_to_panel', 'Назад к панели набора')}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveSubTab('ticket')}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-sm flex items-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-sm flex items-center gap-2 cursor-pointer transition-[background-color,transform] active:scale-[0.98]"
             >
-              <span>Перейти к отправленному тикету</span>
+              <span>{t('clan_rec_nav_to_ticket', 'Перейти к отправленному тикету')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -1964,10 +1970,10 @@ export default function RecruitmentTab() {
             </div>
             <div className="space-y-1">
               <h4 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                Обработка отправленного тикета в Discord
+                {t('clan_rec_ticket_lifecycle_title', 'Обработка отправленного тикета в Discord')}
               </h4>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                После заполнения формы бот создаёт приватный текстовый канал тикета в Discord. Если кандидат не проходит минимальные требования (возраст, часы), бот публикует причину отказа и автоматически удаляет канал через 10 минут. Если анкета одобрена, рекрутеры принимают решение кнопками в тикете.
+                {t('clan_rec_ticket_lifecycle_desc', 'После заполнения формы бот создаёт приватный текстовый канал тикета в Discord. Если кандидат не проходит минимальные требования (возраст, часы), бот публикует причину отказа и автоматически удаляет канал через 10 минут. Если анкета одобрена, рекрутеры принимают решение кнопками в тикете.')}
               </p>
             </div>
           </div>
@@ -1981,13 +1987,13 @@ export default function RecruitmentTab() {
                 </div>
                 <div>
                   <h4 className="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>Конструктор карточки заявки в тикете</span>
+                    <span>{t('clan_rec_ticket_card_title', 'Конструктор карточки заявки в тикете')}</span>
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                       Discord Embed
                     </span>
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Настройте вид и структуру карточки: объединяйте поля через переменные <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded font-mono text-[11px] text-indigo-600 dark:text-indigo-400">{'{Имя}'}</code>, <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded font-mono text-[11px] text-indigo-600 dark:text-indigo-400">{'{Возраст}'}</code>, настраивайте до 3 полей в одной строке и меняйте порядок
+                    {t('clan_rec_ticket_card_desc_prefix', 'Настройте вид и структуру карточки: объединяйте поля через переменные')} <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded font-mono text-[11px] text-indigo-600 dark:text-indigo-400">{'{Имя}'}</code>, <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded font-mono text-[11px] text-indigo-600 dark:text-indigo-400">{'{Возраст}'}</code>{t('clan_rec_ticket_card_desc_suffix', ', настраивайте до 3 полей в одной строке и меняйте порядок')}
                   </p>
                 </div>
               </div>
@@ -1997,19 +2003,19 @@ export default function RecruitmentTab() {
                   type="button"
                   onClick={resetTicketCardConfig}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer border border-slate-200 dark:border-slate-700"
-                  title="Восстановить стандартное расположение"
+                  title={t('clan_rec_ticket_card_reset_title', 'Восстановить стандартное расположение')}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>По умолчанию</span>
+                  <span>{t('clan_rec_default_btn', 'По умолчанию')}</span>
                 </button>
                 <button
                   type="button"
                   disabled={ticketCardConfig.fields.length >= 10}
                   onClick={addTicketCardField}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-xl text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Добавить поле ({ticketCardConfig.fields.length}/10)</span>
+                  <span>{t('clan_rec_add_field_count', 'Добавить поле ({{count}}/{{max}})', { count: ticketCardConfig.fields.length, max: 10 })}</span>
                 </button>
               </div>
             </div>
@@ -2025,7 +2031,7 @@ export default function RecruitmentTab() {
                 return (
                   <div
                     key={field.id || idx}
-                    className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/80 space-y-3 transition-all hover:border-indigo-400/50"
+                    className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/80 space-y-3 transition-colors hover:border-indigo-400/50"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -2040,12 +2046,12 @@ export default function RecruitmentTab() {
                               className="w-3.5 h-3.5 object-contain inline-block"
                             />
                           ) : null}
-                          <span>{nameParsed.cleanText || `Поле #${idx + 1}`}</span>
+                          <span>{nameParsed.cleanText || t('clan_rec_ticket_field_fallback', 'Поле #{{num}}', { num: idx + 1 })}</span>
                         </span>
                         {field.inline ? (
-                          <span className="text-[10px] text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-900/50">В одну строку</span>
+                          <span className="text-[10px] text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-900/50">{t('clan_rec_inline_badge', 'В одну строку')}</span>
                         ) : (
-                          <span className="text-[10px] text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">На всю ширину</span>
+                          <span className="text-[10px] text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">{t('clan_rec_fullwidth_badge', 'На всю ширину')}</span>
                         )}
                       </div>
 
@@ -2056,7 +2062,7 @@ export default function RecruitmentTab() {
                           disabled={idx === 0}
                           onClick={() => moveTicketCardField(idx, -1)}
                           className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
-                          title="Переместить выше"
+                          title={t('clan_rec_move_up', 'Переместить выше')}
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -2065,7 +2071,7 @@ export default function RecruitmentTab() {
                           disabled={idx === ticketCardConfig.fields.length - 1}
                           onClick={() => moveTicketCardField(idx, 1)}
                           className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
-                          title="Переместить ниже"
+                          title={t('clan_rec_move_down', 'Переместить ниже')}
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
@@ -2074,7 +2080,7 @@ export default function RecruitmentTab() {
                           disabled={ticketCardConfig.fields.length <= 1}
                           onClick={() => removeTicketCardField(idx)}
                           className="p-1 rounded-lg text-rose-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer ml-1"
-                          title="Удалить поле"
+                          title={t('clan_rec_delete_field', 'Удалить поле')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -2085,14 +2091,14 @@ export default function RecruitmentTab() {
                       {/* 1. Header Name */}
                       <div className="sm:col-span-5">
                         <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                          Заголовок блока в тикете
+                          {t('clan_rec_ticket_field_header_label', 'Заголовок блока в тикете')}
                         </label>
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setEmojiPickerTarget({ idx, fieldKey: 'name' })}
                             className="h-8 w-8 shrink-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700/80 flex items-center justify-center transition-colors cursor-pointer group shadow-2xs"
-                            title={nameResolvedEmoji ? `Сменить эмодзи (${nameParsed.emojiTag})` : 'Выбрать эмодзи'}
+                            title={nameResolvedEmoji ? t('clan_rec_change_emoji', 'Сменить эмодзи ({{tag}})', { tag: nameParsed.emojiTag }) : t('clan_rec_pick_emoji', 'Выбрать эмодзи')}
                           >
                             {nameResolvedEmoji && (nameResolvedEmoji.type === 'local' || nameResolvedEmoji.type === 'cdn') ? (
                               <img
@@ -2117,7 +2123,7 @@ export default function RecruitmentTab() {
                                 const updated = combineEmojiAndText(nameParsed.emojiTag, e.target.value);
                                 updateTicketCardField(idx, 'name', updated, true);
                               }}
-                              placeholder="Например: Имя"
+                              placeholder={t('clan_rec_ticket_field_header_placeholder', 'Например: Имя')}
                               className="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-indigo-500/40 outline-none font-medium"
                             />
                           </div>
@@ -2128,7 +2134,7 @@ export default function RecruitmentTab() {
                       <div className="sm:col-span-5">
                         <div className="flex items-center justify-between mb-1">
                           <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                            Шаблон содержимого
+                            {t('clan_rec_ticket_field_value_label', 'Шаблон содержимого')}
                           </label>
                           <button
                             type="button"
@@ -2138,10 +2144,10 @@ export default function RecruitmentTab() {
                                 ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60'
                                 : 'text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                             }`}
-                            title="Показать / скрыть переменные данных"
+                            title={t('clan_rec_vars_toggle_title', 'Показать / скрыть переменные данных')}
                           >
                             <span className="font-mono text-[10px]">{'{ }'}</span>
-                            <span>Переменные</span>
+                            <span>{t('clan_rec_vars_btn', 'Переменные')}</span>
                             <ChevronDown className={`w-3 h-3 transition-transform ${activeVarPickerIdx === idx ? 'rotate-180' : ''}`} />
                           </button>
                         </div>
@@ -2150,7 +2156,7 @@ export default function RecruitmentTab() {
                             type="button"
                             onClick={() => setEmojiPickerTarget({ idx, fieldKey: 'value' })}
                             className="h-8 w-8 shrink-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700/80 flex items-center justify-center transition-colors cursor-pointer group shadow-2xs"
-                            title={valResolvedEmoji ? `Сменить эмодзи (${valParsed.emojiTag})` : 'Выбрать эмодзи'}
+                            title={valResolvedEmoji ? t('clan_rec_change_emoji', 'Сменить эмодзи ({{tag}})', { tag: valParsed.emojiTag }) : t('clan_rec_pick_emoji', 'Выбрать эмодзи')}
                           >
                             {valResolvedEmoji && (valResolvedEmoji.type === 'local' || valResolvedEmoji.type === 'cdn') ? (
                               <img
@@ -2175,7 +2181,7 @@ export default function RecruitmentTab() {
                                 const updated = combineEmojiAndText(valParsed.emojiTag, e.target.value);
                                 updateTicketCardField(idx, 'value', updated, true);
                               }}
-                              placeholder="Например: {Имя}, {Возраст} лет"
+                              placeholder={t('clan_rec_ticket_field_value_placeholder', 'Например: {Имя}, {Возраст} лет')}
                               className="w-full px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-indigo-500/40 outline-none font-mono"
                             />
                           </div>
@@ -2184,14 +2190,14 @@ export default function RecruitmentTab() {
 
                       {/* 3. Inline Toggle */}
                       <div className="sm:col-span-2 pt-6 flex items-center justify-end">
-                        <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-700 dark:text-slate-300 font-medium select-none" title="Отображать в одну строку (Discord размещает до 3 полей в ряд)">
+                        <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-700 dark:text-slate-300 font-medium select-none" title={t('clan_rec_inline_tooltip', 'Отображать в одну строку (Discord размещает до 3 полей в ряд)')}>
                           <input
                             type="checkbox"
                             checked={field.inline !== false}
                             onChange={(e) => updateTicketCardField(idx, 'inline', e.target.checked, true)}
                             className="rounded text-indigo-600 focus:ring-indigo-500"
                           />
-                          <span>В 1 строку</span>
+                          <span>{t('clan_rec_inline_short', 'В 1 строку')}</span>
                         </label>
                       </div>
                     </div>
@@ -2199,7 +2205,7 @@ export default function RecruitmentTab() {
                     {/* Expandable Variable Chips (only shown when user clicks '{ } Переменные') */}
                     {activeVarPickerIdx === idx && (
                       <div className="flex items-center gap-1.5 flex-wrap pt-1.5 pb-1 px-2.5 bg-indigo-50/60 dark:bg-indigo-950/30 rounded-lg border border-indigo-200/60 dark:border-indigo-900/50 animate-in fade-in duration-100">
-                        <span className="text-[10px] text-indigo-700 dark:text-indigo-300 font-semibold mr-1">Переменные:</span>
+                        <span className="text-[10px] text-indigo-700 dark:text-indigo-300 font-semibold mr-1">{t('clan_rec_vars_prefix', 'Переменные:')}</span>
                         {availableVariables.map(v => (
                           <button
                             key={v.tag}
@@ -2211,8 +2217,8 @@ export default function RecruitmentTab() {
                               const updated = combineEmojiAndText(valParsed.emojiTag, updatedClean);
                               updateTicketCardField(idx, 'value', updated, true);
                             }}
-                            className="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-white dark:bg-slate-800 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 dark:hover:text-white text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-all cursor-pointer shadow-2xs"
-                            title={`Вставить ${v.label}`}
+                            className="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-white dark:bg-slate-800 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 dark:hover:text-white text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer shadow-2xs"
+                            title={t('clan_rec_insert_var', 'Вставить {{label}}', { label: v.label })}
                           >
                             {v.tag}
                           </button>
@@ -2237,7 +2243,7 @@ export default function RecruitmentTab() {
                   <span>{t('clan_recruitment_auto_reject_title') || 'Автоматическое отклонение заявок'}</span>
                   {!rConfig.autoRejectEnabled && (
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700">
-                      Отключено
+                      {t('clan_rec_disabled_badge', 'Отключено')}
                     </span>
                   )}
                 </h4>
@@ -2253,7 +2259,7 @@ export default function RecruitmentTab() {
                 onClick={() => setUserAutoRejectExpanded(!isAutoRejectExpanded)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer border border-slate-200/60 dark:border-slate-700/60"
               >
-                <span>{isAutoRejectExpanded ? 'Скрыть параметры' : 'Параметры фильтра'}</span>
+                <span>{isAutoRejectExpanded ? t('clan_rec_hide_params', 'Скрыть параметры') : t('clan_rec_filter_params_btn', 'Параметры фильтра')}</span>
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isAutoRejectExpanded ? 'rotate-180' : ''}`} />
               </button>
 
@@ -2270,7 +2276,7 @@ export default function RecruitmentTab() {
               {!rConfig.autoRejectEnabled && (
                 <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40 text-[11px] text-amber-800 dark:text-amber-300 flex items-center gap-2">
                   <Info className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                  <span>Авто-отклонение выключено. Параметры ниже сохранены и начнут действовать после включения тумблера.</span>
+                  <span>{t('clan_rec_autoreject_disabled_notice', 'Авто-отклонение выключено. Параметры ниже сохранены и начнут действовать после включения тумблера.')}</span>
                 </div>
               )}
 
@@ -2316,7 +2322,7 @@ export default function RecruitmentTab() {
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-xs font-medium text-slate-700 dark:text-slate-300 select-none flex items-center">
                     <span>{t('clan_recruitment_strict_steam') || 'Строгая проверка Steam'}</span>
-                    <HelpTooltip text="Профиль Steam кандидата должен быть открыт в настройках приватности для сверки реальных игровых часов." />
+                    <HelpTooltip text={t('clan_rec_help_strict_steam', 'Профиль Steam кандидата должен быть открыт в настройках приватности для сверки реальных игровых часов.')} />
                   </span>
                   <ToggleSwitch
                     checked={Boolean(rConfig.strictSteamCheck)}
@@ -2329,7 +2335,7 @@ export default function RecruitmentTab() {
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-xs font-medium text-slate-700 dark:text-slate-300 select-none flex items-center">
                     <span>{t('clan_recruitment_notify_reject_reason') || 'Сообщать кандидату причину отказа'}</span>
-                    <HelpTooltip text="Если включено, бот укажет кандидату в тикете, почему анкета была отклонена. Если выключено — кандидат увидит лишь общий статус отклонения, но в логах администраторов полная причина отказа будет сохранена всегда." />
+                    <HelpTooltip text={t('clan_rec_help_notify_reject', 'Если включено, бот укажет кандидату в тикете, почему анкета была отклонена. Если выключено — кандидат увидит лишь общий статус отклонения, но в логах администраторов полная причина отказа будет сохранена всегда.')} />
                   </span>
                   <ToggleSwitch
                     checked={rConfig.notifyRejectReason !== false}
@@ -2344,7 +2350,7 @@ export default function RecruitmentTab() {
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <span>{t('clan_recruitment_reject_msg') || 'Сообщение кандидату при автоматическом отклонении'}</span>
-                    <HelpTooltip text="Текст, который кандидат увидит в личном уведомлении при несоответствии минимальным требованиям клана." />
+                    <HelpTooltip text={t('clan_rec_help_reject_msg', 'Текст, который кандидат увидит в личном уведомлении при несоответствии минимальным требованиям клана.')} />
                   </label>
                   <span className={`text-[11px] font-mono ${autoRejectMsgValidation.isValid ? 'text-slate-400' : 'text-rose-500 font-bold'}`}>
                     {autoRejectMsgValidation.length} / {DISCORD_LIMITS.DM_MESSAGE_MAX}
@@ -2374,11 +2380,13 @@ export default function RecruitmentTab() {
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <label className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                     <Folder className="w-3.5 h-3.5 text-orange-500" />
-                    <span>Куда создавать каналы тикетов заявок</span>
-                    <HelpTooltip text="Укажите, в какую категорию каналов бот будет открывать текстовые каналы тикетов (заявка-xxx / отказ-xxx). Если выбрано «Сверху сервера», тикеты создаются вне категорий в самом верху списка каналов." />
+                    <span>{t('clan_rec_ticket_cat_label', 'Куда создавать каналы тикетов заявок')}</span>
+                    <HelpTooltip text={t('clan_rec_ticket_cat_help', 'Укажите, в какую категорию каналов бот будет открывать текстовые каналы тикетов (заявка-xxx / отказ-xxx). Если выбрано «Сверху сервера», тикеты создаются вне категорий в самом верху списка каналов.')} />
                   </label>
                   <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    {rConfig.ticketCategory === 'top' || !rConfig.ticketCategory ? 'Вверху сервера' : 'В выбранной категории'}
+                    {rConfig.ticketCategory === 'top' || !rConfig.ticketCategory
+                      ? t('clan_rec_ticket_cat_top_status', 'Вверху сервера')
+                      : t('clan_rec_ticket_cat_selected_status', 'В выбранной категории')}
                   </span>
                 </div>
                 <select
@@ -2386,7 +2394,7 @@ export default function RecruitmentTab() {
                   onChange={(e) => updateRConfig('ticketCategory', e.target.value, true)}
                   className="w-full px-3.5 py-2 text-xs border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800 dark:text-white focus:ring-2 focus:ring-orange-500/40 outline-none cursor-pointer"
                 >
-                  <option value="top">📌 Сверху Discord (без категории — в самом верху сервера)</option>
+                  <option value="top">📌 {t('clan_rec_ticket_cat_top_opt', 'Сверху Discord (без категории — в самом верху сервера)')}</option>
                   {categoryChannels.map((cat) => (
                     <option key={cat.id} value={cat.id}>
                       📁 {cat.name}
@@ -2402,7 +2410,7 @@ export default function RecruitmentTab() {
                     <Hash className="w-3.5 h-3.5 text-orange-500" />
                     <span>{t('clan_recruitment_channels_title') || 'Куда отсылать результаты заявок'}</span>
                   </h5>
-                  <HelpTooltip text="Каналы Discord, в которые бот отправляет информационные карточки по итогам рассмотрения анкет (принятые, отклоненные и закрытые при выходе с сервера)." />
+                  <HelpTooltip text={t('clan_rec_channels_help', 'Каналы Discord, в которые бот отправляет информационные карточки по итогам рассмотрения анкет (принятые, отклоненные и закрытые при выходе с сервера).')} />
                 </div>
 
                 <div className={isCompanionWindowVisible ? "grid grid-cols-1 2xl:grid-cols-2 gap-3 pt-1" : "grid grid-cols-1 md:grid-cols-2 gap-3 pt-1"}>
@@ -2471,7 +2479,7 @@ export default function RecruitmentTab() {
                   <span>{t('clan_steam_prefix_title', 'Steam Приписки')}</span>
                   {!rConfig.steamPrefixCheck && (
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700">
-                      Отключено
+                      {t('clan_rec_disabled_badge', 'Отключено')}
                     </span>
                   )}
                 </h3>
@@ -2487,7 +2495,7 @@ export default function RecruitmentTab() {
                 onClick={() => setUserSteamPrefixExpanded(!isSteamPrefixExpanded)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer border border-slate-200/60 dark:border-slate-700/60"
               >
-                <span>{isSteamPrefixExpanded ? 'Скрыть параметры' : 'Параметры проверки'}</span>
+                <span>{isSteamPrefixExpanded ? t('clan_rec_hide_params', 'Скрыть параметры') : t('clan_rec_steam_check_params_btn', 'Параметры проверки')}</span>
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isSteamPrefixExpanded ? 'rotate-180' : ''}`} />
               </button>
 
@@ -2504,14 +2512,14 @@ export default function RecruitmentTab() {
               {!rConfig.steamPrefixCheck && (
                 <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-800/40 text-[11px] text-blue-800 dark:text-blue-300 flex items-center gap-2">
                   <Info className="w-3.5 h-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
-                  <span>Проверка приписок выключена. Настройки сохранены и активируются при включении тумблера.</span>
+                  <span>{t('clan_rec_steam_disabled_notice', 'Проверка приписок выключена. Настройки сохранены и активируются при включении тумблера.')}</span>
                 </div>
               )}
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                   <span>{t('clan_steam_prefix_label', 'Требуемая приписка')}</span>
-                  <HelpTooltip text="Клановый тег, который бот проверяет в никах Steam участников (например: [CLAN])." />
+                  <HelpTooltip text={t('clan_rec_steam_prefix_help', 'Клановый тег, который бот проверяет в никах Steam участников (например: [CLAN]).')} />
                 </label>
                 <input
                   type="text"
@@ -2566,7 +2574,7 @@ export default function RecruitmentTab() {
                     disabled={missingPrefixes.length === 0}
                     onClick={async () => {
                       const res = await sendProxyAction('remind_steam_prefix', { userIds: missingPrefixes?.map(m => m.userId) || [] });
-                      if (res && res.success) addLog(`Отправлено ${res.sentCount} напоминаний в ЛС!`);
+                      if (res && res.success) addLog(t('clan_rec_remind_all_log', 'Отправлено {{count}} напоминаний в ЛС!', { count: res.sentCount }));
                     }}
                     className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                   >
@@ -2590,16 +2598,39 @@ export default function RecruitmentTab() {
                         <tr key={m.userId} className="hover:bg-slate-100/40 dark:hover:bg-slate-800/30 transition-colors">
                           <td className="px-4 py-2 font-medium text-slate-900 dark:text-white">{m.username}</td>
                           <td className="px-4 py-2 text-slate-500 dark:text-slate-400">
-                            <a href={m.steamUrl} target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 hover:underline">
-                              {m.steamName}
-                            </a>
+                            {(() => {
+                              let safeSteamHref = null;
+                              try {
+                                const parsed = new URL(String(m.steamUrl || '').trim());
+                                if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                                  safeSteamHref = parsed.href;
+                                }
+                              } catch {}
+                              return safeSteamHref ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (window.electronAPI?.shell?.openExternal) {
+                                      window.electronAPI.shell.openExternal(safeSteamHref);
+                                    } else {
+                                      window.open(safeSteamHref, '_blank', 'noopener,noreferrer');
+                                    }
+                                  }}
+                                  className="text-blue-600 dark:text-blue-400 hover:underline cursor-pointer text-left"
+                                >
+                                  {m.steamName}
+                                </button>
+                              ) : (
+                                <span>{m.steamName}</span>
+                              );
+                            })()}
                           </td>
                           <td className="px-4 py-2 text-right">
                             <button
                               type="button"
                               onClick={async () => {
                                 const res = await sendProxyAction('remind_steam_prefix', { userId: m.userId });
-                                if (res && res.success) addLog(`Напоминание отправлено ${m.username} в ЛС!`);
+                                if (res && res.success) addLog(t('clan_rec_remind_one_log', 'Напоминание отправлено {{username}} в ЛС!', { username: m.username }));
                               }}
                               className="px-2.5 py-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer"
                             >
@@ -2627,14 +2658,14 @@ export default function RecruitmentTab() {
           <button
             type="button"
             onClick={() => setActiveSubTab('form')}
-            className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 shadow-sm flex items-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
+            className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 shadow-sm flex items-center gap-2 cursor-pointer transition-[background-color,transform] active:scale-[0.98]"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Назад к форме заявки</span>
+            <span>{t('clan_rec_nav_back_form', 'Назад к форме заявки')}</span>
           </button>
           <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-            <span>Шаг 3 из 3:</span>
-            <span className="font-semibold text-slate-700 dark:text-slate-300">Отправленный тикет</span>
+            <span>{t('clan_rec_step_3_of_3', 'Шаг 3 из 3:')}</span>
+            <span className="font-semibold text-slate-700 dark:text-slate-300">{t('clan_rec_sub_ticket', 'Отправленный тикет')}</span>
           </div>
         </div>
       </div>
@@ -2647,7 +2678,9 @@ export default function RecruitmentTab() {
       onSelect={handleSelectTicketCardEmoji}
       currentEmoji={emojiPickerTarget ? (emojiPickerTarget.fieldKey === 'name' ? parseEmojiAndText(ticketCardConfig.fields[emojiPickerTarget.idx]?.name || '').emojiTag : parseEmojiAndText(ticketCardConfig.fields[emojiPickerTarget.idx]?.value || '').emojiTag) : ''}
       mode="discord_tag"
-      title={emojiPickerTarget?.fieldKey === 'name' ? 'Выбор иконки Discord для заголовка' : 'Выбор эмодзи Discord'}
+      title={emojiPickerTarget?.fieldKey === 'name'
+        ? t('clan_rec_emoji_picker_header_title', 'Выбор иконки Discord для заголовка')
+        : t('clan_rec_emoji_picker_default_title', 'Выбор эмодзи Discord')}
     />
     </form>
   );

@@ -490,7 +490,7 @@ export default function Devices() {
                 return (
                   <div
                     key={device.deviceId}
-                    className={`bg-white dark:bg-slate-900 rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all ${
+                    className={`bg-white dark:bg-slate-900 rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-[border-color,box-shadow] ${
                       isHighlighted
                         ? 'border-orange-500 ring-2 ring-orange-500/30 shadow-lg'
                         : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
@@ -537,7 +537,7 @@ export default function Devices() {
                     {/* Battery Bar */}
                     <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden border border-slate-200/60 dark:border-slate-700/60">
                       <div
-                        className={`h-full rounded-full transition-all duration-500 ${style.bar} ${device.isCharging ? 'animate-pulse' : ''}`}
+                        className={`h-full rounded-full transition-[width,background-color] duration-500 ${style.bar}`}
                         style={{ width: `${Math.max(3, level)}%` }}
                       />
                     </div>
@@ -558,7 +558,7 @@ export default function Devices() {
                           })}
                           className="sr-only peer"
                         />
-                        <div className="relative w-9 h-5 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-orange-500 shrink-0" />
+                        <div className="relative w-9 h-5 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:bg-orange-500 transition-colors shrink-0" />
                         <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
                           {t('devices_show_in_tray', 'Показывать в трее')}
                         </span>
@@ -578,7 +578,7 @@ export default function Devices() {
                           })}
                           className="sr-only peer"
                         />
-                        <div className="relative w-9 h-5 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-orange-500 shrink-0" />
+                        <div className="relative w-9 h-5 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:bg-orange-500 transition-colors shrink-0" />
                         <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300">
                           {notifyChecked ? <Bell className="w-3.5 h-3.5 text-orange-500" /> : <BellOff className="w-3.5 h-3.5 text-slate-400" />}
                           <span>{t('devices_device_notify', 'Уведомления')}</span>
@@ -630,7 +630,7 @@ export default function Devices() {
               onChange={(e) => updateSettingsPatch({ showTrayIcons: e.target.checked })}
               className="sr-only peer"
             />
-            <div className="w-12 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-6 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500" />
+            <div className="w-12 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-6 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-orange-500 transition-colors" />
           </label>
         </div>
 
@@ -663,7 +663,7 @@ export default function Devices() {
               onChange={(e) => updateSettingsPatch({ lowBatteryNotify: e.target.checked })}
               className="sr-only peer"
             />
-            <div className="w-12 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-6 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500" />
+            <div className="w-12 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-6 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-orange-500 transition-colors" />
           </label>
         </div>
 
@@ -679,7 +679,7 @@ export default function Devices() {
               return (
                 <label
                   key={value}
-                  className={`flex items-center justify-between gap-2 p-3.5 rounded-xl border cursor-pointer transition-all select-none ${
+                  className={`flex items-center justify-between gap-2 p-3.5 rounded-xl border cursor-pointer transition-colors select-none ${
                     enabled
                       ? critical
                         ? 'bg-rose-50/70 dark:bg-rose-500/10 border-rose-300 dark:border-rose-500/35'
@@ -741,7 +741,7 @@ export default function Devices() {
             type="button"
             onClick={handleTestOverlay}
             disabled={testingOverlay}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 active:scale-[0.98] text-white text-sm font-semibold shadow-sm transition-all disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 active:scale-[0.98] text-white text-sm font-semibold shadow-sm transition-[background-color,transform] disabled:opacity-60 cursor-pointer"
           >
             <Send className="w-4 h-4" />
             <span>{t('devices_test_btn', 'Тест уведомления')}</span>

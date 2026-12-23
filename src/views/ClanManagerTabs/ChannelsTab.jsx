@@ -19,7 +19,7 @@ const ChannelRow = React.memo(function ChannelRow({
   }, [discordChannels, c.typeFilter]);
 
   return (
-    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm hover:border-blue-400/40 dark:hover:border-blue-500/40 transition-all">
+    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm hover:border-blue-400/40 dark:hover:border-blue-500/40 transition-colors">
       <div className="flex-1 min-w-0 pr-2">
         <div className="flex items-center gap-2">
           <span className="font-semibold text-sm text-slate-900 dark:text-white">{c.label}</span>
@@ -136,7 +136,7 @@ export default function ChannelsTab() {
             type="button"
             onClick={handleRefreshChannels}
             disabled={isRefreshing}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs hover:shadow transition-all cursor-pointer disabled:opacity-50"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-xs hover:shadow transition-[background-color,box-shadow] cursor-pointer disabled:opacity-50"
             title={t('clan_refresh_channels_tooltip') || 'Обновить список каналов, категорий и голосовых комнат из Discord'}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />

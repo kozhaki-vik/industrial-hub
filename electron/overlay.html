@@ -57,6 +57,9 @@
       transition:
         opacity 240ms cubic-bezier(0.16, 1, 0.3, 1),
         transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .banner.animating {
       will-change: opacity, transform;
     }
 
@@ -257,6 +260,7 @@
     let audioCtx = null;
     let hideTimer = null;
     let doneTimer = null;
+    let enterAnimTimer = null;
     let activeId = null;
 
     function playSoftChime(type) {
@@ -325,14 +329,19 @@
         clearTimeout(doneTimer);
         doneTimer = null;
       }
+      if (enterAnimTimer) {
+        clearTimeout(enterAnimTimer);
+        enterAnimTimer = null;
+      }
     }
 
     function beginHide(id) {
       clearTimers();
+      bannerEl.classList.add('animating');
       bannerEl.classList.remove('visible');
       bannerEl.classList.add('leaving');
       doneTimer = setTimeout(() => {
-        bannerEl.classList.remove('leaving');
+        bannerEl.classList.remove('leaving', 'animating');
         if (window.overlayAPI && typeof window.overlayAPI.notifyAnimationDone === 'function') {
           window.overlayAPI.notifyAnimationDone(id);
         }
@@ -347,7 +356,7 @@
       const duration = typeof payload.duration === 'number' ? payload.duration : 4200;
 
       stageEl.className = payload.position === 'top-right' ? 'stage pos-top-right' : 'stage';
-      bannerEl.className = `banner type-${type}`;
+      bannerEl.className = `banner animating type-${type}`;
       iconEl.innerHTML = (payload.icon && DEVICE_ICONS[payload.icon]) ? DEVICE_ICONS[payload.icon] : ICONS[type];
       titleEl.textContent = payload.title || 'Industrial Hub';
       subtitleEl.textContent = payload.subtitle || '';
@@ -362,6 +371,10 @@
         bannerEl.classList.add('visible');
         progressBarEl.style.transition = `transform ${duration}ms linear`;
         progressBarEl.style.transform = 'scaleX(0)';
+        enterAnimTimer = setTimeout(() => {
+          bannerEl.classList.remove('animating');
+          enterAnimTimer = null;
+        }, 260);
       });
 
       if (payload.sound !== false) {

@@ -142,7 +142,7 @@ const PermissionRow = React.memo(function PermissionRow({
         <button
           type="button"
           onClick={() => onToggle(perm.id, 'allow')}
-          className={`w-8 h-8 flex items-center justify-center rounded-md transition-all cursor-pointer ${state === 'allow' ? 'bg-emerald-500 text-white shadow-sm' : 'text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-emerald-500'}`}
+          className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors cursor-pointer ${state === 'allow' ? 'bg-emerald-500 text-white shadow-sm' : 'text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-emerald-500'}`}
           title={t ? t('clan_perm_allow', 'Разрешить') : 'Разрешить'}
         >
           <Check className="w-4 h-4" strokeWidth={state === 'allow' ? 3 : 2} />
@@ -151,7 +151,7 @@ const PermissionRow = React.memo(function PermissionRow({
         <button
           type="button"
           onClick={() => onToggle(perm.id, 'inherit')}
-          className={`w-8 h-8 flex items-center justify-center rounded-md transition-all cursor-pointer ${state === 'inherit' ? 'bg-slate-300 dark:bg-slate-600 text-white shadow-sm' : 'text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-600 dark:text-slate-300'}`}
+          className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors cursor-pointer ${state === 'inherit' ? 'bg-slate-300 dark:bg-slate-600 text-white shadow-sm' : 'text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-600 dark:text-slate-300'}`}
           title={t ? t('clan_perm_inherit', 'Наследовать') : 'Наследовать'}
         >
           <Slash className="w-4 h-4" strokeWidth={state === 'inherit' ? 3 : 2} />
@@ -160,7 +160,7 @@ const PermissionRow = React.memo(function PermissionRow({
         <button
           type="button"
           onClick={() => onToggle(perm.id, 'deny')}
-          className={`w-8 h-8 flex items-center justify-center rounded-md transition-all cursor-pointer ${state === 'deny' ? 'bg-rose-500 text-white shadow-sm' : 'text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-rose-500'}`}
+          className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors cursor-pointer ${state === 'deny' ? 'bg-rose-500 text-white shadow-sm' : 'text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-rose-500'}`}
           title={t ? t('clan_perm_deny', 'Запретить') : 'Запретить'}
         >
           <X className="w-4 h-4" strokeWidth={state === 'deny' ? 3 : 2} />
@@ -174,8 +174,11 @@ const RolePermissionRow = React.memo(function RolePermissionRow({
   perm,
   enabled,
   disabled,
-  onToggle
+  onToggle,
+  t
 }) {
+  const permLabel = t ? t(`clan_role_perm_${perm.id}`, perm.label) : perm.label;
+  const permDesc = t ? t(`clan_role_perm_${perm.id}_desc`, perm.desc) : perm.desc;
   return (
     <div
       className={`flex items-center justify-between gap-4 py-3.5 px-4 rounded-xl transition-colors ${
@@ -193,12 +196,12 @@ const RolePermissionRow = React.memo(function RolePermissionRow({
                 : 'text-slate-800 dark:text-slate-200'
             }`}
           >
-            {perm.label}
+            {permLabel}
           </span>
           {perm.dangerous && (
             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300">
               <ShieldAlert className="w-3 h-3" />
-              Опасно
+              {t('clan_perms_dangerous_badge', 'Опасно')}
             </span>
           )}
         </div>
@@ -209,7 +212,7 @@ const RolePermissionRow = React.memo(function RolePermissionRow({
               : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          {perm.desc}
+          {permDesc}
         </p>
       </div>
 
@@ -328,15 +331,19 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
     return ROLE_PERMISSION_CATEGORIES
       .map(cat => ({
         ...cat,
-        permissions: cat.permissions.filter(
-          p =>
+        permissions: cat.permissions.filter(p => {
+          const localizedLabel = t(`clan_role_perm_${p.id}`, p.label).toLowerCase();
+          const localizedDesc = t(`clan_role_perm_${p.id}_desc`, p.desc).toLowerCase();
+          return (
+            localizedLabel.includes(q) ||
+            localizedDesc.includes(q) ||
             p.label.toLowerCase().includes(q) ||
-            p.desc.toLowerCase().includes(q) ||
             p.id.toLowerCase().includes(q)
-        ),
+          );
+        }),
       }))
       .filter(cat => cat.permissions.length > 0);
-  }, [permSearch]);
+  }, [permSearch, t]);
 
   const handleToggleRolePermission = useCallback(async (bit, enabled) => {
     if (!selectedRole || selectedRoleObj?.editable === false) return;
@@ -353,14 +360,14 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
           await fetchDiscordInfo();
         }
       } else {
-        setRoleError(res?.error || 'Не удалось обновить права роли. Проверьте иерархию ролей бота в Discord.');
+        setRoleError(res?.error || t('clan_perms_err_update_hierarchy', 'Не удалось обновить права роли. Проверьте иерархию ролей бота в Discord.'));
       }
     } catch (err) {
-      setRoleError(err?.message || 'Ошибка при обновлении прав роли.');
+      setRoleError(err?.message || t('clan_perms_err_update', 'Ошибка при обновлении прав роли.'));
     } finally {
       setLoading(false);
     }
-  }, [selectedRole, selectedRoleObj?.editable, selectedRoleBitfield, sendProxyAction, fetchDiscordInfo]);
+  }, [selectedRole, selectedRoleObj?.editable, selectedRoleBitfield, sendProxyAction, fetchDiscordInfo, t]);
 
   const handleResetRolePermissions = useCallback(async () => {
     if (!selectedRole || selectedRoleObj?.editable === false) return;
@@ -376,14 +383,14 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
           await fetchDiscordInfo();
         }
       } else {
-        setRoleError(res?.error || 'Не удалось сбросить права роли.');
+        setRoleError(res?.error || t('clan_perms_err_reset_failed', 'Не удалось сбросить права роли.'));
       }
     } catch (err) {
-      setRoleError(err?.message || 'Ошибка при сбросе прав роли.');
+      setRoleError(err?.message || t('clan_perms_err_reset', 'Ошибка при сбросе прав роли.'));
     } finally {
       setLoading(false);
     }
-  }, [selectedRole, selectedRoleObj?.editable, sendProxyAction, fetchDiscordInfo]);
+  }, [selectedRole, selectedRoleObj?.editable, sendProxyAction, fetchDiscordInfo, t]);
 
   // Collect all configured channels
   const availableChannels = useMemo(() => {
@@ -481,7 +488,7 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
             <button
               type="button"
               onClick={() => setMode('channels')}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 mode === 'channels'
                   ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -493,7 +500,7 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
             <button
               type="button"
               onClick={() => setMode('roles')}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 mode === 'roles'
                   ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -522,7 +529,7 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
                     onChange={e => setShowAllRoles(e.target.checked)}
                     className="rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
-                  <span>Все роли</span>
+                  <span>{t('clan_perms_all_roles', 'Все роли')}</span>
                 </label>
               </div>
 
@@ -556,12 +563,12 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
                       <span className="flex items-center gap-1.5 shrink-0">
                         {isAdmin && (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/60">
-                            Админ
+                            {t('clan_perms_admin_badge', 'Админ')}
                           </span>
                         )}
                         {isUneditable && (
                           <span
-                            title="Роль бота ниже этой роли в иерархии Discord — редактирование недоступно"
+                            title={t('clan_perms_role_uneditable_tooltip', 'Роль бота ниже этой роли в иерархии Discord — редактирование недоступно')}
                             className="text-amber-500 dark:text-amber-400"
                           >
                             <Lock className="w-3.5 h-3.5" />
@@ -574,7 +581,7 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
                 {displayedRoleEditorRoles.length === 0 && (
                   <div className="text-sm text-slate-500 text-center py-6">
                     {showAllRoles
-                      ? 'Роли сервера не найдены.'
+                      ? t('clan_perms_no_server_roles', 'Роли сервера не найдены.')
                       : t('clan_perms_no_roles', 'Роли не настроены. Сначала выберите роли во вкладке "Роли" или включите «Все роли».')}
                   </div>
                 )}
@@ -586,10 +593,10 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
           <div className="w-full lg:w-2/3">
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 relative">
               {loading && (
-                <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 rounded-2xl z-10 flex items-center justify-center backdrop-blur-[1px]">
+                <div className="absolute inset-0 bg-white/70 dark:bg-slate-900/70 rounded-2xl z-10 flex items-center justify-center">
                   <div className="flex items-center gap-2.5 px-4 py-2 bg-white dark:bg-slate-800 rounded-xl shadow-md border border-slate-200 dark:border-slate-700">
                     <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Сохранение...</span>
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t('clan_perms_saving', 'Сохранение...')}</span>
                   </div>
                 </div>
               )}
@@ -597,7 +604,7 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
               {!selectedRoleObj ? (
                 <div className="text-center py-16 text-slate-500">
                   <Shield className="w-12 h-12 mx-auto mb-3 opacity-20" />
-                  Выберите роль слева для настройки прав
+                  {t('clan_perms_select_role_left', 'Выберите роль слева для настройки прав')}
                 </div>
               ) : (
                 <div className="space-y-5">
@@ -617,7 +624,7 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
                       </h4>
                       {(selectedRoleBitfield & ADMIN_BIT) !== 0n && (
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/60 shrink-0">
-                          Админ
+                          {t('clan_perms_admin_badge', 'Админ')}
                         </span>
                       )}
                     </div>
@@ -629,8 +636,8 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
                           type="text"
                           value={permSearch}
                           onChange={e => setPermSearch(e.target.value)}
-                          placeholder="Поиск прав..."
-                          className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all"
+                          placeholder={t('clan_perms_search_ph', 'Поиск прав...')}
+                          className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-colors"
                         />
                       </div>
 
@@ -638,11 +645,11 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
                         type="button"
                         onClick={handleResetRolePermissions}
                         disabled={loading || selectedRoleObj.editable === false || selectedRoleBitfield === 0n}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800 text-slate-600 dark:text-slate-300 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
-                        title="Снять все права с этой роли"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800 text-slate-600 dark:text-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                        title={t('clan_perms_reset_tooltip', 'Снять все права с этой роли')}
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Сбросить права</span>
+                        <span>{t('clan_perms_reset_btn', 'Сбросить права')}</span>
                       </button>
                     </div>
                   </div>
@@ -652,7 +659,8 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
                     <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs leading-relaxed">
                       <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                       <div>
-                        <span className="font-semibold">Редактирование недоступно.</span> Роль бота должна находиться выше роли «{selectedRoleObj.name}» в настройках ролей Discord, чтобы изменять её права.
+                        <span className="font-semibold">{t('clan_perms_uneditable_title', 'Редактирование недоступно.')}</span>{' '}
+                        {t('clan_perms_uneditable_desc', 'Роль бота должна находиться выше роли «{{role}}» в настройках ролей Discord, чтобы изменять её права.', { role: selectedRoleObj.name })}
                       </div>
                     </div>
                   )}
@@ -677,14 +685,14 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
                   {/* Categorized Permissions */}
                   {filteredRoleCategories.length === 0 ? (
                     <div className="text-center py-10 text-sm text-slate-500">
-                      Права по запросу «{permSearch}» не найдены.
+                      {t('clan_perms_search_empty', 'Права по запросу «{{query}}» не найдены.', { query: permSearch })}
                     </div>
                   ) : (
                     <div className="space-y-6">
                       {filteredRoleCategories.map(category => (
                         <div key={category.id} className="space-y-1">
                           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-4 pb-1.5 border-b border-slate-100 dark:border-slate-800/80">
-                            {category.title}
+                            {t(`clan_perms_cat_${category.id}`, category.title)}
                           </div>
                           <div className="divide-y divide-slate-100/80 dark:divide-slate-800/60">
                             {category.permissions.map(perm => (
@@ -694,6 +702,7 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
                                 enabled={(selectedRoleBitfield & perm.bit) === perm.bit}
                                 disabled={loading || selectedRoleObj.editable === false}
                                 onToggle={handleToggleRolePermission}
+                                t={t}
                               />
                             ))}
                           </div>

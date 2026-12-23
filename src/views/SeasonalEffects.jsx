@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   ArrowLeft,
   Snowflake,
@@ -27,10 +27,13 @@ const DEFAULT_SETTINGS = {
   mode: 'auto',
   intensity: 60,
   maxSnowHeightPx: 34,
+  targetFps: 60,
   fireworksEnabled: true,
   fireworksVolume: 70,
   lastFireworksYear: null
 };
+
+const FPS_OPTIONS = [30, 60, 120];
 
 function formatCountdown(seconds) {
   const s = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -69,6 +72,8 @@ export default function SeasonalEffects() {
   });
   const [isLoading, setIsLoading] = useState(true);
   const [busyAction, setBusyAction] = useState(false);
+  const sliderDebounceRef = useRef(null);
+  const pendingPatchRef = useRef({});
 
   const applyStatusPayload = useCallback((payload) => {
     if (!payload || typeof payload !== 'object') return;
@@ -135,6 +140,37 @@ export default function SeasonalEffects() {
       addNotification(err?.message || t('seasonal_save_error', 'Не удалось сохранить настройки'), 'error');
     }
   }, [hasElectronSeasonal, applyStatusPayload, addNotification, t]);
+
+  const updateSettingsDebounced = useCallback((patch) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+    if (!hasElectronSeasonal) return;
+    pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
+    if (sliderDebounceRef.current) {
+      clearTimeout(sliderDebounceRef.current);
+    }
+    sliderDebounceRef.current = setTimeout(() => {
+      sliderDebounceRef.current = null;
+      const toSend = pendingPatchRef.current;
+      pendingPatchRef.current = {};
+      if (Object.keys(toSend).length > 0) {
+        updateSettings(toSend);
+      }
+    }, 80);
+  }, [hasElectronSeasonal, updateSettings]);
+
+  useEffect(() => {
+    return () => {
+      if (sliderDebounceRef.current) {
+        clearTimeout(sliderDebounceRef.current);
+        sliderDebounceRef.current = null;
+        const toSend = pendingPatchRef.current;
+        pendingPatchRef.current = {};
+        if (hasElectronSeasonal && Object.keys(toSend).length > 0) {
+          window.electronAPI.seasonal.updateSettings(toSend).catch(() => {});
+        }
+      }
+    };
+  }, [hasElectronSeasonal]);
 
   const handleClearDrifts = async () => {
     if (!hasElectronSeasonal) return;
@@ -209,7 +245,7 @@ export default function SeasonalEffects() {
       return {
         label: `${t('seasonal_status_fireworks', 'Фейерверк')} ${formatCountdown(status.fireworksRemainingSec)}`,
         cls: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-500/30',
-        dot: 'bg-fuchsia-500 animate-ping'
+        dot: 'bg-fuchsia-500'
       };
     }
     if (status.effectiveEffect === 'snow') {
@@ -218,7 +254,7 @@ export default function SeasonalEffects() {
           ? t('seasonal_status_preview_snow', 'Тест: Снег')
           : t('seasonal_status_snow', 'Активен: Снег'),
         cls: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300 border-sky-200 dark:border-sky-500/30',
-        dot: 'bg-sky-500 animate-pulse'
+        dot: 'bg-sky-500'
       };
     }
     if (status.effectiveEffect === 'leaves') {
@@ -227,7 +263,7 @@ export default function SeasonalEffects() {
           ? t('seasonal_status_preview_leaves', 'Тест: Листья')
           : t('seasonal_status_leaves', 'Активно: Листья'),
         cls: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300 border-orange-200 dark:border-orange-500/30',
-        dot: 'bg-orange-500 animate-pulse'
+        dot: 'bg-orange-500'
       };
     }
     if (settings.enabled) {
@@ -345,7 +381,7 @@ export default function SeasonalEffects() {
         <div className="p-4 rounded-2xl bg-gradient-to-r from-fuchsia-500/15 via-violet-500/15 to-amber-500/15 border border-fuchsia-300/60 dark:border-fuchsia-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-fuchsia-500/20 text-fuchsia-600 dark:text-fuchsia-300 flex items-center justify-center">
-              <Sparkles className="w-5 h-5 animate-pulse" />
+              <Sparkles className="w-5 h-5" />
             </div>
             <div>
               <div className="text-sm font-bold text-slate-900 dark:text-white">
@@ -424,7 +460,7 @@ export default function SeasonalEffects() {
                   type="button"
                   disabled={!hasElectronSeasonal}
                   onClick={() => updateSettings({ mode: opt.id })}
-                  className={`text-left p-4 rounded-xl border transition-all cursor-pointer disabled:opacity-50 ${
+                  className={`text-left p-4 rounded-xl border transition-colors cursor-pointer disabled:opacity-50 ${
                     isSelected
                       ? `${opt.activeBorder} ring-1 ring-inset ring-current/10`
                       : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 hover:border-slate-300 dark:hover:border-slate-700'
@@ -460,7 +496,7 @@ export default function SeasonalEffects() {
               step={5}
               value={settings.intensity}
               disabled={!hasElectronSeasonal}
-              onChange={(e) => updateSettings({ intensity: Number(e.target.value) })}
+              onChange={(e) => updateSettingsDebounced({ intensity: Number(e.target.value) })}
               className="w-full accent-sky-500 cursor-pointer"
             />
             <div className="flex justify-between text-[11px] text-slate-400">
@@ -487,7 +523,7 @@ export default function SeasonalEffects() {
               step={2}
               value={settings.maxSnowHeightPx}
               disabled={!hasElectronSeasonal}
-              onChange={(e) => updateSettings({ maxSnowHeightPx: Number(e.target.value) })}
+              onChange={(e) => updateSettingsDebounced({ maxSnowHeightPx: Number(e.target.value) })}
               className="w-full accent-sky-500 cursor-pointer"
             />
             <div className="flex items-center justify-between gap-2">
@@ -505,6 +541,38 @@ export default function SeasonalEffects() {
                 </button>
               )}
             </div>
+          </div>
+        </div>
+
+        {/* Compact Snow FPS Selector */}
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+              {t('seasonal_fps_label', 'Частота кадров (FPS)')}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              {t('seasonal_fps_hint', 'Выше FPS — плавнее анимация, выше нагрузка на GPU')}
+            </p>
+          </div>
+          <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
+            {FPS_OPTIONS.map((fps) => {
+              const active = (settings.targetFps ?? 60) === fps;
+              return (
+                <button
+                  key={fps}
+                  type="button"
+                  disabled={!hasElectronSeasonal}
+                  onClick={() => updateSettings({ targetFps: fps })}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                    active
+                      ? 'bg-sky-500 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {fps}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -564,7 +632,7 @@ export default function SeasonalEffects() {
             step={5}
             value={settings.fireworksVolume}
             disabled={!hasElectronSeasonal}
-            onChange={(e) => updateSettings({ fireworksVolume: Number(e.target.value) })}
+            onChange={(e) => updateSettingsDebounced({ fireworksVolume: Number(e.target.value) })}
             className="flex-1 accent-fuchsia-500 cursor-pointer"
           />
           <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-fuchsia-600 dark:text-fuchsia-400 w-14 text-center">
@@ -600,7 +668,7 @@ export default function SeasonalEffects() {
               type="button"
               disabled={!hasElectronSeasonal || busyAction}
               onClick={handleToggleFireworksTest}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-50 ${
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
                 status.fireworksActive
                   ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm shadow-rose-600/20'
                   : 'bg-gradient-to-r from-fuchsia-600 to-indigo-600 hover:from-fuchsia-500 hover:to-indigo-500 text-white shadow-sm shadow-fuchsia-600/25'
@@ -625,7 +693,7 @@ export default function SeasonalEffects() {
               type="button"
               disabled={!hasElectronSeasonal || busyAction}
               onClick={() => handlePreviewToggle('snow')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border disabled:opacity-50 ${
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer border disabled:opacity-50 ${
                 status.previewMode === 'snow'
                   ? 'bg-sky-500 text-white border-sky-500 shadow-sm shadow-sky-500/25'
                   : 'bg-sky-50 dark:bg-sky-500/10 hover:bg-sky-100 dark:hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30'
@@ -639,7 +707,7 @@ export default function SeasonalEffects() {
               type="button"
               disabled={!hasElectronSeasonal || busyAction}
               onClick={() => handlePreviewToggle('leaves')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border disabled:opacity-50 ${
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer border disabled:opacity-50 ${
                 status.previewMode === 'leaves'
                   ? 'bg-orange-500 text-white border-orange-500 shadow-sm shadow-orange-500/25'
                   : 'bg-orange-50 dark:bg-orange-500/10 hover:bg-orange-100 dark:hover:bg-orange-500/20 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-500/30'

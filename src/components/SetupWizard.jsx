@@ -37,7 +37,7 @@ const SetupWizard = ({ onClose, onConfirm, onManualSetup, initialClanName = '', 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 animate-in fade-in duration-200">
       <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-200 dark:border-slate-700 animate-in zoom-in-95 duration-200">
         <div className="p-6 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center justify-between">
@@ -80,7 +80,7 @@ const SetupWizard = ({ onClose, onConfirm, onManualSetup, initialClanName = '', 
                   <button
                     type="button"
                     onClick={handleManual}
-                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all cursor-pointer"
+                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors cursor-pointer"
                   >
                     {t('clan_wizard_btn_manual_recommended') || 'Настроить вручную (Рекомендуется)'}
                   </button>
@@ -89,7 +89,7 @@ const SetupWizard = ({ onClose, onConfirm, onManualSetup, initialClanName = '', 
             </div>
           )}
 
-          <div className={`p-4 rounded-xl border transition-all ${
+          <div className={`p-4 rounded-xl border transition-colors ${
             nameError 
               ? 'border-red-400 bg-red-50/60 dark:border-red-800 dark:bg-red-950/30' 
               : 'border-blue-200 dark:border-blue-800/60 bg-blue-50/40 dark:bg-blue-950/20'

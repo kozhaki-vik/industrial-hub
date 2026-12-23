@@ -49,8 +49,11 @@ export const NetworkProvider = ({ children }) => {
     if (electron) {
       try {
         const id = await (electron.ipcRenderer.invoke('network:get-device-id').catch(() => electron.ipcRenderer.invoke('network:get-hwid')));
-        setHwid(id);
-        return id;
+        if (id) {
+          try { localStorage.setItem('hub_device_id', id); } catch {}
+          setHwid(id);
+          return id;
+        }
       } catch (err) {
         console.error('Failed to get installation ID via IPC', err);
       }
@@ -153,8 +156,12 @@ export const NetworkProvider = ({ children }) => {
         } else {
           setUpdateProgress(prev => ({ ...prev, status: 'success' }));
         }
-      } else if (res && !res.success) {
-        setUpdateProgress({ status: 'error', currentFile: res.error || 'Ошибка принудительного обновления' });
+      } else {
+        setUpdateProgress({
+          status: 'error',
+          error: (res && res.error) || 'Не удалось получить информацию о релизе с GitHub',
+          currentFile: (res && res.error) || 'Ошибка принудительного обновления'
+        });
       }
       return res;
     } catch (e) {
@@ -181,6 +188,7 @@ export const NetworkProvider = ({ children }) => {
       const currentHwid = await getHwid();
       
       let clientVersion = "unknown";
+      let deviceToken;
       if (electron) {
         try {
           const info = await electron.ipcRenderer.invoke('diagnostics:getAppVersionInfo');
@@ -188,9 +196,26 @@ export const NetworkProvider = ({ children }) => {
         } catch (e) {
           console.error("Failed to get client version", e);
         }
+        try {
+          const storedToken = await electron.ipcRenderer.invoke('network:get-device-token');
+          if (typeof storedToken === 'string' && storedToken.trim()) {
+            deviceToken = storedToken.trim();
+          }
+        } catch (e) {
+          console.error("Failed to get deviceToken via DPAPI IPC", e);
+        }
       }
       
-      ws.send(JSON.stringify({ type: 'auth', hwid: currentHwid, version: clientVersion }));
+      const authPayload = {
+        type: 'auth',
+        hwid: currentHwid,
+        version: clientVersion,
+        supportsDeviceToken: true
+      };
+      if (deviceToken) {
+        authPayload.deviceToken = deviceToken;
+      }
+      ws.send(JSON.stringify(authPayload));
 
       // Send hardware telemetry only if user has not disabled it (Opt-out)
       const telemetryOptIn = localStorage.getItem('hub_telemetry_enabled') !== 'false';
@@ -207,9 +232,14 @@ export const NetworkProvider = ({ children }) => {
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
-        if (data.type === 'auth_success') {
+        if (data.type === 'auth_success' || data.type === 'auth_ok') {
           if (import.meta.env.DEV) {
             console.log('Connected to Industrial Hub Server');
+          }
+          if (typeof data.deviceToken === 'string' && data.deviceToken.trim() && electron?.ipcRenderer) {
+            electron.ipcRenderer.invoke('network:save-device-token', data.deviceToken.trim()).catch((e) => {
+              console.error('Failed to persist deviceToken via DPAPI IPC', e);
+            });
           }
           setStatus('online'); // Set online only after auth is complete
           if (data.unreadCount !== undefined) setUnreadAdminCount(data.unreadCount);
@@ -395,7 +425,7 @@ export const NetworkProvider = ({ children }) => {
   }, []);
 
   return (
-    <NetworkContext.Provider value={{ ws: wsRef.current, status, onlineCount, serverVersion, updateProgress, updateLogs, addLog, triggerUpdateCheck, triggerForceUpdate, sendTelemetry, createTicket, ticketHistory, setTicketHistory, getTicketHistory, unreadAdminCount, setUnreadAdminCount, markTicketsRead, deferredUpdatePayload }}>
+    <NetworkContext.Provider value={{ ws: wsRef.current, hwid, status, onlineCount, serverVersion, updateProgress, updateLogs, addLog, triggerUpdateCheck, triggerForceUpdate, sendTelemetry, createTicket, ticketHistory, setTicketHistory, getTicketHistory, unreadAdminCount, setUnreadAdminCount, markTicketsRead, deferredUpdatePayload }}>
       {children}
     </NetworkContext.Provider>
   );

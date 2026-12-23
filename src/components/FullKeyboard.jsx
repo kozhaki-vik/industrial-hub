@@ -13,12 +13,12 @@ const FullKeyboard = ({ binds, onKeyClick, gammaBind, highlightEmpty }) => {
     } else if (isBound) {
       stateClass = 'bg-orange-500 text-white border-orange-600 shadow-[0_2px_0_0_#d97706]';
     } else if (highlightEmpty) {
-      stateClass = 'bg-white dark:bg-slate-800 border-indigo-400 dark:border-indigo-500 shadow-[0_2px_0_0_#818cf8] animate-pulse text-indigo-600 dark:text-indigo-400 cursor-pointer hover:bg-indigo-50 dark:hover:bg-indigo-900/30';
+      stateClass = 'bg-white dark:bg-slate-800 border-indigo-400 dark:border-indigo-500 ring-1 ring-indigo-400/60 shadow-[0_2px_0_0_#818cf8] text-indigo-600 dark:text-indigo-400 cursor-pointer hover:bg-indigo-50 dark:hover:bg-indigo-900/30';
     } else {
       stateClass += ' hover:border-orange-500';
     }
     
-    const base = 'rounded-md shadow-sm border font-semibold text-[11px] sm:text-xs flex items-center justify-center transition-all flex-shrink-0 overflow-hidden';
+    const base = 'rounded-md shadow-sm border font-semibold text-[11px] sm:text-xs flex items-center justify-center transition-colors flex-shrink-0 overflow-hidden';
     return `${base} ${stateClass} ${customClass}`;
   };
 

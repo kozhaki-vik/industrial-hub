@@ -11,3 +11,13 @@ export const browseForRustPath = async () => {
   }
   return null;
 };
+
+export const setValidatedRustPath = async (manualPath) => {
+  if (window.electronAPI && window.electronAPI.setValidatedRustPath) {
+    return await window.electronAPI.setValidatedRustPath(manualPath);
+  }
+  if (window.electronAPI?.ipcRenderer) {
+    return await window.electronAPI.ipcRenderer.invoke('rustPath:setValidated', manualPath);
+  }
+  return { success: true, path: typeof manualPath === 'string' ? manualPath.trim() : '' };
+};

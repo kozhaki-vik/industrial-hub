@@ -95,7 +95,7 @@ export default function WindTurbineTab() {
                 max={150}
                 value={targetPower}
                 onChange={handleNumberChange}
-                className="w-24 pl-3 pr-9 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-right font-mono font-black text-base text-slate-900 dark:text-white focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 transition-all"
+                className="w-24 pl-3 pr-9 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-right font-mono font-black text-base text-slate-900 dark:text-white focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 transition-colors"
               />
               <span className="absolute right-3 text-xs font-bold text-slate-400 pointer-events-none">
                 rW
@@ -135,7 +135,7 @@ export default function WindTurbineTab() {
                     key={preset.value}
                     type="button"
                     onClick={() => setTargetPower(preset.value)}
-                    className={`px-2.5 py-2 rounded-xl border text-center transition-all cursor-pointer ${
+                    className={`px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer ${
                       isActive
                         ? 'bg-orange-500 text-white border-orange-500 shadow-xs'
                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-orange-400'
@@ -165,7 +165,7 @@ export default function WindTurbineTab() {
                   key={id}
                   type="button"
                   onClick={() => setTerrain(id)}
-                  className={`flex items-start gap-3 p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  className={`flex items-start gap-3 p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-orange-500/10 border-orange-500 text-slate-900 dark:text-white shadow-xs'
                       : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
@@ -432,7 +432,7 @@ export default function WindTurbineTab() {
               )}
 
               {/* Left Elevation Ruler */}
-              <g className="transition-all duration-300 ease-out">
+              <g className="transition-opacity duration-300 ease-out">
                 <line
                   x1="62"
                   y1={towerTopY}
@@ -472,7 +472,7 @@ export default function WindTurbineTab() {
                 const badgeSize = floorH >= 22 ? 15 : 13;
 
                 return (
-                  <g key={`floor-${floorNumber}`} className="transition-all duration-300 ease-out">
+                  <g key={`floor-${floorNumber}`} className="transition-opacity duration-300 ease-out">
                     {/* Floor body */}
                     <rect
                       x={TOWER_X}
@@ -544,7 +544,7 @@ export default function WindTurbineTab() {
               })}
 
               {/* Wind Turbine Assembly on Top of Floor N */}
-              <g className="transition-all duration-300 ease-out">
+              <g className="transition-opacity duration-300 ease-out">
                 {/* Roof Mounting Pad */}
                 <rect
                   x={TOWER_X + 12}

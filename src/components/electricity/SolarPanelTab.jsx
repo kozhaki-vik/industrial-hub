@@ -348,7 +348,7 @@ export default function SolarPanelTab() {
                   strokeWidth="2"
                   strokeLinecap="round"
                 />
-                <circle cx={markerX} cy={markerY} r="12" className="fill-orange-500/20 animate-ping" />
+                <circle cx={markerX} cy={markerY} r="11" className="fill-orange-500/20" />
                 <circle
                   cx={markerX}
                   cy={markerY}
@@ -371,7 +371,7 @@ export default function SolarPanelTab() {
               <button
                 type="button"
                 onClick={() => setGoal('max_output')}
-                className={`flex items-start gap-3 p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`flex items-start gap-3 p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                   goal === 'max_output'
                     ? 'bg-orange-500/10 border-orange-500 text-slate-900 dark:text-white shadow-xs'
                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
@@ -397,7 +397,7 @@ export default function SolarPanelTab() {
               <button
                 type="button"
                 onClick={() => setGoal('stable_charge')}
-                className={`flex items-start gap-3 p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`flex items-start gap-3 p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                   goal === 'stable_charge'
                     ? 'bg-orange-500/10 border-orange-500 text-slate-900 dark:text-white shadow-xs'
                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
@@ -432,7 +432,7 @@ export default function SolarPanelTab() {
                   key={count}
                   type="button"
                   onClick={() => setPanelCount(count)}
-                  className={`w-9 h-8 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`w-9 h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                     panelCount === count
                       ? 'bg-orange-500 text-white shadow-xs'
                       : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-orange-400'
@@ -647,7 +647,7 @@ export default function SolarPanelTab() {
                 <path
                   d={gaugeProgressPath}
                   fill="none"
-                  className="stroke-amber-500 dark:stroke-amber-400 transition-all duration-300"
+                  className="stroke-amber-500 dark:stroke-amber-400 transition-[stroke,opacity] duration-300"
                   strokeWidth="14"
                   strokeLinecap="round"
                 />

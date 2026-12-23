@@ -9,13 +9,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   autoDetectRustPath: () => ipcRenderer.invoke('autoDetectRustPath'),
   browseForRustPath: () => ipcRenderer.invoke('browseForRustPath'),
+  setValidatedRustPath: (manualPath) => ipcRenderer.invoke('rustPath:setValidated', manualPath),
   app: {
     relaunch: () => ipcRenderer.invoke('app:relaunch'),
     reportError: (err) => ipcRenderer.invoke('app:reportError', err),
     getAutoStart: () => ipcRenderer.invoke('app:getAutoStart'),
     setAutoStart: (enabled) => ipcRenderer.invoke('app:setAutoStart', enabled),
     getStartMinimizedToTray: () => ipcRenderer.invoke('app:getStartMinimizedToTray'),
-    setStartMinimizedToTray: (val) => ipcRenderer.invoke('app:setStartMinimizedToTray', val)
+    setStartMinimizedToTray: (val) => ipcRenderer.invoke('app:setStartMinimizedToTray', val),
+    onPerfState: (callback) => {
+      const wrapped = (_event, state) => callback(state);
+      ipcRenderer.on('window:perf-state', wrapped);
+      return () => ipcRenderer.removeListener('window:perf-state', wrapped);
+    }
   },
   logs: {
     openFolder: () => ipcRenderer.invoke('logs:openFolder'),
@@ -54,10 +60,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   dev: {
     saveKey: (key) => ipcRenderer.invoke('dev:saveKey', key),
-    getKey: () => ipcRenderer.invoke('dev:getKey'),
     hasKey: () => ipcRenderer.invoke('dev:hasKey'),
     removeKey: () => ipcRenderer.invoke('dev:removeKey'),
-    signChallenge: (payload) => ipcRenderer.invoke('dev:signChallenge', payload)
+    signChallenge: (payload) => ipcRenderer.invoke('dev:signChallenge', payload),
+    adminFetch: (request) => ipcRenderer.invoke('dev:adminFetch', request)
   },
   system: {
     isAnyGameRunning: () => ipcRenderer.invoke('system:isAnyGameRunning')
@@ -145,19 +151,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ipcRenderer: {
     invoke: (channel, ...args) => {
         const ALLOWED_CHANNELS = [
-            'network:get-hwid', 'network:get-device-id', 'network:apply-exe-update', 'network:apply-deferred-update',
+            'network:get-hwid', 'network:get-device-id', 'network:get-device-token', 'network:save-device-token',
+            'network:apply-exe-update', 'network:apply-deferred-update',
+            'rustPath:setValidated',
             'gamma:registerShortcut', 'gamma:unregisterShortcut',
             'diagnostics:getAppVersionInfo', 'diagnostics:getHardwareInfo',
             'diagnostics:getAppPath', 'diagnostics:getAppDataPath',
             'diagnostics:checkAppIntegrity', 'diagnostics:checkRustIntegrity',
             'diagnostics:pingUrl',
-            'shell:openExternal', 'shell:openPath', 'shell:beep',
+            'shell:openExternal', 'shell:openPath', 'shell:openSanitizedTranscript', 'shell:beep',
             'app:relaunch', 'app:reportError',
             'app:getAutoStart', 'app:setAutoStart',
             'app:getStartMinimizedToTray', 'app:setStartMinimizedToTray',
             'assets:sync',
             'logs:openFolder', 'logs:getRecent',
-            'dev:saveKey', 'dev:getKey', 'dev:hasKey', 'dev:removeKey', 'dev:signChallenge',
+            'dev:saveKey', 'dev:hasKey', 'dev:removeKey', 'dev:signChallenge', 'dev:adminFetch',
             'system:isAnyGameRunning',
             'cleaner:scan', 'cleaner:cleanRustMaps', 'cleaner:cleanRustWorkshop',
             'cleaner:cleanRecycleBin', 'cleaner:cleanSafeCache',
@@ -187,6 +195,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   shell: {
     openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
     openPath: (path) => ipcRenderer.invoke('shell:openPath', path),
+    openSanitizedTranscript: (html, title) => ipcRenderer.invoke('shell:openSanitizedTranscript', html, title),
     beep: () => ipcRenderer.invoke('shell:beep')
   }
 });

@@ -9,7 +9,7 @@ import {
 import { useNavigate, Link } from 'react-router-dom';
 import { getConfigKey, setConfigKey } from '../services/store';
 import { autoDetectRustPath } from '../services/rustPath';
-import { saveBind, getBinds, ensureOriginalBackup, getBackups, createBackup, restoreBackup } from '../services/configManager';
+import { saveBind, removeBind, isRustRunning, getBinds, ensureOriginalBackup, getBackups, createBackup, restoreBackup } from '../services/configManager';
 import { bindSignatures } from '../services/bindAnalyzer';
 import SuggestBindModal from '../components/SuggestBindModal';
 import FullKeyboard from '../components/FullKeyboard';
@@ -151,9 +151,16 @@ export default function Binds() {
       }
     }
 
+    if (await isRustRunning()) {
+      addNotification(t('rust_running_error'), 'error');
+      setHighlightEmpty(false);
+      setBindingCommand(null);
+      return;
+    }
+
     // Auto-backup before applying catalog bind if we are in highlight mode
     if (bindingCommand) {
-      createBackup(t('binds_auto_backup'));
+      await createBackup(t('binds_auto_backup'));
     }
 
     const result = await saveBind(key, commandToSave);
@@ -213,15 +220,59 @@ export default function Binds() {
 
   const handleSaveManualBind = async () => {
     if (!manualBindKey) return;
-    if (manualBindCommand.trim() === '') {
-      // If empty, they probably want to unbind, which we could support, or just skip
-      // For now, if empty, we can just save it as empty or delete it. Let's just save empty.
+    if (await isRustRunning()) {
+      addNotification(t('rust_running_error'), 'error');
+      return;
     }
-    const result = await saveBind(manualBindKey, manualBindCommand);
+
+    const trimmedCmd = manualBindCommand.trim();
+    if (trimmedCmd === '') {
+      if (!binds[manualBindKey]) {
+        setManualBindKey(null);
+        return;
+      }
+      await createBackup(t('binds_auto_backup'));
+      const result = await removeBind(manualBindKey);
+      if (result.success) {
+        loadBinds();
+        setManualBindKey(null);
+        setManualBindCommand('');
+        addNotification(t('binds_removed_success', 'Бинд успешно сброшен'), 'success');
+      } else if (result.error === 'rust_running') {
+        addNotification(t('rust_running_error'), 'error');
+      } else {
+        addNotification(t('binds_error'), 'error');
+      }
+      return;
+    }
+
+    await createBackup(t('binds_auto_backup'));
+    const result = await saveBind(manualBindKey, trimmedCmd);
     if (result.success) {
       loadBinds();
       setManualBindKey(null);
       addNotification(t('binds_saved_success', 'Бинд успешно сохранен'), 'success');
+    } else if (result.error === 'rust_running') {
+      addNotification(t('rust_running_error'), 'error');
+    } else {
+      addNotification(t('binds_error'), 'error');
+    }
+  };
+
+  const handleResetManualBind = async () => {
+    if (!manualBindKey || !binds[manualBindKey]) return;
+    if (await isRustRunning()) {
+      addNotification(t('rust_running_error'), 'error');
+      return;
+    }
+
+    await createBackup(t('binds_auto_backup'));
+    const result = await removeBind(manualBindKey);
+    if (result.success) {
+      loadBinds();
+      setManualBindKey(null);
+      setManualBindCommand('');
+      addNotification(t('binds_removed_success', 'Бинд успешно сброшен'), 'success');
     } else if (result.error === 'rust_running') {
       addNotification(t('rust_running_error'), 'error');
     } else {
@@ -234,12 +285,12 @@ export default function Binds() {
       return (
         <div className="flex flex-col mb-2">
           {highlightEmpty && (
-            <div className="bg-indigo-600 text-white px-4 py-2.5 rounded-xl text-sm font-bold flex items-center justify-between gap-3 animate-pulse shadow-md mb-3">
+            <div className="bg-indigo-600 text-white px-4 py-2.5 rounded-xl text-sm font-bold flex items-center justify-between gap-3 shadow-md mb-3">
               <span className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-white animate-ping"></span>
+                <span className="w-2.5 h-2.5 rounded-full bg-white"></span>
                 {t('binds_select_key_hint')}
               </span>
-              <button onClick={cancelBinding} className="bg-white/20 hover:bg-white/30 rounded-lg px-3 py-1 text-xs font-semibold transition-colors">
+              <button onClick={cancelBinding} className="bg-white/20 hover:bg-white/30 rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer">
                 {t('cancel')}
               </button>
             </div>
@@ -269,20 +320,41 @@ export default function Binds() {
                     type="text"
                     value={manualBindCommand}
                     onChange={(e) => setManualBindCommand(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSaveManualBind();
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setManualBindKey(null);
+                      }
+                    }}
                     placeholder="forward;sprint"
-                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-mono"
+                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors font-mono"
                   />
                 </div>
-                <div className="flex gap-2 w-full sm:w-auto">
+                <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+                  {binds[manualBindKey] && (
+                    <button
+                      type="button"
+                      onClick={handleResetManualBind}
+                      className="flex-1 sm:flex-none flex justify-center items-center gap-1.5 px-3.5 py-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 rounded-lg text-sm font-bold transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      {t('binds_reset_btn', 'Сбросить бинд')}
+                    </button>
+                  )}
                   <button
+                    type="button"
                     onClick={() => setManualBindKey(null)}
-                    className="flex-1 sm:flex-none px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-bold transition-colors"
+                    className="flex-1 sm:flex-none px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-bold transition-colors cursor-pointer"
                   >
                     {t('cancel')}
                   </button>
                   <button
+                    type="button"
                     onClick={handleSaveManualBind}
-                    className="flex-1 sm:flex-none flex justify-center items-center gap-2 px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg text-sm font-bold transition-colors shadow-sm shadow-indigo-500/20"
+                    className="flex-1 sm:flex-none flex justify-center items-center gap-2 px-4 py-2 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg text-sm font-bold transition-colors shadow-sm shadow-indigo-500/20 cursor-pointer"
                   >
                     <Save className="w-4 h-4" />
                     {t('save')}
@@ -360,7 +432,7 @@ export default function Binds() {
             </div>
             <button 
               onClick={() => setIsSuggestModalOpen(true)}
-              className="px-5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-xl text-sm font-bold transition-all shadow-sm w-full sm:w-auto shrink-0 cursor-pointer text-center"
+              className="px-5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-xl text-sm font-bold transition-colors shadow-sm w-full sm:w-auto shrink-0 cursor-pointer text-center"
             >
               {t('suggest_bind_title', 'Предложить свой бинд')}
             </button>
@@ -465,10 +537,10 @@ export default function Binds() {
         <button 
           type="button"
           onClick={() => navigate('/')} 
-          className="group p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-orange-400/60 dark:hover:border-orange-500/50 shadow-xs hover:shadow-sm active:scale-95 transition-all cursor-pointer"
+          className="group p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-orange-400/60 dark:hover:border-orange-500/50 shadow-xs hover:shadow-sm active:scale-95 transition-[background-color,border-color,box-shadow,transform] cursor-pointer"
           title={t('back', 'Назад')}
         >
-          <ArrowLeft className="w-6 h-6 text-slate-700 dark:text-slate-300 group-hover:text-orange-500 dark:group-hover:text-orange-400 group-hover:-translate-x-1 transition-all duration-200" />
+          <ArrowLeft className="w-6 h-6 text-slate-700 dark:text-slate-300 group-hover:text-orange-500 dark:group-hover:text-orange-400 group-hover:-translate-x-1 transition-[color,transform] duration-200" />
         </button>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
           {t('binds_title')}

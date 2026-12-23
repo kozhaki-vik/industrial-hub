@@ -40,24 +40,31 @@
       const canvas = document.getElementById('canvas');
       const ctx = canvas.getContext('2d', { alpha: true });
 
-      const BIN_WIDTH = 4; // CSS px per snowdrift column
+      const BIN_WIDTH = 6; // CSS px per snowdrift column (smooth quadratic curves, fewer bins)
       const AREA_BASELINE = 1920 * 1080;
+      const DEFAULT_TARGET_FPS = 60;
+      const VALID_FPS_VALUES = new Set([30, 60, 120]);
+      let targetFps = DEFAULT_TARGET_FPS;
+      let frameIntervalMs = 1000 / targetFps;
+      const DRIFT_PAD_TOP = 4;
+      const DRIFT_PAD_BOTTOM = 4;
+      const DEPOSIT_KERNEL = [0.16, 0.48, 1.0, 0.48, 0.16];
 
       let width = window.innerWidth;
       let height = window.innerHeight;
-      let dpr = Math.max(1, window.devicePixelRatio || 1);
 
       const state = {
         effectiveEffect: 'none', // 'none' | 'snow' | 'leaves'
         intensity: 60,
         maxSnowHeightPx: 34,
+        targetFps: DEFAULT_TARGET_FPS,
         fireworksActive: false,
         fireworksVolume: 70,
         isPrimary: true
       };
 
       let windows = []; // Sorted front-to-back (zIndex 0 = topmost)
-      const driftsByHwnd = new Map(); // hwnd -> { width, bins: Float32Array, lastLeft, lastTop }
+      const driftsByHwnd = new Map(); // hwnd -> drift record with cached offscreen bitmap
       let shedParticles = []; // Falling snow clumps when a window minimizes/closes or shakes
       let snowflakes = [];
       let leaves = [];
@@ -70,17 +77,24 @@
       let fireworksDurationMs = 120000;
       let nextRocketAt = 0;
 
-      // Loop state
+      // Loop & pause state
       let rafId = null;
+      let frameTimerId = null;
       let lastFrameTime = 0;
       let elapsedSec = 0;
       let frameCounter = 0;
+      let isInteractionPaused = false;
+      let isSystemPaused = false;
+      let isScreenOccluded = false;
+      let canvasIsClean = true;
 
       // =========================================================================
-      // Offscreen Pre-rendered Sprites (Snowflakes & Autumn Leaves)
+      // Offscreen Pre-rendered Sprites (Snowflakes, Autumn Leaves & Fireworks)
       // =========================================================================
       const snowSprites = [];
       const leafSprites = [];
+      const flashSprites = new Map();
+      const sparkSprites = new Map();
 
       function createSnowSprites() {
         snowSprites.length = 0;
@@ -380,24 +394,25 @@
       }
 
       // =========================================================================
-      // Canvas Sizing
+      // Canvas Sizing (Locked to 1x CSS DPR — saves up to 4x GPU fill-rate on 2K/4K)
       // =========================================================================
       function resizeCanvas() {
         width = Math.max(1, window.innerWidth);
         height = Math.max(1, window.innerHeight);
-        dpr = Math.max(1, window.devicePixelRatio || 1);
-        canvas.width = Math.round(width * dpr);
-        canvas.height = Math.round(height * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        canvas.width = width;
+        canvas.height = height;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        canvasIsClean = true;
         syncParticleCounts();
+        recomputeScreenOcclusion();
       }
 
       window.addEventListener('resize', resizeCanvas);
 
       // =========================================================================
-      // Snowflakes & Leaves Population
+      // Snowflakes & Leaves Population (In-place Reset — Zero Per-Frame GC Churn)
       // =========================================================================
-      function spawnSnowflake(randomY) {
+      function resetSnowflake(f, randomY) {
         const roll = Math.random();
         let layer = 1;
         if (roll < 0.35) layer = 0;
@@ -422,53 +437,63 @@
           : 0.88 + Math.random() * 0.12;
 
         const spriteIndex = layer === 2 && Math.random() < 0.55 ? 3 : layer;
+        const drawSize = radius * 2.4;
 
-        return {
-          x: Math.random() * width,
-          y: randomY ? Math.random() * height : -radius * 2 - Math.random() * 60,
-          radius,
-          speedY,
-          swayAmp: (layer === 0 ? 10 : layer === 1 ? 18 : 26) * (0.6 + Math.random() * 0.7),
-          swayFreq: 0.6 + Math.random() * 1.1,
-          phase: Math.random() * Math.PI * 2,
-          alpha,
-          spriteIndex,
-          rot: Math.random() * Math.PI * 2,
-          rotSpeed: (Math.random() - 0.5) * 0.9
-        };
+        f.x = Math.random() * width;
+        f.y = randomY ? Math.random() * height : -radius * 2 - Math.random() * 60;
+        f.radius = radius;
+        f.drawSize = drawSize;
+        f.halfDraw = drawSize * 0.5;
+        f.speedY = speedY;
+        f.swayAmp = (layer === 0 ? 10 : layer === 1 ? 18 : 26) * (0.6 + Math.random() * 0.7);
+        f.swayFreq = 0.6 + Math.random() * 1.1;
+        f.phase = Math.random() * Math.PI * 2;
+        f.alpha = alpha;
+        f.spriteIndex = spriteIndex;
+        f.rot = Math.random() * Math.PI * 2;
+        f.rotSpeed = (Math.random() - 0.5) * 0.9;
+        return f;
+      }
+
+      function spawnSnowflake(randomY) {
+        return resetSnowflake({}, randomY);
+      }
+
+      function resetLeaf(lf, randomY) {
+        const size = 18 + Math.random() * 16;
+        lf.x = Math.random() * width;
+        lf.y = randomY ? Math.random() * height : -size - Math.random() * 80;
+        lf.size = size;
+        lf.halfSize = size * 0.5;
+        lf.speedY = 42 + Math.random() * 34;
+        lf.vxBias = 0;
+        lf.swayAmp = 34 + Math.random() * 32;
+        lf.swayFreq = 0.8 + Math.random() * 0.9;
+        lf.phase = Math.random() * Math.PI * 2;
+        lf.rot = Math.random() * Math.PI * 2;
+        lf.rotSpeed = (Math.random() - 0.5) * 2.2;
+        lf.tiltPhase = Math.random() * Math.PI * 2;
+        lf.tiltSpeed = 1.4 + Math.random() * 2.0;
+        lf.alpha = 0.82 + Math.random() * 0.18;
+        lf.spriteIndex = Math.floor(Math.random() * leafSprites.length);
+        return lf;
       }
 
       function spawnLeaf(randomY) {
-        const size = 18 + Math.random() * 16;
-        return {
-          x: Math.random() * width,
-          y: randomY ? Math.random() * height : -size - Math.random() * 80,
-          size,
-          speedY: 42 + Math.random() * 34,
-          vxBias: 0,
-          swayAmp: 34 + Math.random() * 32,
-          swayFreq: 0.8 + Math.random() * 0.9,
-          phase: Math.random() * Math.PI * 2,
-          rot: Math.random() * Math.PI * 2,
-          rotSpeed: (Math.random() - 0.5) * 2.2,
-          tiltPhase: Math.random() * Math.PI * 2,
-          tiltSpeed: 1.4 + Math.random() * 2.0,
-          alpha: 0.82 + Math.random() * 0.18,
-          spriteIndex: Math.floor(Math.random() * leafSprites.length)
-        };
+        return resetLeaf({}, randomY);
       }
 
       function syncParticleCounts() {
-        const areaFactor = Math.max(0.45, Math.min(2.2, (width * height) / AREA_BASELINE));
+        const areaFactor = Math.max(0.45, Math.min(1.5, (width * height) / AREA_BASELINE));
         const normIntensity = Math.max(0.1, Math.min(1.0, state.intensity / 100));
 
         if (state.effectiveEffect === 'snow') {
-          const targetSnow = Math.round((50 + normIntensity * 210) * areaFactor);
+          const targetSnow = Math.round((30 + normIntensity * 130) * areaFactor);
           while (snowflakes.length < targetSnow) snowflakes.push(spawnSnowflake(true));
           if (snowflakes.length > targetSnow) snowflakes.length = targetSnow;
           leaves.length = 0;
         } else if (state.effectiveEffect === 'leaves') {
-          const targetLeaves = Math.round((20 + normIntensity * 85) * areaFactor);
+          const targetLeaves = Math.round((14 + normIntensity * 54) * areaFactor);
           while (leaves.length < targetLeaves) leaves.push(spawnLeaf(true));
           if (leaves.length > targetLeaves) leaves.length = targetLeaves;
           snowflakes.length = 0;
@@ -517,13 +542,58 @@
         }
       }
 
+      function disposeDriftCache(drift) {
+        if (!drift) return;
+        if (drift.cacheCanvas) {
+          drift.cacheCanvas.width = 0;
+          drift.cacheCanvas.height = 0;
+          drift.cacheCanvas = null;
+          drift.cacheCtx = null;
+        }
+        drift.hasBuiltOnce = false;
+        drift.dirty = false;
+      }
+
+      function clearAllDriftsMap() {
+        for (const drift of driftsByHwnd.values()) {
+          disposeDriftCache(drift);
+        }
+        driftsByHwnd.clear();
+      }
+
       function clampAllDrifts() {
         const cap = state.maxSnowHeightPx;
         for (const drift of driftsByHwnd.values()) {
           const bins = drift.bins;
+          let changed = false;
           for (let i = 0; i < bins.length; i++) {
-            if (bins[i] > cap) bins[i] = cap;
+            if (bins[i] > cap) {
+              bins[i] = cap;
+              changed = true;
+            }
           }
+          if (changed) drift.dirty = true;
+        }
+      }
+
+      function recomputeScreenOcclusion() {
+        let occluded = false;
+        for (let i = 0; i < windows.length; i++) {
+          const w = windows[i];
+          if (w.left <= 2 && w.right >= width - 2 && w.top <= 4 && w.bottom >= height - 2) {
+            occluded = true;
+            break;
+          }
+        }
+        const wasOccluded = isScreenOccluded;
+        isScreenOccluded = occluded;
+
+        if (isScreenOccluded && !hasFireworksOrShedWork()) {
+          cancelScheduledFrame();
+          lastFrameTime = 0;
+          clearCanvasOnce();
+        } else if (wasOccluded && !isScreenOccluded && hasActiveWork() && !isPaused()) {
+          ensureLoopRunning();
         }
       }
 
@@ -543,7 +613,13 @@
               bins: new Float32Array(numBins),
               lastLeft: w.left,
               lastTop: w.top,
-              hasSnow: false
+              hasSnow: false,
+              dirty: false,
+              hasBuiltOnce: false,
+              lastRebuildFrame: -10,
+              lastEffectiveMax: 0,
+              cacheCanvas: null,
+              cacheCtx: null
             };
             driftsByHwnd.set(w.hwnd, drift);
           } else {
@@ -575,6 +651,7 @@
               const numBins = Math.max(4, Math.ceil(winW / BIN_WIDTH));
               drift.bins = resampleBins(drift.bins, numBins);
               drift.width = winW;
+              if (drift.hasSnow) drift.dirty = true;
             }
             drift.lastLeft = w.left;
             drift.lastTop = w.top;
@@ -587,11 +664,13 @@
             if (drift.hasSnow && state.effectiveEffect === 'snow') {
               shedDriftToParticles(drift);
             }
+            disposeDriftCache(drift);
             driftsByHwnd.delete(hwnd);
           }
         }
 
         windows = nextWindows;
+        recomputeScreenOcclusion();
       }
 
       function isPointOccludedByHigherWindow(x, y, maxZExclusive) {
@@ -615,8 +694,8 @@
         const center = Math.floor((x - w.left) / BIN_WIDTH);
         if (center < 0 || center >= len) return;
 
-        const kernel = [0.16, 0.48, 1.0, 0.48, 0.16];
         const edgeBins = Math.min(4, Math.floor(len * 0.12));
+        let changed = false;
 
         for (let k = -2; k <= 2; k++) {
           const idx = center + k;
@@ -632,10 +711,16 @@
             }
           }
           const localCap = effectiveMax * Math.max(0.25, edgeScale);
-          const nextVal = bins[idx] + amount * kernel[k + 2];
-          bins[idx] = nextVal > localCap ? localCap : nextVal;
+          const prevVal = bins[idx];
+          const nextVal = prevVal + amount * DEPOSIT_KERNEL[k + 2];
+          const clamped = nextVal > localCap ? localCap : nextVal;
+          if (clamped !== prevVal) {
+            bins[idx] = clamped;
+            changed = true;
+          }
         }
         drift.hasSnow = true;
+        if (changed) drift.dirty = true;
       }
 
       function relaxDrifts() {
@@ -648,35 +733,78 @@
           const bins = drift.bins;
           const len = bins.length;
           let maxH = 0;
+          let changed = false;
 
           for (let i = 0; i < len; i++) {
-            if (bins[i] > effectiveMax) bins[i] = effectiveMax;
+            if (bins[i] > effectiveMax) {
+              bins[i] = effectiveMax;
+              changed = true;
+            }
             if (i + 1 < len) {
               const diff = bins[i] - bins[i + 1];
               if (Math.abs(diff) > 1.6) {
                 const shift = diff * 0.14;
                 bins[i] -= shift;
                 bins[i + 1] += shift;
+                changed = true;
               }
             }
             if (bins[i] > maxH) maxH = bins[i];
           }
           drift.hasSnow = maxH > 0.4;
+          if (changed) drift.dirty = true;
         }
       }
 
-      function drawWindowSnowdrift(w) {
-        const drift = driftsByHwnd.get(w.hwnd);
-        if (!drift || !drift.hasSnow) return;
+      function rebuildDriftCache(drift, effectiveMax) {
+        const cacheW = Math.max(2, Math.min(8192, Math.ceil(drift.width)));
+        const cacheH = Math.ceil(state.maxSnowHeightPx) + DRIFT_PAD_TOP + DRIFT_PAD_BOTTOM;
 
-        const effectiveMax = Math.min(state.maxSnowHeightPx, Math.max(0, w.top - 2));
-        if (effectiveMax < 2) return;
+        if (!drift.cacheCanvas) {
+          drift.cacheCanvas = document.createElement('canvas');
+          drift.cacheCanvas.width = cacheW;
+          drift.cacheCanvas.height = cacheH;
+          drift.cacheCtx = drift.cacheCanvas.getContext('2d', { alpha: true });
+        } else if (drift.cacheCanvas.width !== cacheW || drift.cacheCanvas.height !== cacheH) {
+          drift.cacheCanvas.width = cacheW;
+          drift.cacheCanvas.height = cacheH;
+        }
+
+        const cctx = drift.cacheCtx;
+        cctx.clearRect(0, 0, cacheW, cacheH);
 
         const bins = drift.bins;
         const len = bins.length;
-        if (len < 2) return;
+        if (len < 2) {
+          drift.dirty = false;
+          drift.hasBuiltOnce = true;
+          drift.lastEffectiveMax = effectiveMax;
+          drift.lastRebuildFrame = frameCounter;
+          return;
+        }
 
-        // Draw continuous non-empty snow segments cleanly
+        const localTopY = cacheH - DRIFT_PAD_BOTTOM;
+        const localBaseY = localTopY + 1.2;
+
+        // Find overall peak across all segments for a single shared vertical gradient
+        let globalPeak = 0;
+        for (let i = 0; i < len; i++) {
+          if (bins[i] > globalPeak) globalPeak = bins[i];
+        }
+        const cappedPeak = Math.min(effectiveMax, globalPeak);
+        if (cappedPeak < 0.6) {
+          drift.dirty = false;
+          drift.hasBuiltOnce = true;
+          drift.lastEffectiveMax = effectiveMax;
+          drift.lastRebuildFrame = frameCounter;
+          return;
+        }
+
+        const grad = cctx.createLinearGradient(0, localTopY - cappedPeak, 0, localBaseY);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+        grad.addColorStop(0.62, 'rgba(236, 246, 255, 0.96)');
+        grad.addColorStop(1, 'rgba(196, 219, 242, 0.95)');
+
         let segStart = -1;
         for (let i = 0; i <= len; i++) {
           const h = i < len ? bins[i] : 0;
@@ -684,59 +812,72 @@
             segStart = i;
           } else if ((h <= 0.35 || i === len) && segStart !== -1) {
             const segEnd = i - 1;
-            drawDriftSegment(w, bins, segStart, segEnd, effectiveMax);
+            let segPeak = 0;
+            for (let k = segStart; k <= segEnd; k++) {
+              if (bins[k] > segPeak) segPeak = bins[k];
+            }
+            if (segPeak >= 0.6) {
+              const leftX = Math.max(0, segStart * BIN_WIDTH - BIN_WIDTH * 0.5);
+              const rightX = Math.min(cacheW, (segEnd + 1) * BIN_WIDTH + BIN_WIDTH * 0.5);
+
+              cctx.beginPath();
+              cctx.moveTo(leftX, localBaseY);
+
+              let prevX = leftX;
+              let prevY = localTopY;
+              for (let k = segStart; k <= segEnd; k++) {
+                const px = Math.min(cacheW, (k + 0.5) * BIN_WIDTH);
+                const py = localTopY - Math.min(effectiveMax, bins[k]);
+                const midX = (prevX + px) * 0.5;
+                const midY = (prevY + py) * 0.5;
+                cctx.quadraticCurveTo(prevX, prevY, midX, midY);
+                prevX = px;
+                prevY = py;
+              }
+              cctx.quadraticCurveTo(prevX, prevY, rightX, localBaseY);
+              cctx.closePath();
+
+              // Crisp bottom edge contrast without GPU-expensive shadowBlur Gaussian pass
+              cctx.strokeStyle = 'rgba(15, 23, 42, 0.16)';
+              cctx.lineWidth = 2;
+              cctx.stroke();
+
+              cctx.fillStyle = grad;
+              cctx.fill();
+
+              // Soft top highlight rim
+              cctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+              cctx.lineWidth = 1;
+              cctx.stroke();
+            }
             segStart = -1;
           }
         }
+
+        drift.dirty = false;
+        drift.hasBuiltOnce = true;
+        drift.lastEffectiveMax = effectiveMax;
+        drift.lastRebuildFrame = frameCounter;
       }
 
-      function drawDriftSegment(w, bins, startIdx, endIdx, effectiveMax) {
-        let peak = 0;
-        for (let i = startIdx; i <= endIdx; i++) {
-          if (bins[i] > peak) peak = bins[i];
+      function drawWindowSnowdrift(w, drift) {
+        if (!drift || !drift.hasSnow) return;
+
+        const effectiveMax = Math.min(state.maxSnowHeightPx, Math.max(0, w.top - 2));
+        if (effectiveMax < 2) return;
+
+        if (effectiveMax !== drift.lastEffectiveMax) {
+          drift.dirty = true;
         }
-        if (peak < 0.6) return;
 
-        const leftX = Math.max(w.left, w.left + startIdx * BIN_WIDTH - BIN_WIDTH * 0.5);
-        const rightX = Math.min(w.right, w.left + (endIdx + 1) * BIN_WIDTH + BIN_WIDTH * 0.5);
-        const baseY = w.top + 1.2;
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(leftX, baseY);
-
-        let prevX = leftX;
-        let prevY = w.top;
-        for (let i = startIdx; i <= endIdx; i++) {
-          const px = Math.min(w.right, w.left + (i + 0.5) * BIN_WIDTH);
-          const py = w.top - Math.min(effectiveMax, bins[i]);
-          const midX = (prevX + px) * 0.5;
-          const midY = (prevY + py) * 0.5;
-          ctx.quadraticCurveTo(prevX, prevY, midX, midY);
-          prevX = px;
-          prevY = py;
+        if (!drift.hasBuiltOnce || !drift.cacheCanvas || (drift.dirty && (frameCounter - drift.lastRebuildFrame >= 3))) {
+          rebuildDriftCache(drift, effectiveMax);
         }
-        ctx.quadraticCurveTo(prevX, prevY, rightX, baseY);
-        ctx.closePath();
 
-        // Crisp snowy gradient visible on both light and dark themes
-        const grad = ctx.createLinearGradient(0, w.top - peak, 0, baseY);
-        grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
-        grad.addColorStop(0.62, 'rgba(236, 246, 255, 0.96)');
-        grad.addColorStop(1, 'rgba(196, 219, 242, 0.95)');
-
-        ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
-        ctx.shadowBlur = 4;
-        ctx.shadowOffsetY = 1;
-        ctx.fillStyle = grad;
-        ctx.fill();
-
-        // Soft top highlight rim
-        ctx.shadowColor = 'transparent';
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.restore();
+        if (drift.cacheCanvas) {
+          const localTopY = drift.cacheCanvas.height - DRIFT_PAD_BOTTOM;
+          ctx.drawImage(drift.cacheCanvas, Math.round(w.left), Math.round(w.top - localTopY));
+        }
       }
 
       // =========================================================================
@@ -750,6 +891,47 @@
         ['#f0abfc', '#d946ef', '#a855f7', '#ffffff'], // Violet Magenta
         ['#fdba74', '#fb923c', '#f43f5e', '#fef08a']  // Sunset Fiesta
       ];
+
+      function createFireworkSprites() {
+        flashSprites.clear();
+        sparkSprites.clear();
+        const uniqueColors = new Set();
+        for (let p = 0; p < FW_PALETTES.length; p++) {
+          for (let c = 0; c < FW_PALETTES[p].length; c++) {
+            uniqueColors.add(FW_PALETTES[p][c]);
+          }
+        }
+        for (const color of uniqueColors) {
+          // Pre-rendered radial flash glow sprite (64x64)
+          const fs = 64;
+          const fOff = document.createElement('canvas');
+          fOff.width = fs;
+          fOff.height = fs;
+          const fctx = fOff.getContext('2d');
+          const fc = fs / 2;
+          const fg = fctx.createRadialGradient(fc, fc, 0, fc, fc, fc);
+          fg.addColorStop(0, color);
+          fg.addColorStop(1, 'rgba(255,255,255,0)');
+          fctx.fillStyle = fg;
+          fctx.beginPath();
+          fctx.arc(fc, fc, fc, 0, Math.PI * 2);
+          fctx.fill();
+          flashSprites.set(color, fOff);
+
+          // Pre-rendered spark dot sprite (12x12)
+          const ss = 12;
+          const sOff = document.createElement('canvas');
+          sOff.width = ss;
+          sOff.height = ss;
+          const sctx = sOff.getContext('2d');
+          const sc = ss / 2;
+          sctx.fillStyle = color;
+          sctx.beginPath();
+          sctx.arc(sc, sc, sc - 1, 0, Math.PI * 2);
+          sctx.fill();
+          sparkSprites.set(color, sOff);
+        }
+      }
 
       function launchRocket() {
         const x = width * (0.12 + Math.random() * 0.76);
@@ -803,6 +985,10 @@
           }
 
           const color = r.palette[i % r.palette.length];
+          const tx = new Float32Array(6);
+          const ty = new Float32Array(6);
+          tx[0] = r.x;
+          ty[0] = r.y;
           sparks.push({
             x: r.x,
             y: r.y,
@@ -815,7 +1001,10 @@
             size: r.kind === 'willow' ? 2.2 : 2.5,
             color,
             twinkle: r.kind === 'crackle' || Math.random() < 0.25,
-            trail: [{ x: r.x, y: r.y }]
+            tx,
+            ty,
+            tHead: 0,
+            tLen: 1
           });
         }
       }
@@ -845,8 +1034,8 @@
         // Update rockets
         for (let i = rockets.length - 1; i >= 0; i--) {
           const r = rockets[i];
-          r.trail.push({ x: r.x, y: r.y });
-          if (r.trail.length > 8) r.trail.shift();
+          r.trail.push(r.x, r.y);
+          if (r.trail.length > 14) r.trail.splice(0, 2);
 
           r.x += r.vx * dt;
           r.y += r.vy * dt;
@@ -866,7 +1055,7 @@
           if (f.alpha <= 0.01) flashes.splice(i, 1);
         }
 
-        // Update sparks
+        // Update sparks (fixed Float32Array ring buffer — zero per-frame trail allocations)
         const dragStep = dt * 60;
         for (let i = sparks.length - 1; i >= 0; i--) {
           const p = sparks[i];
@@ -881,39 +1070,38 @@
           p.x += p.vx * dt;
           p.y += p.vy * dt;
 
-          p.trail.push({ x: p.x, y: p.y });
-          if (p.trail.length > 7) p.trail.shift();
+          p.tHead = (p.tHead + 1) % 6;
+          p.tx[p.tHead] = p.x;
+          p.ty[p.tHead] = p.y;
+          if (p.tLen < 6) p.tLen++;
         }
       }
 
       function drawFireworks() {
         if (rockets.length === 0 && sparks.length === 0 && flashes.length === 0) return;
 
-        ctx.save();
         ctx.globalCompositeOperation = 'lighter';
 
-        // Soft burst glow flashes
+        // Soft burst glow flashes via pre-rendered offscreen radial sprites
         for (let i = 0; i < flashes.length; i++) {
           const f = flashes[i];
-          const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.radius);
-          g.addColorStop(0, f.color);
-          g.addColorStop(1, 'rgba(255,255,255,0)');
+          const sprite = flashSprites.get(f.color);
+          if (!sprite) continue;
+          const d = f.radius * 2;
           ctx.globalAlpha = Math.max(0, f.alpha * 0.55);
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.drawImage(sprite, f.x - f.radius, f.y - f.radius, d, d);
         }
 
         // Rising rockets
         ctx.lineCap = 'round';
+        const whiteSpark = sparkSprites.get('#ffffff');
         for (let i = 0; i < rockets.length; i++) {
           const r = rockets[i];
-          if (r.trail.length > 1) {
+          if (r.trail.length >= 4) {
             ctx.beginPath();
-            ctx.moveTo(r.trail[0].x, r.trail[0].y);
-            for (let t = 1; t < r.trail.length; t++) {
-              ctx.lineTo(r.trail[t].x, r.trail[t].y);
+            ctx.moveTo(r.trail[0], r.trail[1]);
+            for (let t = 2; t < r.trail.length; t += 2) {
+              ctx.lineTo(r.trail[t], r.trail[t + 1]);
             }
             ctx.strokeStyle = '#fde68a';
             ctx.globalAlpha = 0.78;
@@ -921,10 +1109,9 @@
             ctx.stroke();
           }
           ctx.globalAlpha = 1;
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(r.x, r.y, 2.8, 0, Math.PI * 2);
-          ctx.fill();
+          if (whiteSpark) {
+            ctx.drawImage(whiteSpark, r.x - 3, r.y - 3, 6, 6);
+          }
         }
 
         // Burst sparks & tails
@@ -936,11 +1123,13 @@
             alpha *= 0.22;
           }
 
-          if (p.trail.length > 1) {
+          if (p.tLen > 1) {
+            const startSlot = (p.tHead - p.tLen + 1 + 6) % 6;
             ctx.beginPath();
-            ctx.moveTo(p.trail[0].x, p.trail[0].y);
-            for (let t = 1; t < p.trail.length; t++) {
-              ctx.lineTo(p.trail[t].x, p.trail[t].y);
+            ctx.moveTo(p.tx[startSlot], p.ty[startSlot]);
+            for (let t = 1; t < p.tLen; t++) {
+              const slot = (startSlot + t) % 6;
+              ctx.lineTo(p.tx[slot], p.ty[slot]);
             }
             ctx.strokeStyle = p.color;
             ctx.globalAlpha = alpha * 0.75;
@@ -948,32 +1137,117 @@
             ctx.stroke();
           }
 
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle = p.color;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, Math.max(0.8, p.size * (1 - progress * 0.45)), 0, Math.PI * 2);
-          ctx.fill();
+          const sprite = sparkSprites.get(p.color) || whiteSpark;
+          if (sprite) {
+            const rSize = Math.max(1.6, p.size * 2 * (1 - progress * 0.45));
+            ctx.globalAlpha = alpha;
+            ctx.drawImage(sprite, p.x - rSize * 0.5, p.y - rSize * 0.5, rSize, rSize);
+          }
         }
 
-        ctx.restore();
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
       }
 
       // =========================================================================
-      // Main Animation Loop
+      // Main Animation Loop (Strict 30 FPS Cap + Auto-Pause)
       // =========================================================================
+      function hasFireworksOrShedWork() {
+        return (
+          state.fireworksActive ||
+          rockets.length > 0 ||
+          sparks.length > 0 ||
+          flashes.length > 0 ||
+          shedParticles.length > 0
+        );
+      }
+
+      function hasActiveWork() {
+        return state.effectiveEffect !== 'none' || hasFireworksOrShedWork();
+      }
+
+      function isPaused() {
+        return isInteractionPaused || isSystemPaused || document.hidden;
+      }
+
+      function clearCanvasOnce() {
+        if (!canvasIsClean) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.clearRect(0, 0, width, height);
+          canvasIsClean = true;
+        }
+      }
+
+      function cancelScheduledFrame() {
+        if (frameTimerId !== null) {
+          clearTimeout(frameTimerId);
+          frameTimerId = null;
+        }
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      function scheduleNextFrame(frameStartMs) {
+        if (isPaused() || !hasActiveWork()) return;
+        if (isScreenOccluded && !hasFireworksOrShedWork()) return;
+
+        if (targetFps <= 30) {
+          const spent = performance.now() - frameStartMs;
+          const delay = Math.max(0, frameIntervalMs - spent - 3);
+          if (delay >= 4) {
+            frameTimerId = setTimeout(() => {
+              frameTimerId = null;
+              if (!isPaused() && hasActiveWork() && (!isScreenOccluded || hasFireworksOrShedWork())) {
+                rafId = requestAnimationFrame(updateAndRender);
+              }
+            }, delay);
+            return;
+          }
+        }
+        rafId = requestAnimationFrame(updateAndRender);
+      }
+
       function updateAndRender(nowMs) {
-        if (!lastFrameTime) lastFrameTime = nowMs;
-        const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameTime) / 1000));
+        rafId = null;
+
+        if (isPaused()) {
+          lastFrameTime = 0;
+          return;
+        }
+
+        if (isScreenOccluded && !hasFireworksOrShedWork()) {
+          lastFrameTime = 0;
+          clearCanvasOnce();
+          return;
+        }
+
+        // Hard deltaTime FPS cap guard (never exceeds targetFps even on 144/240Hz monitors)
+        if (lastFrameTime > 0 && (nowMs - lastFrameTime) < frameIntervalMs - 1.5) {
+          scheduleNextFrame(lastFrameTime);
+          return;
+        }
+
+        const dt = lastFrameTime > 0
+          ? Math.min(0.08, Math.max(0.001, (nowMs - lastFrameTime) / 1000))
+          : (1 / targetFps);
         lastFrameTime = nowMs;
         elapsedSec += dt;
         frameCounter++;
 
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalCompositeOperation = 'source-over';
         ctx.clearRect(0, 0, width, height);
+        canvasIsClean = false;
 
         const wind = Math.sin(elapsedSec * 0.26) * 20 + Math.sin(elapsedSec * 0.71) * 7;
 
         // 1. Update & draw falling snow OR autumn leaves
-        if (state.effectiveEffect === 'snow') {
+        if (state.effectiveEffect === 'snow' && !isScreenOccluded) {
+          let transformDirty = false;
           for (let i = 0; i < snowflakes.length; i++) {
             const f = snowflakes[i];
             const prevY = f.y;
@@ -1017,27 +1291,32 @@
             }
 
             if (landed || f.y > height + 20) {
-              const fresh = spawnSnowflake(false);
-              snowflakes[i] = fresh;
+              resetSnowflake(f, false);
               continue;
             }
 
             const sprite = snowSprites[f.spriteIndex] || snowSprites[0];
-            const drawSize = f.radius * 2.4;
             ctx.globalAlpha = f.alpha;
             if (f.spriteIndex === 3) {
-              ctx.save();
-              ctx.translate(f.x, f.y);
-              ctx.rotate(f.rot);
-              ctx.drawImage(sprite, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
-              ctx.restore();
+              const cos = Math.cos(f.rot);
+              const sin = Math.sin(f.rot);
+              ctx.setTransform(cos, sin, -sin, cos, f.x, f.y);
+              ctx.drawImage(sprite, -f.halfDraw, -f.halfDraw, f.drawSize, f.drawSize);
+              transformDirty = true;
             } else {
-              ctx.drawImage(sprite, f.x - drawSize * 0.5, f.y - drawSize * 0.5, drawSize, drawSize);
+              if (transformDirty) {
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                transformDirty = false;
+              }
+              ctx.drawImage(sprite, f.x - f.halfDraw, f.y - f.halfDraw, f.drawSize, f.drawSize);
             }
           }
-          ctx.globalAlpha = 1;
+          if (transformDirty) {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+          }
 
-          // Update & draw shed snow clumps
+          // Update & draw shed snow clumps using pre-rendered soft snow sprite (zero arc())
+          const clumpSprite = snowSprites[0];
           for (let i = shedParticles.length - 1; i >= 0; i--) {
             const sp = shedParticles[i];
             sp.life += dt;
@@ -1048,19 +1327,17 @@
             sp.vy += 260 * dt;
             sp.x += (sp.vx + wind * 0.25) * dt;
             sp.y += sp.vy * dt;
-            const a = sp.alpha * Math.max(0, 1 - sp.life / sp.maxLife);
-            ctx.globalAlpha = a;
-            ctx.fillStyle = '#f0f8ff';
-            ctx.beginPath();
-            ctx.arc(sp.x, sp.y, sp.radius, 0, Math.PI * 2);
-            ctx.fill();
+            const d = sp.radius * 2.4;
+            ctx.globalAlpha = sp.alpha * Math.max(0, 1 - sp.life / sp.maxLife);
+            ctx.drawImage(clumpSprite, sp.x - d * 0.5, sp.y - d * 0.5, d, d);
           }
           ctx.globalAlpha = 1;
 
-          if (frameCounter % 4 === 0) {
+          if (frameCounter % 3 === 0) {
             relaxDrifts();
           }
-        } else if (state.effectiveEffect === 'leaves') {
+        } else if (state.effectiveEffect === 'leaves' && !isScreenOccluded) {
+          const dampBias = Math.pow(0.92, dt * 60);
           for (let i = 0; i < leaves.length; i++) {
             const lf = leaves[i];
 
@@ -1074,7 +1351,7 @@
                 break;
               }
             }
-            lf.vxBias *= Math.pow(0.92, dt * 60);
+            lf.vxBias *= dampBias;
 
             const vx = wind * 1.15 + lf.vxBias + Math.sin(elapsedSec * lf.swayFreq + lf.phase) * lf.swayAmp;
             const vy = lf.speedY + Math.cos(elapsedSec * lf.swayFreq * 1.8 + lf.phase) * 14;
@@ -1087,38 +1364,49 @@
             else if (lf.x > width + lf.size) lf.x = -lf.size;
 
             if (lf.y > height + lf.size) {
-              leaves[i] = spawnLeaf(false);
+              resetLeaf(lf, false);
               continue;
             }
 
             const sprite = leafSprites[lf.spriteIndex] || leafSprites[0];
+            const cos = Math.cos(lf.rot);
+            const sin = Math.sin(lf.rot);
             const flipScale = 0.35 + Math.abs(Math.cos(lf.tiltPhase)) * 0.65;
-            ctx.save();
             ctx.globalAlpha = lf.alpha;
-            ctx.translate(lf.x, lf.y);
-            ctx.rotate(lf.rot);
-            ctx.scale(1, flipScale);
-            ctx.drawImage(sprite, -lf.size * 0.5, -lf.size * 0.5, lf.size, lf.size);
-            ctx.restore();
+            ctx.setTransform(cos, sin, -sin * flipScale, cos * flipScale, lf.x, lf.y);
+            ctx.drawImage(sprite, -lf.halfSize, -lf.halfSize, lf.size, lf.size);
           }
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.globalAlpha = 1;
         }
 
-        // 2. Back-to-front Z-order window cutout + snowdrift pass
-        //    Guarantees zero particles inside ANY window (even overlapping windows!)
-        //    AND properly occludes lower windows' snowdrifts behind higher-Z windows!
-        if (windows.length > 0 && (state.effectiveEffect === 'snow' || state.effectiveEffect === 'leaves')) {
+        // 2. Back-to-front Z-order window cutout + cached snowdrift blit pass
+        //    Minimizes composite mode switches and avoids per-window ctx.save/restore
+        if (!isScreenOccluded && windows.length > 0 && (state.effectiveEffect === 'snow' || state.effectiveEffect === 'leaves')) {
+          const isSnow = state.effectiveEffect === 'snow';
+          let currentOp = 'source-over';
+          ctx.fillStyle = '#000';
+
           for (let i = windows.length - 1; i >= 0; i--) {
             const w = windows[i];
-            ctx.save();
-            ctx.globalCompositeOperation = 'destination-out';
-            ctx.fillStyle = '#000';
-            ctx.fillRect(w.left, w.top, w.right - w.left, w.bottom - w.top);
-            ctx.restore();
-
-            if (state.effectiveEffect === 'snow') {
-              drawWindowSnowdrift(w);
+            if (currentOp !== 'destination-out') {
+              ctx.globalCompositeOperation = 'destination-out';
+              currentOp = 'destination-out';
             }
+            ctx.fillRect(w.left, w.top, w.right - w.left, w.bottom - w.top);
+
+            if (isSnow && w.top >= 4) {
+              const drift = driftsByHwnd.get(w.hwnd);
+              if (drift && drift.hasSnow) {
+                ctx.globalCompositeOperation = 'source-over';
+                currentOp = 'source-over';
+                drawWindowSnowdrift(w, drift);
+              }
+            }
+          }
+
+          if (currentOp !== 'source-over') {
+            ctx.globalCompositeOperation = 'source-over';
           }
         }
 
@@ -1129,49 +1417,50 @@
         }
 
         // Keep running only while something is active or fading out
-        const hasWork =
-          state.effectiveEffect !== 'none' ||
-          state.fireworksActive ||
-          rockets.length > 0 ||
-          sparks.length > 0 ||
-          flashes.length > 0 ||
-          shedParticles.length > 0;
-
-        if (hasWork) {
-          rafId = requestAnimationFrame(updateAndRender);
+        if (hasActiveWork() && (!isScreenOccluded || hasFireworksOrShedWork())) {
+          scheduleNextFrame(nowMs);
         } else {
-          rafId = null;
           lastFrameTime = 0;
-          ctx.clearRect(0, 0, width, height);
+          clearCanvasOnce();
         }
       }
 
       function ensureLoopRunning() {
-        if (!rafId) {
+        if (isPaused() || !hasActiveWork()) return;
+        if (isScreenOccluded && !hasFireworksOrShedWork()) return;
+        if (rafId === null && frameTimerId === null) {
           lastFrameTime = 0;
           rafId = requestAnimationFrame(updateAndRender);
         }
       }
 
       function stopLoopImmediate() {
-        if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
+        cancelScheduledFrame();
         lastFrameTime = 0;
         rockets.length = 0;
         sparks.length = 0;
         flashes.length = 0;
         shedParticles.length = 0;
-        ctx.clearRect(0, 0, width, height);
+        clearCanvasOnce();
         suspendAudio();
       }
+
+      // Pause immediately whenever Chromium marks the overlay document hidden
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          cancelScheduledFrame();
+          lastFrameTime = 0;
+        } else if (!isPaused() && hasActiveWork() && (!isScreenOccluded || hasFireworksOrShedWork())) {
+          ensureLoopRunning();
+        }
+      });
 
       // =========================================================================
       // IPC Wiring
       // =========================================================================
       createSnowSprites();
       createLeafSprites();
+      createFireworkSprites();
       resizeCanvas();
 
       requestAnimationFrame(() => {
@@ -1188,6 +1477,13 @@
             state.maxSnowHeightPx = Math.max(8, Math.min(38, next.maxSnowHeightPx));
             clampAllDrifts();
           }
+          if (typeof next.targetFps === 'number' && VALID_FPS_VALUES.has(next.targetFps) && next.targetFps !== targetFps) {
+            targetFps = next.targetFps;
+            frameIntervalMs = 1000 / targetFps;
+            state.targetFps = targetFps;
+            lastFrameTime = 0;
+            cancelScheduledFrame();
+          }
           if (typeof next.fireworksVolume === 'number') {
             state.fireworksVolume = next.fireworksVolume;
             if (masterGain && audioCtx) {
@@ -1199,7 +1495,7 @@
           }
 
           if (prevEffect === 'snow' && state.effectiveEffect !== 'snow') {
-            driftsByHwnd.clear();
+            clearAllDriftsMap();
             shedParticles.length = 0;
           }
 
@@ -1216,8 +1512,11 @@
           }
 
           syncParticleCounts();
-          if (state.effectiveEffect !== 'none' || state.fireworksActive) {
+          if (hasActiveWork()) {
             ensureLoopRunning();
+          } else {
+            cancelScheduledFrame();
+            clearCanvasOnce();
           }
         });
 
@@ -1235,7 +1534,11 @@
                 shedDriftToParticles(drift);
                 drift.bins.fill(0);
                 drift.hasSnow = false;
+                disposeDriftCache(drift);
               }
+            }
+            if (shedParticles.length > 0) {
+              ensureLoopRunning();
             }
           } else if (action.type === 'start-fireworks') {
             state.fireworksActive = true;
@@ -1253,6 +1556,25 @@
             suspendAudio();
           } else if (action.type === 'pause') {
             stopLoopImmediate();
+          } else if (action.type === 'pause-interaction') {
+            isInteractionPaused = true;
+            cancelScheduledFrame();
+            lastFrameTime = 0;
+            clearCanvasOnce();
+          } else if (action.type === 'resume-interaction') {
+            isInteractionPaused = false;
+            lastFrameTime = 0;
+            ensureLoopRunning();
+          } else if (action.type === 'pause-system') {
+            isSystemPaused = true;
+            cancelScheduledFrame();
+            lastFrameTime = 0;
+            clearCanvasOnce();
+            suspendAudio();
+          } else if (action.type === 'resume-system') {
+            isSystemPaused = false;
+            lastFrameTime = 0;
+            ensureLoopRunning();
           }
         });
       }

@@ -372,10 +372,10 @@ export default function Conveyors() {
         <button 
           type="button"
           onClick={() => navigate('/')} 
-          className="group p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-orange-400/60 dark:hover:border-orange-500/50 shadow-xs hover:shadow-sm active:scale-95 transition-all cursor-pointer"
+          className="group p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-orange-400/60 dark:hover:border-orange-500/50 shadow-xs hover:shadow-sm active:scale-95 transition-[background-color,border-color,box-shadow,transform] cursor-pointer"
           title={t('back', 'Назад')}
         >
-          <ArrowLeft className="w-6 h-6 text-slate-700 dark:text-slate-300 group-hover:text-orange-500 dark:group-hover:text-orange-400 group-hover:-translate-x-1 transition-all duration-200" />
+          <ArrowLeft className="w-6 h-6 text-slate-700 dark:text-slate-300 group-hover:text-orange-500 dark:group-hover:text-orange-400 group-hover:-translate-x-1 transition-[color,transform] duration-200" />
         </button>
         <div className="flex items-center gap-3">
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
@@ -383,7 +383,7 @@ export default function Conveyors() {
           </h1>
           <div className="group relative">
             <div className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-xs font-bold cursor-default text-slate-600 dark:text-slate-300">?</div>
-            <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-64 p-3 bg-slate-800 text-slate-100 text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50">
+            <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-64 p-3 bg-slate-800 text-slate-100 text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-opacity z-50">
               {t('convJsonHint')}
               <div className="absolute top-1/2 -left-1 -translate-y-1/2 w-2 h-2 bg-slate-800 rotate-45"></div>
             </div>
@@ -560,7 +560,7 @@ export default function Conveyors() {
                               ref={provided.innerRef}
                               {...provided.draggableProps}
                               {...provided.dragHandleProps}
-                              className={`p-3 rounded-xl border transition-all group flex flex-col sm:flex-row gap-3 bg-white dark:bg-slate-900/50 ${
+                              className={`p-3 rounded-xl border transition-[border-color,box-shadow,transform] group flex flex-col sm:flex-row gap-3 bg-white dark:bg-slate-900/50 ${
                                 snapshot.isDragging ? 'border-orange-500 shadow-xl scale-[1.02] z-50 relative' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
                               }`}
                               style={provided.draggableProps.style}
@@ -670,14 +670,14 @@ export default function Conveyors() {
 
       {/* Category Manager Modal */}
       {isCatManagerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => setIsCatManagerOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/75 animate-in fade-in duration-200" onClick={() => setIsCatManagerOpen(false)}>
           <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-slate-900 dark:text-white text-lg">{t('convCatSettingsTitle')}</h3>
                 <div className="group relative">
                   <div className="w-4 h-4 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-[10px] font-bold cursor-default text-slate-600 dark:text-slate-300">?</div>
-                  <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-48 p-2 bg-slate-800 text-slate-100 text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 text-center">
+                  <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-48 p-2 bg-slate-800 text-slate-100 text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-opacity z-50 text-center">
                     {t('convCatSafeDelete')}
                     <div className="absolute top-1/2 -left-1 -translate-y-1/2 w-2 h-2 bg-slate-800 rotate-45"></div>
                   </div>
@@ -714,7 +714,7 @@ export default function Conveyors() {
                           <div 
                             ref={provided.innerRef}
                             {...provided.draggableProps}
-                            className={`flex items-center gap-3 p-2 rounded-lg border transition-all duration-300 ${highlightedCatId === cat.id ? 'border-orange-500 shadow-[0_0_10px_rgba(249,115,22,0.5)] bg-orange-50 dark:bg-orange-900/20' : (snapshot.isDragging ? 'border-orange-500 scale-[1.02] shadow-xl z-50 bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800')}`}
+                            className={`flex items-center gap-3 p-2 rounded-lg border transition-[border-color,background-color,box-shadow,transform] duration-300 ${highlightedCatId === cat.id ? 'border-orange-500 shadow-[0_0_10px_rgba(249,115,22,0.5)] bg-orange-50 dark:bg-orange-900/20' : (snapshot.isDragging ? 'border-orange-500 scale-[1.02] shadow-xl z-50 bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800')}`}
                             style={provided.draggableProps.style}
                           >
                             <div 
@@ -808,7 +808,7 @@ export default function Conveyors() {
 
       {/* Restore Defaults Modal */}
       {isRestoreModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => setIsRestoreModalOpen(false)}>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 animate-in fade-in duration-200" onClick={() => setIsRestoreModalOpen(false)}>
           <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 p-6" onClick={e => e.stopPropagation()}>
             <h3 className="font-bold text-slate-900 dark:text-white text-lg mb-2">{t('convRestoreTitle')}</h3>
             <p className="text-slate-500 dark:text-slate-400 text-sm mb-6">
@@ -862,7 +862,7 @@ export default function Conveyors() {
       
       {/* Share Modal */}
       {isShareModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => setIsShareModalOpen(false)}>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 animate-in fade-in duration-200" onClick={() => setIsShareModalOpen(false)}>
           <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 p-6" onClick={e => e.stopPropagation()}>
             <h3 className="font-bold text-slate-900 dark:text-white text-lg mb-2">{t('convShareTitle', 'Ваш код для обмена')}</h3>
             <p className="text-slate-500 dark:text-slate-400 text-sm mb-4">
@@ -892,7 +892,7 @@ export default function Conveyors() {
 
       {/* Import Modal */}
       {isImportModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => setIsImportModalOpen(false)}>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 animate-in fade-in duration-200" onClick={() => setIsImportModalOpen(false)}>
           <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 p-6" onClick={e => e.stopPropagation()}>
             <h3 className="font-bold text-slate-900 dark:text-white text-lg mb-2">{t('convImportTitle', 'Импорт шаблонов')}</h3>
             <p className="text-slate-500 dark:text-slate-400 text-sm mb-4">

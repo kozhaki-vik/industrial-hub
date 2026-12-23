@@ -174,7 +174,7 @@ export default function GeneralTab() {
           <button
             type="button"
             onClick={() => setShowSetupWizard(true)}
-            className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-all shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
+            className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
             <span>{t('clan_wizard_btn') || 'Мастер настройки'}</span>
@@ -195,7 +195,7 @@ export default function GeneralTab() {
           <button
             type="button"
             onClick={handleUnlink}
-            className="w-full py-2 px-3 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold transition-all shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
+            className="w-full py-2 px-3 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
           >
             <Unlink className="w-3.5 h-3.5 shrink-0" />
             <span>{t('clan_unlink_btn') || 'Отвязать...'}</span>
@@ -216,7 +216,7 @@ export default function GeneralTab() {
           <button
             type="button"
             onClick={() => setShowResetModal(true)}
-            className="w-full py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold transition-all shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
+            className="w-full py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>{t('clan_reset_btn') || 'Сбросить...'}</span>
