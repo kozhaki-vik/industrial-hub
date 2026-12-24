@@ -172,13 +172,15 @@ export function normalizeCatalogPayload(payload) {
   };
 }
 
-export async function fetchCloudConveyorCatalog({ timeoutMs = 8000 } = {}) {
+export async function fetchCloudConveyorCatalog({ timeoutMs = 8000, bypassCache = false } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const url = bypassCache ? `${CONVEYOR_CATALOG_URL}?t=${Date.now()}` : CONVEYOR_CATALOG_URL;
   try {
-    const res = await fetch(CONVEYOR_CATALOG_URL, {
+    const res = await fetch(url, {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      ...(bypassCache ? { cache: 'no-store' } : {}),
       signal: controller.signal,
     });
     if (!res.ok) return null;

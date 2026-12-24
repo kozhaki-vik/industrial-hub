@@ -505,8 +505,11 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
     return () => window.removeEventListener('paste', handlePaste);
   }, [maxLimit]);
 
+  const MAX_TITLE_LENGTH = 80;
+
   const handleSave = () => {
-    if (!title.trim()) {
+    const trimmedTitle = title.trim().slice(0, MAX_TITLE_LENGTH);
+    if (!trimmedTitle) {
       setErrorMsg(t('convNameEmpty') || "Name cannot be empty");
       setHighlightTitleError(true);
       if (titleInputRef.current) {
@@ -556,9 +559,9 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
 
     const savedTemplate = {
       id: initialData?.id || `tpl_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      title: !isEn && !isUa ? title.trim() : (initialData?.title || title.trim()),
-      titleEn: isEn ? title.trim() : initialData?.titleEn,
-      titleUa: isUa ? title.trim() : initialData?.titleUa,
+      title: !isEn && !isUa ? trimmedTitle : (initialData?.title || trimmedTitle),
+      titleEn: isEn ? trimmedTitle : initialData?.titleEn,
+      titleUa: isUa ? trimmedTitle : initialData?.titleUa,
       categoryId: categoryId,
       items: cleanedItems,
       isFavorite: initialData?.isFavorite || false,
@@ -631,14 +634,23 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">{t('convEditorTitle')}</h2>
               <InfoTooltip text={t('convEditorHintText')} position="bottom" />
             </div>
-            <input 
-              ref={titleInputRef}
-              type="text" 
-              className={`px-3 py-2 bg-white dark:bg-slate-900 border rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none w-56 transition-[border-color,background-color,box-shadow] duration-300 ${highlightTitleError ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.5)] bg-red-50 dark:bg-red-900/20' : 'border-slate-300 dark:border-slate-700 focus:border-orange-500 focus:ring-1 focus:ring-orange-500'}`}
-              placeholder={t('convTitlePlaceholder')} 
-              value={title} 
-              onChange={e => setTitle(e.target.value)} 
-            />
+            <div className="relative flex items-center">
+              <input 
+                ref={titleInputRef}
+                type="text" 
+                maxLength={MAX_TITLE_LENGTH}
+                title={t('conv_title_max_hint', 'Максимум 80 символов')}
+                className={`pl-3 pr-12 py-2 bg-white dark:bg-slate-900 border rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none w-56 transition-[border-color,background-color,box-shadow] duration-300 ${highlightTitleError ? 'border-red-500 shadow-[0_0_10px_rgba(239,68,68,0.5)] bg-red-50 dark:bg-red-900/20' : 'border-slate-300 dark:border-slate-700 focus:border-orange-500 focus:ring-1 focus:ring-orange-500'}`}
+                placeholder={t('convTitlePlaceholder')} 
+                value={title} 
+                onChange={e => setTitle(e.target.value.slice(0, MAX_TITLE_LENGTH))} 
+              />
+              {title.length > 0 && (
+                <span className={`absolute right-2.5 text-[10px] font-medium pointer-events-none select-none ${title.length >= 70 ? 'text-orange-500' : 'text-slate-400'}`}>
+                  {title.length}/{MAX_TITLE_LENGTH}
+                </span>
+              )}
+            </div>
             <select 
               className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-orange-500 w-44 cursor-pointer"
               value={categoryId} 

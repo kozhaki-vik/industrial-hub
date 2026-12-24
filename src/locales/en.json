@@ -3249,5 +3249,7 @@
   "conv_add_short": "Add",
   "conv_remove_short": "Remove",
   "conv_refresh_catalog": "Refresh shared catalog",
-  "conv_share_empty": "No templates in Personal to share"
+  "conv_share_empty": "No templates in Personal to share",
+  "conv_community_tooltip": "Community template",
+  "conv_title_max_hint": "Maximum 80 characters"
 }

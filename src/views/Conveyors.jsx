@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '../contexts/NotificationContext';
 import { useAccount } from '../contexts/AccountContext';
-import { ArrowLeft, Copy, Trash2, Plus, Minus, Settings, PlusCircle, Check, X, Share2, DownloadCloud, AlertCircle, User, Globe, Bookmark, BadgeCheck } from 'lucide-react';
+import { ArrowLeft, Copy, Trash2, Plus, Minus, Settings, PlusCircle, Check, X, Share2, DownloadCloud, AlertCircle, User, Globe, Bookmark, BadgeCheck, Users } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { useNavigate } from 'react-router-dom';
 import { getConfigKey, setConfigKey, subscribeConfig } from '../services/store';
@@ -14,7 +14,8 @@ import { itemsByShortname } from '../data/itemsDB';
 import { defaultConveyors, defaultCategories, CONVEYOR_CATALOG_VERSION, CONVEYOR_CATALOG_UPDATED_AT } from '../data/defaultConveyors';
 import { CONVEYOR_VIEW_TABS, normalizeCatalogPayload, fetchCloudConveyorCatalog, getLocalizedCategoryLabel } from '../data/conveyorPresets';
 import { getRustCategoryLabel, mapSidebarCategoryToRustKey } from '../data/rustCategories';
-import { submitConveyorTemplateTelemetry } from '../utils/conveyorTelemetry';
+import { submitConveyorTemplateTelemetry, submitPersonalConveyorsBatch } from '../utils/conveyorTelemetry';
+import { stripDeveloperPreinstalledTemplates } from '../utils/conveyorSync';
 import RustCategoryIcon from '../components/RustCategoryIcon';
 
 const defaultCatKeys = {
@@ -209,6 +210,36 @@ export default function Conveyors() {
   const [highlightedCatId, setHighlightedCatId] = useState(null);
   const catListRef = React.useRef(null);
   const templatesScrollRef = React.useRef(null);
+  const lastCatalogRefreshRef = React.useRef(0);
+  const catalogRefreshTimerRef = React.useRef(null);
+
+  const refreshCloudCatalog = useCallback((bypassCache = false) => {
+    fetchCloudConveyorCatalog({ bypassCache })
+      .then((cloudPayload) => {
+        if (!cloudPayload) return;
+        const normalized = normalizeCatalogPayload(cloudPayload);
+        if (
+          normalized &&
+          Array.isArray(normalized.templates) &&
+          normalized.templates.length > 0 &&
+          isUpdatedAtAtLeast(normalized.updatedAt, CONVEYOR_CATALOG_UPDATED_AT)
+        ) {
+          setSharedCatalog(normalized);
+          setConfigKey('sharedConveyorCatalogCache', normalized);
+          lastCatalogRefreshRef.current = Date.now();
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const onCatalogUpdated = () => refreshCloudCatalog(true);
+    window.addEventListener('conveyor-catalog-updated', onCatalogUpdated);
+    return () => {
+      window.removeEventListener('conveyor-catalog-updated', onCatalogUpdated);
+      if (catalogRefreshTimerRef.current) clearTimeout(catalogRefreshTimerRef.current);
+    };
+  }, [refreshCloudCatalog]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -299,7 +330,19 @@ export default function Conveyors() {
 
     // Load Personal templates (DO NOT auto-inject defaultConveyors into Personal!)
     const rawTemplates = readKey('conveyorTemplates');
-    const { templates: migratedTemplates, changed: templatesChanged } = migratePersonalTemplates(rawTemplates);
+    const preinstalledCleaned = Boolean(readKey('conveyorPreinstalledCleanedV1'));
+    let { templates: migratedTemplates, changed: templatesChanged } = migratePersonalTemplates(rawTemplates);
+
+    // One-time cleanup of untouched developer-preinstalled templates (keeps user-created/edited)
+    if (!preinstalledCleaned) {
+      const stripRes = stripDeveloperPreinstalledTemplates(migratedTemplates);
+      if (stripRes.changed) {
+        migratedTemplates = stripRes.templates;
+        templatesChanged = true;
+      }
+      setConfigKey('conveyorPreinstalledCleanedV1', true);
+    }
+
     if (templatesChanged) {
       setConfigKey('conveyorTemplates', migratedTemplates);
     }
@@ -329,22 +372,20 @@ export default function Conveyors() {
     setIsLoadingInitial(false);
 
     // Non-blocking cloud catalog refresh
-    fetchCloudConveyorCatalog()
-      .then((cloudPayload) => {
-        if (!cloudPayload) return;
-        const normalized = normalizeCatalogPayload(cloudPayload);
-        if (
-          normalized &&
-          Array.isArray(normalized.templates) &&
-          normalized.templates.length > 0 &&
-          isUpdatedAtAtLeast(normalized.updatedAt, CONVEYOR_CATALOG_UPDATED_AT)
-        ) {
-          setSharedCatalog(normalized);
-          setConfigKey('sharedConveyorCatalogCache', normalized);
-        }
-      })
-      .catch(() => {});
-  }, []);
+    refreshCloudCatalog(false);
+
+    // Non-blocking anonymous submission of user-created personal templates to Shared moderation queue
+    if (migratedTemplates.length > 0) {
+      submitPersonalConveyorsBatch(migratedTemplates, migratedCategories, getCategoryLabel)
+        .then((res) => {
+          if (res && res.anyQueued) {
+            if (catalogRefreshTimerRef.current) clearTimeout(catalogRefreshTimerRef.current);
+            catalogRefreshTimerRef.current = setTimeout(() => refreshCloudCatalog(true), 3500);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [getCategoryLabel, refreshCloudCatalog]);
 
   useEffect(() => {
     loadData();
@@ -432,6 +473,9 @@ export default function Conveyors() {
     const nextTab = tabId === 'personal' ? 'personal' : 'shared';
     setActiveViewTab(nextTab);
     setConfigKey('activeConveyorTab', nextTab);
+    if (nextTab === 'shared' && Date.now() - lastCatalogRefreshRef.current > 30000) {
+      refreshCloudCatalog(false);
+    }
   };
 
   const handleSaveConveyor = (conveyorData) => {
@@ -472,7 +516,16 @@ export default function Conveyors() {
     scheduleCloudPush(updatedConveyors, nextCategories);
 
     const catObj = nextCategories.find((c) => c.id === cleanConveyor.categoryId);
-    submitConveyorTemplateTelemetry(cleanConveyor, catObj ? getCategoryLabel(catObj) : '');
+    submitConveyorTemplateTelemetry(
+      cleanConveyor,
+      catObj ? getCategoryLabel(catObj) : '',
+      cleanConveyor.categoryId
+    ).then((res) => {
+      if (res && res.status === 'queued') {
+        if (catalogRefreshTimerRef.current) clearTimeout(catalogRefreshTimerRef.current);
+        catalogRefreshTimerRef.current = setTimeout(() => refreshCloudCatalog(true), 3500);
+      }
+    }).catch(() => {});
 
     setIsEditing(false);
     setActiveViewTab('personal');
@@ -620,7 +673,7 @@ export default function Conveyors() {
       );
       setConveyors(updatedConveyors);
       setConfigKey('conveyorTemplates', updatedConveyors);
-      scheduleCloudPush(updatedConveyors, customCategories);
+      // Do NOT mark dirty/push to cloud solely for incrementing local copyCount
     } catch (err) {
       console.error('Copy failed', err);
     }
@@ -1118,14 +1171,21 @@ export default function Conveyors() {
                             <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100 truncate">
                               {getConveyorTitle(tpl)}
                             </h3>
-                            {tpl.isOfficial && (
+                            {tpl.isOfficial ? (
                               <span
                                 title={t('conv_official_dev_tooltip', 'Стандартный шаблон от разработчика (закреплён в рекомендациях)')}
                                 className="inline-flex items-center flex-shrink-0 cursor-default"
                               >
                                 <BadgeCheck className="w-5 h-5 text-white dark:text-slate-950 fill-sky-500" />
                               </span>
-                            )}
+                            ) : tpl.authorType === 'community' ? (
+                              <span
+                                title={t('conv_community_tooltip', 'Шаблон от сообщества')}
+                                className="inline-flex items-center flex-shrink-0 cursor-default text-emerald-500 dark:text-emerald-400"
+                              >
+                                <Users className="w-4 h-4" />
+                              </span>
+                            ) : null}
                           </div>
 
                           {renderTemplateItemsGrid(tpl)}

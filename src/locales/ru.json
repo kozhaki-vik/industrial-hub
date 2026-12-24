@@ -3249,5 +3249,7 @@
   "conv_add_short": "Добавить",
   "conv_remove_short": "Убрать",
   "conv_refresh_catalog": "Обновить общий каталог",
-  "conv_share_empty": "В «Личных» нет шаблонов для экспорта"
+  "conv_share_empty": "В «Личных» нет шаблонов для экспорта",
+  "conv_community_tooltip": "Шаблон от сообщества",
+  "conv_title_max_hint": "Максимум 80 символов"
 }

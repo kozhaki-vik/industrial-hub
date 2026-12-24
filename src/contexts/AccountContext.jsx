@@ -6,6 +6,7 @@ import { getConfigKey, setConfigKey } from '../services/store';
 import {
   normalizeConveyorTemplates,
   normalizeConveyorCategories,
+  stripDeveloperPreinstalledTemplates,
   isConveyorDataEqual,
   hasMeaningfulConveyorData,
   mergeConveyorData
@@ -68,12 +69,24 @@ export function AccountProvider({ children }) {
   }, [pendingMerge]);
 
   const readLocalConveyors = useCallback(async () => {
-    const [rawTpls, rawCats] = await Promise.all([
+    const [rawTpls, rawCats, preinstalledCleaned] = await Promise.all([
       readStoreValue('conveyorTemplates'),
-      readStoreValue('conveyorCategories')
+      readStoreValue('conveyorCategories'),
+      readStoreValue('conveyorPreinstalledCleanedV1')
     ]);
-    const templates = Array.isArray(rawTpls) ? rawTpls : [];
+    let templates = Array.isArray(rawTpls) ? rawTpls : [];
     const categories = Array.isArray(rawCats) ? rawCats : [];
+
+    // One-time cleanup of untouched developer-preinstalled templates from older versions
+    if (!preinstalledCleaned) {
+      const { templates: cleaned, changed } = stripDeveloperPreinstalledTemplates(templates);
+      templates = cleaned;
+      if (changed) {
+        setConfigKey('conveyorTemplates', cleaned);
+      }
+      setConfigKey('conveyorPreinstalledCleanedV1', true);
+    }
+
     return { templates, categories };
   }, []);
 
@@ -131,15 +144,10 @@ export function AccountProvider({ children }) {
     }
   }, []);
 
-  // Silent reconciliation on app startup and background refresh (never opens popups!)
+  // Silent seamless reconciliation on app startup, focus, and background refresh (never opens popups!)
   const reconcileOnStartup = useCallback(async (loggedInUser, { silent = true } = {}) => {
     if (!loggedInUser || !window.electronAPI?.account?.getCloudConveyors) return;
     const syncedUserId = await readStoreValue('accountSyncedUserId');
-    if (syncedUserId !== loggedInUser.id) {
-      setSyncStatus('idle');
-      return;
-    }
-
     const storedLastSync = await readStoreValue('accountLastSyncedAt');
     const isDirty = Boolean(await readStoreValue('accountConveyorsDirty'));
     if (storedLastSync) setLastSyncedAt(storedLastSync);
@@ -160,66 +168,120 @@ export function AccountProvider({ children }) {
       }
 
       const local = await readLocalConveyors();
-      const cloudHasData = Boolean(cloud.updatedAt) || hasMeaningfulConveyorData(cloud.templates);
+      const cloudTemplates = normalizeConveyorTemplates(cloud.templates);
+      const cloudCategories = normalizeConveyorCategories(cloud.categories);
+      const cloudHasData = hasMeaningfulConveyorData(cloudTemplates);
       const localHasData = hasMeaningfulConveyorData(local.templates);
+      const sameUser = syncedUserId === loggedInUser.id;
       const cloudChanged = Boolean(cloud.updatedAt && cloud.updatedAt !== storedLastSync);
 
-      if (!cloudHasData && localHasData) {
-        const pushRes = await window.electronAPI.account.saveCloudConveyors({
-          templates: local.templates,
-          categories: local.categories
-        });
-        if (pushRes?.success) {
-          saveSyncMeta(loggedInUser.id, pushRes.updatedAt, false);
-          setSyncStatus('synced');
-        } else {
-          const errMsg = pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации');
-          setSyncStatus('error');
-          setSyncError(errMsg);
-          addNotification(errMsg, 'error');
-        }
-        return;
-      }
-
-      if (cloudHasData && isConveyorDataEqual(local.templates, local.categories, cloud.templates, cloud.categories)) {
+      if (isConveyorDataEqual(local.templates, local.categories, cloudTemplates, cloudCategories)) {
         saveSyncMeta(loggedInUser.id, cloud.updatedAt || storedLastSync, false);
+        setPendingMerge(null);
         setSyncStatus('synced');
         return;
       }
 
-      if (!isDirty && cloudChanged && cloudHasData) {
-        const normTpls = normalizeConveyorTemplates(cloud.templates);
-        const normCats = normalizeConveyorCategories(cloud.categories);
-        writeLocalConveyors(normTpls, normCats);
-        saveSyncMeta(loggedInUser.id, cloud.updatedAt, false);
-        setSyncStatus('synced');
-        return;
-      }
-
-      if (isDirty && !cloudChanged) {
+      if (!cloudHasData && localHasData) {
+        if (sameUser && !isDirty && cloudChanged) {
+          // User cleared all templates on the website in a synced session
+          writeLocalConveyors([], cloudCategories);
+          saveSyncMeta(loggedInUser.id, cloud.updatedAt, false);
+          setPendingMerge(null);
+          setSyncStatus('synced');
+          return;
+        }
         const pushRes = await window.electronAPI.account.saveCloudConveyors({
           templates: local.templates,
           categories: local.categories
         });
         if (pushRes?.success) {
           saveSyncMeta(loggedInUser.id, pushRes.updatedAt, false);
+          setPendingMerge(null);
           setSyncStatus('synced');
         } else {
           const errMsg = pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации');
           setSyncStatus('error');
           setSyncError(errMsg);
-          addNotification(errMsg, 'error');
+          if (!silent) addNotification(errMsg, 'error');
         }
         return;
       }
 
-      if (isDirty && cloudChanged) {
-        // Both sides changed while offline — mark conflict silently without interrupting startup
-        setSyncStatus('conflict');
+      if (!localHasData && cloudHasData) {
+        if (sameUser && isDirty && !cloudChanged) {
+          // User deleted all templates locally in a synced session
+          const pushRes = await window.electronAPI.account.saveCloudConveyors({
+            templates: [],
+            categories: local.categories
+          });
+          if (pushRes?.success) {
+            saveSyncMeta(loggedInUser.id, pushRes.updatedAt, false);
+            setPendingMerge(null);
+            setSyncStatus('synced');
+          } else {
+            const errMsg = pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации');
+            setSyncStatus('error');
+            setSyncError(errMsg);
+            if (!silent) addNotification(errMsg, 'error');
+          }
+          return;
+        }
+        writeLocalConveyors(cloudTemplates, cloudCategories);
+        saveSyncMeta(loggedInUser.id, cloud.updatedAt, false);
+        setPendingMerge(null);
+        setSyncStatus('synced');
         return;
       }
 
-      setSyncStatus('synced');
+      if (sameUser && !isDirty && cloudChanged) {
+        writeLocalConveyors(cloudTemplates, cloudCategories);
+        saveSyncMeta(loggedInUser.id, cloud.updatedAt, false);
+        setPendingMerge(null);
+        setSyncStatus('synced');
+        return;
+      }
+
+      if (sameUser && isDirty && !cloudChanged) {
+        const pushRes = await window.electronAPI.account.saveCloudConveyors({
+          templates: local.templates,
+          categories: local.categories
+        });
+        if (pushRes?.success) {
+          saveSyncMeta(loggedInUser.id, pushRes.updatedAt, false);
+          setPendingMerge(null);
+          setSyncStatus('synced');
+        } else {
+          const errMsg = pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации');
+          setSyncStatus('error');
+          setSyncError(errMsg);
+          if (!silent) addNotification(errMsg, 'error');
+        }
+        return;
+      }
+
+      // First link or both sides edited while offline -> silently merge without losing data or showing modal
+      const merged = mergeConveyorData(
+        local.templates,
+        local.categories,
+        cloudTemplates,
+        cloudCategories
+      );
+      writeLocalConveyors(merged.templates, merged.categories);
+      const pushRes = await window.electronAPI.account.saveCloudConveyors({
+        templates: merged.templates,
+        categories: merged.categories
+      });
+      if (pushRes?.success) {
+        saveSyncMeta(loggedInUser.id, pushRes.updatedAt, false);
+        setPendingMerge(null);
+        setSyncStatus('synced');
+      } else {
+        const errMsg = pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации');
+        setSyncStatus('error');
+        setSyncError(errMsg);
+        if (!silent) addNotification(errMsg, 'error');
+      }
     } catch (err) {
       const errMsg = err?.message || t('conv_sync_error', 'Ошибка синхронизации');
       setSyncStatus('error');
@@ -248,7 +310,7 @@ export function AccountProvider({ children }) {
     return () => window.removeEventListener('focus', handleFocus);
   }, [syncSilently]);
 
-  // Explicit first-login / post-login sync (may open ConveyorSyncModal if local & cloud both have differing data)
+  // Silent seamless post-login sync (automatically merges without annoying conflict modal)
   const handlePostLoginSync = useCallback(async (loggedInUser) => {
     if (!loggedInUser || !window.electronAPI?.account?.getCloudConveyors) return;
     setSyncStatus('syncing');
@@ -266,58 +328,80 @@ export function AccountProvider({ children }) {
       }
 
       const local = await readLocalConveyors();
-      const cloudHasData = Boolean(cloud.updatedAt) || hasMeaningfulConveyorData(cloud.templates);
+      const cloudTemplates = normalizeConveyorTemplates(cloud.templates);
+      const cloudCategories = normalizeConveyorCategories(cloud.categories);
+      const cloudHasData = hasMeaningfulConveyorData(cloudTemplates);
       const localHasData = hasMeaningfulConveyorData(local.templates);
 
-      // Case 1: Cloud is empty -> upload local templates if present
-      if (!cloudHasData) {
-        if (localHasData) {
-          const pushRes = await window.electronAPI.account.saveCloudConveyors({
-            templates: local.templates,
-            categories: local.categories
-          });
-          if (pushRes?.success) {
-            saveSyncMeta(loggedInUser.id, pushRes.updatedAt, false);
-            setSyncStatus('synced');
-          } else {
-            const errMsg = pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации');
-            setSyncStatus('error');
-            setSyncError(errMsg);
-            addNotification(errMsg, 'error');
-          }
-        } else {
-          saveSyncMeta(loggedInUser.id, null, false);
+      // Case 1: Both empty
+      if (!cloudHasData && !localHasData) {
+        saveSyncMeta(loggedInUser.id, cloud.updatedAt || null, false);
+        setPendingMerge(null);
+        setSyncStatus('synced');
+        return;
+      }
+
+      // Case 2: Cloud is empty -> upload local templates
+      if (!cloudHasData && localHasData) {
+        const pushRes = await window.electronAPI.account.saveCloudConveyors({
+          templates: local.templates,
+          categories: local.categories
+        });
+        if (pushRes?.success) {
+          saveSyncMeta(loggedInUser.id, pushRes.updatedAt, false);
+          setPendingMerge(null);
           setSyncStatus('synced');
+        } else {
+          const errMsg = pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации');
+          setSyncStatus('error');
+          setSyncError(errMsg);
+          addNotification(errMsg, 'error');
         }
         return;
       }
 
-      // Case 2: Local is empty, cloud has data -> download cleanly
+      // Case 3: Local is empty, cloud has data -> download cleanly
       if (!localHasData && cloudHasData) {
-        const normTpls = normalizeConveyorTemplates(cloud.templates);
-        const normCats = normalizeConveyorCategories(cloud.categories);
-        writeLocalConveyors(normTpls, normCats);
+        writeLocalConveyors(cloudTemplates, cloudCategories);
         saveSyncMeta(loggedInUser.id, cloud.updatedAt, false);
+        setPendingMerge(null);
         setSyncStatus('synced');
         return;
       }
 
-      // Case 3: Both have data
-      if (isConveyorDataEqual(local.templates, local.categories, cloud.templates, cloud.categories)) {
+      // Case 4: Both have identical content
+      if (isConveyorDataEqual(local.templates, local.categories, cloudTemplates, cloudCategories)) {
         saveSyncMeta(loggedInUser.id, cloud.updatedAt, false);
+        setPendingMerge(null);
         setSyncStatus('synced');
         return;
       }
 
-      // Both differ -> let user choose safely
-      setPendingMerge({
-        localTemplates: local.templates,
-        localCategories: local.categories,
-        cloudTemplates: cloud.templates,
-        cloudCategories: cloud.categories,
-        cloudUpdatedAt: cloud.updatedAt || null
+      // Case 5: Both have differing personal templates -> silently merge without losing data
+      const merged = mergeConveyorData(
+        local.templates,
+        local.categories,
+        cloudTemplates,
+        cloudCategories
+      );
+      writeLocalConveyors(merged.templates, merged.categories);
+      const pushRes = await window.electronAPI.account.saveCloudConveyors({
+        templates: merged.templates,
+        categories: merged.categories
       });
-      setSyncStatus('conflict');
+      if (pushRes?.success) {
+        saveSyncMeta(loggedInUser.id, pushRes.updatedAt, false);
+        setPendingMerge(null);
+        setSyncStatus('synced');
+        if (merged.templates.length > local.templates.length || merged.templates.length > cloudTemplates.length) {
+          addNotification(t('conv_sync_merged_ok', 'Шаблоны успешно объединены и синхронизированы'), 'success');
+        }
+      } else {
+        const errMsg = pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации');
+        setSyncStatus('error');
+        setSyncError(errMsg);
+        addNotification(errMsg, 'error');
+      }
     } catch (err) {
       const errMsg = err?.message || t('conv_sync_error', 'Ошибка синхронизации');
       setSyncStatus('error');
@@ -571,108 +655,9 @@ export function AccountProvider({ children }) {
   const syncNow = useCallback(async () => {
     const activeUser = userRef.current;
     if (!activeUser || !window.electronAPI?.account?.getCloudConveyors) return;
-
     setSyncStatus('syncing');
-    setSyncError(null);
-
-    try {
-      const cloud = await window.electronAPI.account.getCloudConveyors();
-      if (!cloud || !cloud.success) {
-        if (cloud?.unauthorized) return;
-        setSyncStatus('error');
-        setSyncError(cloud?.error || 'Sync failed');
-        addNotification(cloud?.error || t('conv_sync_error', 'Ошибка синхронизации'), 'error');
-        return;
-      }
-
-      setIsOfflineSession(false);
-      const local = await readLocalConveyors();
-      const syncedUserId = await readStoreValue('accountSyncedUserId');
-      const storedLastSync = await readStoreValue('accountLastSyncedAt');
-      const isDirty = Boolean(await readStoreValue('accountConveyorsDirty'));
-
-      const cloudHasData = Boolean(cloud.updatedAt) || hasMeaningfulConveyorData(cloud.templates);
-      const localHasData = hasMeaningfulConveyorData(local.templates);
-
-      if (!cloudHasData && localHasData) {
-        const pushRes = await window.electronAPI.account.saveCloudConveyors({
-          templates: local.templates,
-          categories: local.categories
-        });
-        if (pushRes?.success) {
-          saveSyncMeta(activeUser.id, pushRes.updatedAt, false);
-          setSyncStatus('synced');
-        } else {
-          setSyncStatus('error');
-          setSyncError(pushRes?.error || 'Upload failed');
-          addNotification(pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации'), 'error');
-        }
-        return;
-      }
-
-      if (!localHasData && cloudHasData && !(syncedUserId === activeUser.id && isDirty)) {
-        const normTpls = normalizeConveyorTemplates(cloud.templates);
-        const normCats = normalizeConveyorCategories(cloud.categories);
-        writeLocalConveyors(normTpls, normCats);
-        saveSyncMeta(activeUser.id, cloud.updatedAt, false);
-        setSyncStatus('synced');
-        return;
-      }
-
-      if (!cloudHasData && !localHasData) {
-        saveSyncMeta(activeUser.id, null, false);
-        setSyncStatus('synced');
-        return;
-      }
-
-      if (isConveyorDataEqual(local.templates, local.categories, cloud.templates, cloud.categories)) {
-        saveSyncMeta(activeUser.id, cloud.updatedAt || storedLastSync, false);
-        setSyncStatus('synced');
-        return;
-      }
-
-      const cloudChanged = Boolean(cloud.updatedAt && cloud.updatedAt !== storedLastSync);
-
-      if (syncedUserId !== activeUser.id || (isDirty && cloudChanged)) {
-        setPendingMerge({
-          localTemplates: local.templates,
-          localCategories: local.categories,
-          cloudTemplates: cloud.templates,
-          cloudCategories: cloud.categories,
-          cloudUpdatedAt: cloud.updatedAt || null
-        });
-        setSyncStatus('conflict');
-        return;
-      }
-
-      if (!isDirty && cloudChanged) {
-        const normTpls = normalizeConveyorTemplates(cloud.templates);
-        const normCats = normalizeConveyorCategories(cloud.categories);
-        writeLocalConveyors(normTpls, normCats);
-        saveSyncMeta(activeUser.id, cloud.updatedAt, false);
-        setSyncStatus('synced');
-        return;
-      }
-
-      // Local has newer changes -> push to cloud
-      const pushRes = await window.electronAPI.account.saveCloudConveyors({
-        templates: local.templates,
-        categories: local.categories
-      });
-      if (pushRes?.success) {
-        saveSyncMeta(activeUser.id, pushRes.updatedAt, false);
-        setSyncStatus('synced');
-      } else {
-        setSyncStatus('error');
-        setSyncError(pushRes?.error || 'Upload failed');
-        addNotification(pushRes?.error || t('conv_sync_error', 'Ошибка синхронизации'), 'error');
-      }
-    } catch (err) {
-      setSyncStatus('error');
-      setSyncError(err?.message || 'Sync error');
-      addNotification(err?.message || t('conv_sync_error', 'Ошибка синхронизации'), 'error');
-    }
-  }, [addNotification, readLocalConveyors, saveSyncMeta, t, writeLocalConveyors]);
+    await reconcileOnStartup(activeUser, { silent: false });
+  }, [reconcileOnStartup]);
 
   const scheduleCloudPush = useCallback((templates, categories) => {
     const activeUser = userRef.current;
@@ -684,7 +669,9 @@ export function AccountProvider({ children }) {
     setConfigKey('accountConveyorsDirty', true);
 
     if (syncedUserId !== activeUser.id) {
-      // Do not blindly overwrite cloud before initial sync/merge
+      // Trigger silent reconciliation instead of getting stuck in dirty state
+      lastSilentSyncAtRef.current = 0;
+      syncSilently();
       return;
     }
 
@@ -712,7 +699,7 @@ export function AccountProvider({ children }) {
         addNotification(errMsg, 'error');
       }
     }, 800);
-  }, [addNotification, saveSyncMeta, t]);
+  }, [addNotification, saveSyncMeta, syncSilently, t]);
 
   const openWebCabinet = useCallback(() => {
     if (window.electronAPI?.account?.openWebCabinet) {

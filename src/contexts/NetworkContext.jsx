@@ -334,6 +334,11 @@ export const NetworkProvider = ({ children }) => {
           if (window.electronAPI?.assets?.sync) {
             window.electronAPI.assets.sync().catch(e => console.warn('Asset sync error:', e));
           }
+        } else if (data.type === 'conveyor_catalog_updated') {
+          if (import.meta.env.DEV) {
+            console.log('Real-time conveyor catalog update notification from server WebSocket');
+          }
+          window.dispatchEvent(new CustomEvent('conveyor-catalog-updated', { detail: data }));
         } else if (data.type === 'notification') {
           if (import.meta.env.DEV) {
             console.log('Received notification from server:', data);
