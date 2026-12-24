@@ -867,8 +867,8 @@ export default function Conveyors() {
           const bufVal = Number(item?.buffer ?? item?.BufferAmount ?? item?.Buffer) || 0;
           const minVal = Number(item?.min ?? item?.MinAmountInInput ?? item?.Min) || 0;
           const maxVal = Number(item?.max ?? item?.MaxAmountInOutput ?? item?.Max) || 0;
-          if (bufVal > 0) limitParts.push(`Buf: ${bufVal}`);
           if (minVal > 0) limitParts.push(`Min: ${minVal}`);
+          if (bufVal > 0) limitParts.push(`Buf: ${bufVal}`);
           if (maxVal > 0) limitParts.push(`Max: ${maxVal}`);
           const limitSuffix = limitParts.length > 0 ? ` (${limitParts.join(', ')})` : '';
           const hasLimits = bufVal > 0 || minVal > 0 || maxVal > 0;

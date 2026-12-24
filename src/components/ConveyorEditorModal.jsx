@@ -851,7 +851,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
                             {displayLabel}
                           </div>
                           <div className="flex w-full gap-1 mt-auto min-w-0">
-                            {['buffer', 'min', 'max'].map((field) => {
+                            {['min', 'buffer', 'max'].map((field) => {
                               const label = field === 'buffer' ? 'Buf' : field === 'min' ? 'Min' : 'Max';
                               const value = selItem[field] ?? '';
                               const hasValue = String(value).length > 0;
@@ -914,7 +914,8 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
         const currentItem = selectedItems.find((i) => getEntryKey(i) === entryKey);
         const currentVal = currentItem ? String(currentItem[field] ?? '') : '';
         const popWidth = presets.length === 1 ? 64 : 186;
-        const estimatedHeight = presets.length > 3 ? 86 : 48;
+        const rows = Math.ceil(presets.length / 3);
+        const estimatedHeight = rows <= 1 ? 48 : rows === 2 ? 86 : 124;
         const rawLeft = rect.left + rect.width / 2 - popWidth / 2;
         const clampedLeft = Math.max(12, Math.min(window.innerWidth - popWidth - 12, rawLeft));
         const spaceBelow = window.innerHeight - rect.bottom - 12;
