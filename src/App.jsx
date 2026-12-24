@@ -66,11 +66,13 @@ function RouteTracker() {
 function AppMain() {
   const location = useLocation();
   const isClan = location.pathname === '/clan';
+  const isConveyors = location.pathname === '/conveyors';
+  const isViewportLocked = isClan || isConveyors;
 
   return (
-    <div className={`min-h-screen bg-[#F8F9FA] dark:bg-slate-950 transition-colors duration-300 animate-main-fade-in ${isClan ? 'h-screen overflow-hidden flex flex-col' : ''}`}>
+    <div className={`min-h-screen bg-[#F8F9FA] dark:bg-slate-950 transition-colors duration-300 animate-main-fade-in ${isViewportLocked ? 'h-screen overflow-hidden flex flex-col' : ''}`}>
       <Header />
-      <main className={`w-full ${isClan ? 'flex-1 px-2 sm:px-4 xl:px-6 py-2 sm:py-3 min-h-0 overflow-hidden flex flex-col' : 'max-w-7xl 2xl:max-w-[1800px] mx-auto px-6 py-8'}`}>
+      <main className={`w-full ${isClan ? 'flex-1 px-2 sm:px-4 xl:px-6 py-2 sm:py-3 min-h-0 overflow-hidden flex flex-col' : isConveyors ? 'flex-1 max-w-7xl 2xl:max-w-[1800px] mx-auto px-6 pt-6 pb-8 min-h-0 overflow-hidden flex flex-col' : 'max-w-7xl 2xl:max-w-[1800px] mx-auto px-6 py-8'}`}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/settings" element={<Settings />} />

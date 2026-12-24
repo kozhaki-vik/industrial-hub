@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '../contexts/NotificationContext';
 import { useAccount } from '../contexts/AccountContext';
-import { ArrowLeft, Copy, Trash2, Star, Plus, Minus, Settings, PlusCircle, Check, X, Share2, DownloadCloud, AlertCircle, User, Globe, Bookmark, BadgeCheck } from 'lucide-react';
+import { ArrowLeft, Copy, Trash2, Plus, Minus, Settings, PlusCircle, Check, X, Share2, DownloadCloud, AlertCircle, User, Globe, Bookmark, BadgeCheck } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { useNavigate } from 'react-router-dom';
 import { getConfigKey, setConfigKey, subscribeConfig } from '../services/store';
@@ -33,7 +33,7 @@ const defaultCatKeys = {
   misc_category: 'convCatMisc'
 };
 
-const SYSTEM_CAT_IDS = new Set(['all', 'favorites', 'popular', 'uncategorized']);
+const SYSTEM_CAT_IDS = new Set(['all', 'popular', 'uncategorized']);
 const LEGACY_TOOLS_CAT_ID = 'cat_1798062967130';
 const defaultCategoryById = new Map(defaultCategories.map((c) => [c.id, c]));
 
@@ -140,7 +140,6 @@ function migratePersonalCategories(rawList, { toolsMigrated = false } = {}) {
 function getSystemCategories(t) {
   return [
     { id: 'all', label: t('convCatAll') || 'All' },
-    { id: 'favorites', label: t('convCatFavorites') || 'Favorites' },
     { id: 'popular', label: t('convCatPopular') || 'Popular' },
     { id: 'uncategorized', label: t('convCatUncategorized') || 'Uncategorized' }
   ];
@@ -209,6 +208,17 @@ export default function Conveyors() {
   const [isCatManagerOpen, setIsCatManagerOpen] = useState(false);
   const [highlightedCatId, setHighlightedCatId] = useState(null);
   const catListRef = React.useRef(null);
+  const templatesScrollRef = React.useRef(null);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  useEffect(() => {
+    if (templatesScrollRef.current) {
+      templatesScrollRef.current.scrollTop = 0;
+    }
+  }, [activeViewTab, activeCategory]);
 
   const [isEditing, setIsEditing] = useState(false);
   const [selectedConveyor, setSelectedConveyor] = useState(null);
@@ -397,14 +407,10 @@ export default function Conveyors() {
   const sidebarCategories = activeViewTab === 'shared' ? sharedCategories : customCategories;
 
   useEffect(() => {
-    if (activeViewTab === 'shared' && activeCategory === 'favorites') {
-      setActiveCategory('all');
-      return;
-    }
     if (!SYSTEM_CAT_IDS.has(activeCategory) && !sidebarCategories.some((c) => c.id === activeCategory)) {
       setActiveCategory('all');
     }
-  }, [activeViewTab, activeCategory, sidebarCategories]);
+  }, [activeCategory, sidebarCategories]);
 
   const personalCatalogIdSet = useMemo(() => {
     const set = new Set();
@@ -478,15 +484,6 @@ export default function Conveyors() {
     setConveyors(updated);
     setConfigKey('conveyorTemplates', updated);
     scheduleCloudPush(updated, customCategories);
-  };
-
-  const handleToggleFavorite = (conveyor) => {
-    const updatedConveyors = conveyors.map((c) =>
-      c.id === conveyor.id ? { ...c, isFavorite: !c.isFavorite } : c
-    );
-    setConveyors(updatedConveyors);
-    setConfigKey('conveyorTemplates', updatedConveyors);
-    scheduleCloudPush(updatedConveyors, customCategories);
   };
 
   const buildPersonalDraft = (tpl) => {
@@ -817,7 +814,6 @@ export default function Conveyors() {
 
       return (
         activeCategory === 'all' ||
-        (activeCategory === 'favorites' && c.isFavorite) ||
         (activeCategory === 'uncategorized' && (!c.categoryId || c.categoryId === 'uncategorized' || c.categoryId === 'all' || isUncategorizedOrphan)) ||
         c.categoryId === activeCategory
       );
@@ -922,8 +918,8 @@ export default function Conveyors() {
   );
 
   return (
-    <div className="space-y-6 animate-main-fade-in h-full flex flex-col relative">
-      <div className="flex items-center gap-4">
+    <div className="gap-5 animate-main-fade-in flex-1 min-h-0 h-full flex flex-col relative">
+      <div className="flex items-center gap-4 shrink-0">
         <button
           type="button"
           onClick={() => navigate('/')}
@@ -999,11 +995,11 @@ export default function Conveyors() {
         </div>
       </div>
 
-      <div className="flex gap-6 flex-1 min-h-[70vh] items-start">
+      <div className="flex gap-6 flex-1 min-h-0">
         {/* Categories Sidebar */}
-        <div className="w-60 sticky top-20 max-h-[calc(100vh-6rem)] bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col gap-3 flex-shrink-0">
+        <div className="w-60 h-full min-h-0 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col gap-3 shrink-0">
           {/* Compact View Tabs (Общие / Личные) */}
-          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800">
+          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 shrink-0">
             {CONVEYOR_VIEW_TABS.map((tab) => {
               const Icon = tab.id === 'shared' ? Globe : User;
               const isActive = activeViewTab === tab.id;
@@ -1046,18 +1042,18 @@ export default function Conveyors() {
 
           <input
             type="text"
-            className="w-full px-4 py-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-orange-500 transition-colors"
+            className="w-full shrink-0 px-4 py-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-orange-500 transition-colors"
             placeholder={t('convSearch')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
 
           <div className="flex flex-col flex-1 min-h-0">
-            <h2 className="font-semibold text-slate-700 dark:text-slate-300 mb-2 px-2 flex items-center justify-between">
+            <h2 className="shrink-0 font-semibold text-slate-700 dark:text-slate-300 mb-2 px-2 flex items-center justify-between">
               {t('convCategories')}
             </h2>
-            <div className="flex-1 overflow-y-auto pr-2 space-y-0.5 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700">
-              {SYSTEM_CATEGORIES.filter((cat) => activeViewTab !== 'shared' || cat.id !== 'favorites').map((cat) => (
+            <div className="flex-1 min-h-0 overflow-y-scroll overflow-x-hidden pr-1.5 space-y-0.5 custom-scrollbar">
+              {SYSTEM_CATEGORIES.map((cat) => (
                 <button
                   key={cat.id}
                   type="button"
@@ -1097,13 +1093,13 @@ export default function Conveyors() {
         </div>
 
         {/* Templates Grid */}
-        <div className="flex-1 bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col min-h-0">
-          <div className="flex-1 overflow-y-auto pr-2">
+        <div className="flex-1 min-w-0 h-full bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col min-h-0">
+          <div ref={templatesScrollRef} className="flex-1 min-h-0 overflow-y-scroll overflow-x-hidden pr-2 custom-scrollbar">
             {isLoadingInitial ? (
               <ConveyorsSkeleton statusText={t('loading_data', 'Загрузка данных...')} />
             ) : activeViewTab === 'shared' ? (
               filteredSharedConveyors.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-slate-400 dark:text-slate-500">
+                <div className="flex flex-col items-center justify-center min-h-full text-slate-400 dark:text-slate-500">
                   <p className="text-lg font-medium text-slate-600 dark:text-slate-400">{t('convNoTemplates')}</p>
                 </div>
               ) : (
@@ -1193,7 +1189,7 @@ export default function Conveyors() {
                 </div>
               )
             ) : conveyors.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full text-center px-6 py-12 gap-4">
+              <div className="flex flex-col items-center justify-center min-h-full text-center px-6 py-12 gap-4">
                 <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-500">
                   <Bookmark className="w-7 h-7" />
                 </div>
@@ -1228,7 +1224,7 @@ export default function Conveyors() {
                 </div>
               </div>
             ) : filteredPersonalConveyors.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full text-slate-400 dark:text-slate-500">
+              <div className="flex flex-col items-center justify-center min-h-full text-slate-400 dark:text-slate-500">
                 <p className="text-lg font-medium text-slate-600 dark:text-slate-400">{t('convNoTemplates')}</p>
               </div>
             ) : (
@@ -1268,7 +1264,6 @@ export default function Conveyors() {
                                   <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100 truncate">
                                     {getConveyorTitle(tpl)}
                                   </h3>
-                                  {tpl.isFavorite && <Star className="w-5 h-5 text-orange-500 fill-orange-500 flex-shrink-0" />}
                                 </div>
 
                                 {renderTemplateItemsGrid(tpl)}
@@ -1307,24 +1302,15 @@ export default function Conveyors() {
                                   >
                                     {t('convEdit')}
                                   </button>
-                                  <div className="flex gap-2">
-                                    <button
-                                      type="button"
-                                      className="flex-1 py-2 flex justify-center items-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-400 hover:text-orange-500 cursor-pointer"
-                                      onClick={() => handleToggleFavorite(tpl)}
-                                      title={tpl.isFavorite ? t('convRemoveFav') : t('convAddFav')}
-                                    >
-                                      <Star className={`w-4 h-4 ${tpl.isFavorite ? 'fill-orange-500 text-orange-500' : ''}`} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="flex-1 py-2 flex justify-center items-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-lg hover:bg-red-50 dark:hover:bg-slate-700 transition-colors text-slate-400 hover:text-red-500 cursor-pointer"
-                                      onClick={() => handleDeleteConveyor(tpl.id)}
-                                      title={t('convDeleteBtn')}
-                                    >
-                                      <Trash2 className="w-4 h-4" />
-                                    </button>
-                                  </div>
+                                  <button
+                                    type="button"
+                                    className="w-full flex justify-center items-center gap-1.5 py-2 px-3 rounded-lg font-medium transition-colors text-sm border cursor-pointer bg-red-500/10 hover:bg-red-500 text-red-600 dark:text-red-400 hover:text-white border-red-500/30 hover:border-red-500"
+                                    onClick={() => handleDeleteConveyor(tpl.id)}
+                                    title={t('convDeleteBtn')}
+                                  >
+                                    <Trash2 className="w-4 h-4 shrink-0" />
+                                    <span>{t('convDeleteBtn')}</span>
+                                  </button>
                                 </div>
                               </div>
                             </div>
@@ -1389,7 +1375,7 @@ export default function Conveyors() {
                       provided.innerRef(el);
                       catListRef.current = el;
                     }}
-                    className="p-6 overflow-y-auto max-h-[50vh] space-y-2 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-slate-700"
+                    className="p-6 overflow-y-auto max-h-[50vh] space-y-2 custom-scrollbar"
                   >
                     {customCategories.length === 0 && (
                       <p className="text-center text-slate-500 py-4">{t('convNoCustCats')}</p>

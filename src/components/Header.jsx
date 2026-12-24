@@ -47,7 +47,7 @@ export default function Header() {
     : "bg-white/95 dark:bg-slate-950/95";
 
   return (
-    <header className={`sticky top-0 z-50 h-14 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center px-4 sm:px-6 transition-colors duration-300 ${bgClasses}`}>
+    <header className={`sticky top-0 z-50 h-14 shrink-0 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center px-4 sm:px-6 transition-colors duration-300 ${bgClasses}`}>
       <div className={`flex items-center gap-2 w-full ${isClanRoute ? 'px-2' : 'max-w-7xl 2xl:max-w-[1800px] mx-auto'}`}>
         <NavLink to="/" className="flex items-center gap-2.5 hover:opacity-85 transition-opacity">
           <div className="w-7 h-7 rounded-lg bg-orange-500 flex items-center justify-center shrink-0">

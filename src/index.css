@@ -224,6 +224,10 @@ html.theme-custom .clan-manager-sidebar {
   background: rgba(100, 116, 139, 0.7);
 }
 
+.custom-scrollbar::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 
 /* Fix select options in dark mode globally */
 .dark option {
