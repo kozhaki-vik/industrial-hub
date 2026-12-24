@@ -117,6 +117,9 @@ export default function Devices() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [lastError, setLastError] = useState(null);
   const [isScanning, setIsScanning] = useState(false);
+  const [pausedByGame, setPausedByGame] = useState(false);
+  const [pausedGameName, setPausedGameName] = useState(null);
+  const [nextPollIntervalSec, setNextPollIntervalSec] = useState(600);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [testingOverlay, setTestingOverlay] = useState(false);
   const [copyingDiag, setCopyingDiag] = useState(false);
@@ -144,6 +147,11 @@ export default function Devices() {
     if (payload.lastUpdatedAt !== undefined) setLastUpdatedAt(payload.lastUpdatedAt);
     if (payload.lastError !== undefined) setLastError(payload.lastError);
     if (typeof payload.isScanning === 'boolean') setIsScanning(payload.isScanning);
+    if (typeof payload.pausedByGame === 'boolean') setPausedByGame(payload.pausedByGame);
+    if (payload.pausedGameName !== undefined) setPausedGameName(payload.pausedGameName);
+    if (Number.isFinite(Number(payload.nextPollIntervalSec)) && Number(payload.nextPollIntervalSec) > 0) {
+      setNextPollIntervalSec(Math.round(Number(payload.nextPollIntervalSec)));
+    }
     if (payload.settings && typeof payload.settings === 'object') {
       setSettings((prev) => ({
         ...prev,
@@ -298,6 +306,18 @@ export default function Devices() {
   const getConnectionInfo = useCallback((device) => {
     const conn = String(device.connectionType || '').toLowerCase();
     const provider = String(device.provider || '').toLowerCase();
+    if (provider === 'logitech_ghub' || conn === 'companion_ghub') {
+      return {
+        label: t('devices_conn_ghub', 'Logitech G HUB'),
+        Icon: Radio
+      };
+    }
+    if (provider === 'razer_synapse' || conn === 'companion_synapse') {
+      return {
+        label: t('devices_conn_synapse', 'Razer Synapse'),
+        Icon: Radio
+      };
+    }
     if (conn === 'bluetooth' || provider === 'bluetooth_pnp' || provider === 'ble_gatt') {
       return {
         label: provider === 'ble_gatt'
@@ -316,6 +336,14 @@ export default function Devices() {
       Icon: Radio
     };
   }, [t]);
+
+  const formattedNextPoll = useMemo(() => {
+    if (nextPollIntervalSec >= 60) {
+      const mins = Math.round(nextPollIntervalSec / 60);
+      return `${mins} ${t('devices_unit_min', 'мин')}`;
+    }
+    return `${nextPollIntervalSec} ${t('devices_unit_sec', 'сек')}`;
+  }, [nextPollIntervalSec, t]);
 
   const formattedUpdatedAt = useMemo(() => {
     if (!lastUpdatedAt) return null;
@@ -351,7 +379,7 @@ export default function Devices() {
               <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
                 {t('devices_title', 'Заряд устройств')}
               </h2>
-              <InfoTooltip text={t('devices_game_pause_tooltip', 'Во время игры в Rust опрос батареи ставится на паузу ради безопасности EAC.')} />
+              <InfoTooltip text={t('devices_game_pause_tooltip', 'Во время игры в Rust прямой USB HID-опрос ставится на паузу ради безопасности EAC. Bluetooth, Logitech G HUB, Razer Synapse и диагностика продолжают работать.')} />
             </div>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {t('devices_subtitle', 'Заряд беспроводных устройств в трее и оверлей-уведомления')}
@@ -364,6 +392,9 @@ export default function Devices() {
             <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-500 dark:text-slate-400">
               <Clock className="w-3.5 h-3.5 text-orange-500" />
               <span>{t('devices_updated_at', 'Обновлено')}: {formattedUpdatedAt}</span>
+              <span className="text-slate-300 dark:text-slate-700">•</span>
+              <span>{formattedNextPoll}</span>
+              <InfoTooltip text={t('devices_poll_schedule_tooltip', 'Адаптивный интервал опроса (минимум нагрузки): 10 мин (>20%), 1 мин (≤20%), 30 сек (≤10%). Чаще 30 сек не опрашивается.')} size="xs" />
             </div>
           )}
           <button
@@ -404,6 +435,23 @@ export default function Devices() {
         </div>
       )}
 
+      {/* EAC Safe Active-Game Notice */}
+      {pausedByGame && (
+        <div className="flex items-start gap-3 p-4 rounded-2xl bg-sky-50 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/25 text-sky-900 dark:text-sky-200 text-sm">
+          <Info className="w-5 h-5 text-sky-500 shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <div className="font-semibold">
+              {t('devices_eac_pause_title', 'Запущен {{game}} — прямой USB HID-опрос на паузе (защита EAC)', {
+                game: pausedGameName || 'Rust'
+              })}
+            </div>
+            <div className="text-sky-800/90 dark:text-sky-200/80 text-xs">
+              {t('devices_eac_pause_desc', 'Bluetooth, Logitech G HUB, Razer Synapse и кнопка диагностики продолжают работать без обращений к USB HID. Остальные 2.4 GHz донглы обновятся после выхода из игры.')}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Error Banner */}
       {lastError && (
         <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-sm">
@@ -430,7 +478,7 @@ export default function Devices() {
             <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
               {devices.length}
             </span>
-            <InfoTooltip text={t('devices_supported_tooltip', 'Поддерживаются Bluetooth / BLE и 2.4 GHz USB-ресиверы (Logitech, Razer, SteelSeries, HyperX, Corsair и HID).')} size="xs" />
+            <InfoTooltip text={t('devices_supported_tooltip', 'Поддерживаются Bluetooth / BLE, Logitech G HUB, Razer Synapse 3/4 и 2.4 GHz USB-ресиверы (Logitech, Razer, SteelSeries, HyperX, Corsair и HID).')} size="xs" />
           </h3>
           {!isInitialLoading && isScanning && (
             <LoadingStatusBadge text={t('loading_scanning_devices', 'Поиск беспроводных устройств...')} />

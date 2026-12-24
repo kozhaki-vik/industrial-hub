@@ -34,7 +34,7 @@ namespace IndustrialHubBattery {
     public interface IBatteryProvider {
         string Name { get; }
         int TimeoutMs { get; }
-        List<BatteryDeviceInfo> Query();
+        void Query(List<BatteryDeviceInfo> sink, object sinkLock);
     }
 
     internal static class NativeWin32 {
@@ -1175,9 +1175,12 @@ namespace IndustrialHubBattery {
         public string Name { get { return "bluetooth_pnp"; } }
         public int TimeoutMs { get { return 2000; } }
 
-        public List<BatteryDeviceInfo> Query() {
+        public void Query(List<BatteryDeviceInfo> sink, object sinkLock) {
             _ctx.Scan();
-            return _ctx.GetPnpBatteryDevicesSnapshot();
+            List<BatteryDeviceInfo> snap = _ctx.GetPnpBatteryDevicesSnapshot();
+            lock (sinkLock) {
+                sink.AddRange(snap);
+            }
         }
     }
 
@@ -1187,11 +1190,10 @@ namespace IndustrialHubBattery {
         public string Name { get { return "ble_gatt"; } }
         public int TimeoutMs { get { return 2000; } }
 
-        public List<BatteryDeviceInfo> Query() {
-            List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
+        public void Query(List<BatteryDeviceInfo> sink, object sinkLock) {
             Guid serviceGuid = NativeWin32.GUID_BLE_BATTERY_SERVICE;
             IntPtr devInfo = NativeWin32.SetupDiGetClassDevsW(ref serviceGuid, null, IntPtr.Zero, NativeWin32.DIGCF_PRESENT | NativeWin32.DIGCF_DEVICEINTERFACE);
-            if (devInfo == IntPtr.Zero || devInfo == NativeWin32.INVALID_HANDLE_VALUE) return results;
+            if (devInfo == IntPtr.Zero || devInfo == NativeWin32.INVALID_HANDLE_VALUE) return;
 
             try {
                 uint idx = 0;
@@ -1258,24 +1260,34 @@ namespace IndustrialHubBattery {
                     d.ConnectionType = "bluetooth";
                     d.Provider = "ble_gatt";
                     d.Vendor = "Bluetooth LE";
-                    results.Add(d);
+                    lock (sinkLock) {
+                        sink.Add(d);
+                    }
                 }
             } finally {
                 NativeWin32.SetupDiDestroyDeviceInfoList(devInfo);
             }
-
-            return results;
         }
 
         private static int ReadBleBatteryLevel(string devicePath) {
             IntPtr hService = NativeWin32.CreateFileW(
                 devicePath,
-                NativeWin32.GENERIC_READ,
+                NativeWin32.GENERIC_READ | NativeWin32.GENERIC_WRITE,
                 NativeWin32.FILE_SHARE_READ | NativeWin32.FILE_SHARE_WRITE,
                 IntPtr.Zero,
                 NativeWin32.OPEN_EXISTING,
                 0,
                 IntPtr.Zero);
+            if (hService == IntPtr.Zero || hService == NativeWin32.INVALID_HANDLE_VALUE) {
+                hService = NativeWin32.CreateFileW(
+                    devicePath,
+                    NativeWin32.GENERIC_READ,
+                    NativeWin32.FILE_SHARE_READ | NativeWin32.FILE_SHARE_WRITE,
+                    IntPtr.Zero,
+                    NativeWin32.OPEN_EXISTING,
+                    0,
+                    IntPtr.Zero);
+            }
             if (hService == IntPtr.Zero || hService == NativeWin32.INVALID_HANDLE_VALUE) return -1;
 
             try {
@@ -1392,22 +1404,46 @@ namespace IndustrialHubBattery {
             return false;
         }
 
-        private static bool HasHidBatteryFeatureUsage(IntPtr preparsed, NativeWin32.HIDP_CAPS caps) {
-            if (caps.NumberFeatureValueCaps == 0 || caps.FeatureReportByteLength == 0) return false;
-            ushort len = caps.NumberFeatureValueCaps;
-            NativeWin32.HIDP_VALUE_CAPS[] vcaps = new NativeWin32.HIDP_VALUE_CAPS[len];
-            // ReportType 2 = HidP_Feature (pure in-memory descriptor inspection, zero device I/O)
-            if (NativeWin32.HidP_GetValueCaps(2, vcaps, ref len, preparsed) != NativeWin32.HIDP_STATUS_SUCCESS) {
-                return false;
+        private static bool HasHidBatteryValueUsage(IntPtr preparsed, NativeWin32.HIDP_CAPS caps) {
+            // ReportType 2 = HidP_Feature, 0 = HidP_Input (pure in-memory descriptor inspection, zero device I/O)
+            if (caps.NumberFeatureValueCaps > 0 && caps.FeatureReportByteLength > 0) {
+                ushort len = caps.NumberFeatureValueCaps;
+                NativeWin32.HIDP_VALUE_CAPS[] vcaps = new NativeWin32.HIDP_VALUE_CAPS[len];
+                if (NativeWin32.HidP_GetValueCaps(2, vcaps, ref len, preparsed) == NativeWin32.HIDP_STATUS_SUCCESS) {
+                    for (int c = 0; c < len; c++) {
+                        NativeWin32.HIDP_VALUE_CAPS vc = vcaps[c];
+                        if ((vc.UsagePage == 0x0085 && (vc.UsageMin == 0x0065 || vc.UsageMin == 0x0066)) ||
+                            (vc.UsagePage == 0x0006 && vc.UsageMin == 0x0020)) {
+                            return true;
+                        }
+                    }
+                }
             }
-            for (int c = 0; c < len; c++) {
-                NativeWin32.HIDP_VALUE_CAPS vc = vcaps[c];
-                if ((vc.UsagePage == 0x0085 && (vc.UsageMin == 0x0065 || vc.UsageMin == 0x0066)) ||
-                    (vc.UsagePage == 0x0006 && vc.UsageMin == 0x0020)) {
-                    return true;
+            if (caps.NumberInputValueCaps > 0 && caps.InputReportByteLength > 0) {
+                ushort len = caps.NumberInputValueCaps;
+                NativeWin32.HIDP_VALUE_CAPS[] vcaps = new NativeWin32.HIDP_VALUE_CAPS[len];
+                if (NativeWin32.HidP_GetValueCaps(0, vcaps, ref len, preparsed) == NativeWin32.HIDP_STATUS_SUCCESS) {
+                    for (int c = 0; c < len; c++) {
+                        NativeWin32.HIDP_VALUE_CAPS vc = vcaps[c];
+                        if ((vc.UsagePage == 0x0085 && (vc.UsageMin == 0x0065 || vc.UsageMin == 0x0066)) ||
+                            (vc.UsagePage == 0x0006 && vc.UsageMin == 0x0020)) {
+                            return true;
+                        }
+                    }
                 }
             }
             return false;
+        }
+
+        private static bool TryParseHexToken(string text, string prefix, int digits, out ushort value) {
+            value = 0;
+            if (string.IsNullOrEmpty(text)) return false;
+            int idx = text.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) return false;
+            int start = idx + prefix.Length;
+            if (start + digits > text.Length) return false;
+            string hex = text.Substring(start, digits);
+            return ushort.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
         }
 
         private static void ClassifyDiagHidInterface(
@@ -1420,7 +1456,7 @@ namespace IndustrialHubBattery {
             ushort featLen,
             string productName,
             string devPath,
-            bool hasHidBatteryFeatureUsage,
+            bool hasHidBatteryValueUsage,
             out string providerMatched,
             out string skipReason) {
 
@@ -1434,7 +1470,7 @@ namespace IndustrialHubBattery {
 
             string vendorSkipReason = string.Empty;
             if (vid == LogitechHidppProvider.VID_LOGITECH) {
-                if (usagePage != 0xFF00) {
+                if (usagePage != 0xFF00 && usagePage != 0xFF43 && usagePage != 0xFFA0) {
                     vendorSkipReason = "usage_page_mismatch";
                 } else if (outLen < 20 || inLen < 20) {
                     vendorSkipReason = "report_length_mismatch";
@@ -1458,7 +1494,7 @@ namespace IndustrialHubBattery {
             } else if (vid == HyperXHidProvider.VID_KINGSTON || vid == HyperXHidProvider.VID_HP_HYPERX) {
                 if (!HyperXHidProvider.IsKnownProductId(vid, pid)) {
                     vendorSkipReason = "pid_not_whitelisted";
-                } else if (usagePage < 0xFF00) {
+                } else if (usagePage < 0xFF00 && usagePage != 0x01C0) {
                     vendorSkipReason = "usage_page_mismatch";
                 } else if (outLen == 0 || inLen == 0) {
                     vendorSkipReason = "report_length_mismatch";
@@ -1478,15 +1514,13 @@ namespace IndustrialHubBattery {
                     return;
                 }
             } else if (vid == RazerHidProvider.VID_RAZER) {
-                if (!RazerHidProvider.IsKnownProductId(pid)) {
-                    vendorSkipReason = "pid_not_whitelisted";
-                } else if (usagePage < 0xFF00) {
-                    vendorSkipReason = "usage_page_mismatch";
-                } else if (featLen < 91) {
-                    vendorSkipReason = "report_length_mismatch";
-                } else {
+                if (featLen < 91) {
+                    vendorSkipReason = RazerHidProvider.IsKnownProductId(pid) ? "report_length_mismatch" : "pid_not_whitelisted";
+                } else if (RazerHidProvider.IsKnownProductId(pid) || RazerHidProvider.LooksWirelessName(productName)) {
                     providerMatched = "Razer";
                     return;
+                } else {
+                    vendorSkipReason = "pid_not_whitelisted";
                 }
             }
 
@@ -1501,7 +1535,7 @@ namespace IndustrialHubBattery {
                 return;
             }
 
-            if (hasHidBatteryFeatureUsage) {
+            if (hasHidBatteryValueUsage) {
                 providerMatched = "hid_battery";
                 return;
             }
@@ -1693,7 +1727,7 @@ namespace IndustrialHubBattery {
                         try {
                             gotCaps = (NativeWin32.HidP_GetCaps(preparsed, out caps) == NativeWin32.HIDP_STATUS_SUCCESS);
                             if (gotCaps && !(caps.UsagePage == 0x0001 && (caps.Usage == 0x0002 || caps.Usage == 0x0006))) {
-                                hasHidBatteryUsage = HasHidBatteryFeatureUsage(preparsed, caps);
+                                hasHidBatteryUsage = HasHidBatteryValueUsage(preparsed, caps);
                             }
                         } finally {
                             NativeWin32.HidD_FreePreparsedData(preparsed);
@@ -1748,6 +1782,158 @@ namespace IndustrialHubBattery {
             }
         }
 
+        // Pure SetupDi PnP metadata diagnostic scan for active Rust/EAC sessions:
+        // - ZERO CreateFileW calls on any HID interface
+        // - Parses VID/PID/UsagePage/Usage strictly from DEVPKEY_Device_HardwareIds / CompatibleIds
+        public void ScanDiagnosticsEacSafe() {
+            List<DiagHidInterface> localDiagInterfaces = new List<DiagHidInterface>();
+            int localSkippedCount = 0;
+
+            Guid hidGuid;
+            NativeWin32.HidD_GetHidGuid(out hidGuid);
+
+            IntPtr devInfo = NativeWin32.SetupDiGetClassDevsW(ref hidGuid, null, IntPtr.Zero, NativeWin32.DIGCF_PRESENT | NativeWin32.DIGCF_DEVICEINTERFACE);
+            if (devInfo == IntPtr.Zero || devInfo == NativeWin32.INVALID_HANDLE_VALUE) {
+                lock (SyncRoot) {
+                    DiagInterfaces = localDiagInterfaces;
+                    DiagSkippedStandardInputCount = localSkippedCount;
+                }
+                return;
+            }
+
+            HashSet<string> seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            try {
+                uint idx = 0;
+                while (true) {
+                    NativeWin32.SP_DEVICE_INTERFACE_DATA ifData = new NativeWin32.SP_DEVICE_INTERFACE_DATA();
+                    ifData.cbSize = (uint)Marshal.SizeOf(typeof(NativeWin32.SP_DEVICE_INTERFACE_DATA));
+                    if (!NativeWin32.SetupDiEnumDeviceInterfaces(devInfo, IntPtr.Zero, ref hidGuid, idx, ref ifData)) break;
+                    idx++;
+
+                    NativeWin32.SP_DEVINFO_DATA devData = new NativeWin32.SP_DEVINFO_DATA();
+                    devData.cbSize = (uint)Marshal.SizeOf(typeof(NativeWin32.SP_DEVINFO_DATA));
+
+                    uint required = 0;
+                    NativeWin32.SetupDiGetDeviceInterfaceDetailW(devInfo, ref ifData, IntPtr.Zero, 0, out required, ref devData);
+                    if (required == 0 || required > 4096) continue;
+
+                    IntPtr detailPtr = Marshal.AllocHGlobal((int)required);
+                    string devPath = null;
+                    try {
+                        Marshal.WriteInt32(detailPtr, IntPtr.Size == 8 ? 8 : 6);
+                        if (NativeWin32.SetupDiGetDeviceInterfaceDetailW(devInfo, ref ifData, detailPtr, required, out required, ref devData)) {
+                            devPath = Marshal.PtrToStringUni(new IntPtr(detailPtr.ToInt64() + 4));
+                        }
+                    } finally {
+                        Marshal.FreeHGlobal(detailPtr);
+                    }
+
+                    if (IsStandardInputPnpDevice(devInfo, ref devData)) {
+                        localSkippedCount++;
+                        continue;
+                    }
+
+                    string[] hwIds = NativeWin32.GetDevicePropertyStringList(devInfo, ref devData, NativeWin32.DEVPKEY_Device_HardwareIds);
+                    string[] compatIds = NativeWin32.GetDevicePropertyStringList(devInfo, ref devData, NativeWin32.DEVPKEY_Device_CompatibleIds);
+
+                    ushort vid = 0;
+                    ushort pid = 0;
+                    ushort usagePage = 0;
+                    ushort usage = 0;
+                    bool hasUsage = false;
+
+                    string[] allSources = new string[(hwIds != null ? hwIds.Length : 0) + (compatIds != null ? compatIds.Length : 0) + 1];
+                    int pos = 0;
+                    if (hwIds != null) {
+                        for (int h = 0; h < hwIds.Length; h++) allSources[pos++] = hwIds[h];
+                    }
+                    if (compatIds != null) {
+                        for (int c = 0; c < compatIds.Length; c++) allSources[pos++] = compatIds[c];
+                    }
+                    allSources[pos] = devPath ?? string.Empty;
+
+                    for (int s = 0; s < allSources.Length; s++) {
+                        string token = allSources[s];
+                        if (string.IsNullOrEmpty(token)) continue;
+                        if (vid == 0) TryParseHexToken(token, "VID_", 4, out vid);
+                        if (pid == 0) TryParseHexToken(token, "PID_", 4, out pid);
+                        if (!hasUsage) {
+                            ushort parsedUp;
+                            ushort parsedU;
+                            if (TryParseHexToken(token, "HID_DEVICE_UP:", 4, out parsedUp)) {
+                                usagePage = parsedUp;
+                                if (TryParseHexToken(token, "_U:", 4, out parsedU)) {
+                                    usage = parsedU;
+                                }
+                                hasUsage = true;
+                            }
+                        }
+                    }
+
+                    if (vid == 0 && pid == 0) continue;
+                    if (usagePage == 0x0001 && (usage == 0x0002 || usage == 0x0006)) {
+                        localSkippedCount++;
+                        continue;
+                    }
+
+                    string productName = NativeWin32.GetDevicePropertyString(devInfo, ref devData, NativeWin32.DEVPKEY_Device_BusReportedDeviceDesc);
+                    if (string.IsNullOrEmpty(productName)) {
+                        productName = NativeWin32.GetDevicePropertyString(devInfo, ref devData, NativeWin32.DEVPKEY_Device_FriendlyName);
+                    }
+                    if (string.IsNullOrEmpty(productName)) {
+                        productName = NativeWin32.GetDevicePropertyString(devInfo, ref devData, NativeWin32.DEVPKEY_Device_DeviceDesc);
+                    }
+                    if (productName == null) productName = string.Empty;
+
+                    string dedupKey = string.Format(
+                        CultureInfo.InvariantCulture,
+                        "{0:X4}:{1:X4}:{2:X4}:{3:X4}:{4}",
+                        vid, pid, usagePage, usage, productName);
+                    if (!seenKeys.Add(dedupKey)) continue;
+
+                    string providerMatched = string.Empty;
+                    string skipReason = "eac_safe_metadata_only";
+                    if (vid == LogitechHidppProvider.VID_LOGITECH && (usagePage == 0xFF00 || usagePage == 0xFF43 || usagePage == 0xFFA0)) {
+                        providerMatched = "Logitech";
+                        skipReason = string.Empty;
+                    } else if (vid == SteelSeriesHidProvider.VID_STEELSERIES && SteelSeriesHidProvider.IsKnownProductId(pid)) {
+                        providerMatched = "SteelSeries";
+                        skipReason = string.Empty;
+                    } else if ((vid == HyperXHidProvider.VID_KINGSTON || vid == HyperXHidProvider.VID_HP_HYPERX) && HyperXHidProvider.IsKnownProductId(vid, pid)) {
+                        providerMatched = "HyperX";
+                        skipReason = string.Empty;
+                    } else if (vid == CorsairHidProvider.VID_CORSAIR && CorsairHidProvider.IsKnownProductId(pid)) {
+                        providerMatched = "Corsair";
+                        skipReason = string.Empty;
+                    } else if (vid == RazerHidProvider.VID_RAZER && (RazerHidProvider.IsKnownProductId(pid) || RazerHidProvider.LooksWirelessName(productName))) {
+                        providerMatched = "Razer";
+                        skipReason = string.Empty;
+                    }
+
+                    DiagHidInterface diagItem = new DiagHidInterface();
+                    diagItem.VendorId = vid;
+                    diagItem.ProductId = pid;
+                    diagItem.UsagePage = usagePage;
+                    diagItem.Usage = usage;
+                    diagItem.OutputReportLength = 0;
+                    diagItem.InputReportLength = 0;
+                    diagItem.FeatureReportLength = 0;
+                    diagItem.ProductName = productName;
+                    diagItem.ProviderMatched = providerMatched;
+                    diagItem.SkipReason = skipReason;
+                    localDiagInterfaces.Add(diagItem);
+                }
+            } finally {
+                NativeWin32.SetupDiDestroyDeviceInfoList(devInfo);
+            }
+
+            lock (SyncRoot) {
+                DiagInterfaces = localDiagInterfaces;
+                DiagSkippedStandardInputCount = localSkippedCount;
+            }
+        }
+
         private static string ReadHidString(IntPtr h, int kind) {
             byte[] buf = new byte[256];
             bool ok = false;
@@ -1766,10 +1952,9 @@ namespace IndustrialHubBattery {
         private readonly HidInventory _inv;
         public HidBatteryUsageProvider(HidInventory inv) { _inv = inv; }
         public string Name { get { return "hid_battery"; } }
-        public int TimeoutMs { get { return 1500; } }
+        public int TimeoutMs { get { return 1800; } }
 
-        public List<BatteryDeviceInfo> Query() {
-            List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
+        public void Query(List<BatteryDeviceInfo> sink, object sinkLock) {
             List<HidDeviceEntry> devices = _inv.GetDevicesSnapshot();
             for (int i = 0; i < devices.Count; i++) {
                 HidDeviceEntry dev = devices[i];
@@ -1780,7 +1965,7 @@ namespace IndustrialHubBattery {
                 string prodLower = (dev.ProductName ?? string.Empty).ToLowerInvariant();
                 if (prodLower.Contains("ups") || prodLower.Contains("apc ") || prodLower.Contains("cyberpower") || prodLower.Contains("eaton")) continue;
 
-                if (dev.FeatureReportLength == 0 && dev.UsagePage != 0x0085 && dev.UsagePage != 0x0006) continue;
+                if (dev.FeatureReportLength == 0 && dev.InputReportLength == 0 && dev.UsagePage != 0x0085 && dev.UsagePage != 0x0006) continue;
 
                 IntPtr h = NativeWin32.CreateFileW(
                     dev.Path,
@@ -1798,36 +1983,18 @@ namespace IndustrialHubBattery {
                     try {
                         NativeWin32.HIDP_CAPS caps;
                         if (NativeWin32.HidP_GetCaps(preparsed, out caps) != NativeWin32.HIDP_STATUS_SUCCESS) continue;
-                        if (caps.NumberFeatureValueCaps == 0 || caps.FeatureReportByteLength == 0) continue;
 
-                        ushort len = caps.NumberFeatureValueCaps;
-                        NativeWin32.HIDP_VALUE_CAPS[] vcaps = new NativeWin32.HIDP_VALUE_CAPS[len];
-                        // ReportType 2 = HidP_Feature
-                        if (NativeWin32.HidP_GetValueCaps(2, vcaps, ref len, preparsed) != NativeWin32.HIDP_STATUS_SUCCESS) continue;
+                        int pct = -1;
+                        // 1. Try Feature reports (ReportType = 2)
+                        if (caps.NumberFeatureValueCaps > 0 && caps.FeatureReportByteLength > 0) {
+                            pct = TryReadBatteryFromReportType(h, preparsed, 2, caps.NumberFeatureValueCaps, caps.FeatureReportByteLength);
+                        }
+                        // 2. Fallback: Try Input reports (ReportType = 0)
+                        if (pct < 0 && caps.NumberInputValueCaps > 0 && caps.InputReportByteLength > 0) {
+                            pct = TryReadBatteryFromReportType(h, preparsed, 0, caps.NumberInputValueCaps, caps.InputReportByteLength);
+                        }
 
-                        for (int c = 0; c < len; c++) {
-                            NativeWin32.HIDP_VALUE_CAPS vc = vcaps[c];
-                            bool isBatteryUsage =
-                                (vc.UsagePage == 0x0085 && (vc.UsageMin == 0x0065 || vc.UsageMin == 0x0066)) ||
-                                (vc.UsagePage == 0x0006 && vc.UsageMin == 0x0020);
-                            if (!isBatteryUsage) continue;
-
-                            byte[] report = new byte[caps.FeatureReportByteLength];
-                            report[0] = vc.ReportID;
-                            if (!NativeWin32.HidD_GetFeature(h, report, (uint)report.Length)) continue;
-
-                            uint rawVal = 0;
-                            if (NativeWin32.HidP_GetUsageValue(2, vc.UsagePage, vc.LinkCollection, vc.UsageMin, out rawVal, preparsed, report, (uint)report.Length) != NativeWin32.HIDP_STATUS_SUCCESS) {
-                                continue;
-                            }
-
-                            int pct = (int)rawVal;
-                            if (vc.LogicalMax > vc.LogicalMin && vc.LogicalMax != 100) {
-                                double ratio = (double)((int)rawVal - vc.LogicalMin) / (double)(vc.LogicalMax - vc.LogicalMin);
-                                pct = (int)Math.Round(ratio * 100.0);
-                            }
-                            if (pct < 0 || pct > 100) continue;
-
+                        if (pct >= 0 && pct <= 100) {
                             string name = !string.IsNullOrEmpty(dev.ProductName) ? dev.ProductName : string.Format("HID Device {0:X4}:{1:X4}", dev.VendorId, dev.ProductId);
                             string serialPart = !string.IsNullOrEmpty(dev.SerialNumber) ? dev.SerialNumber : "0";
                             BatteryDeviceInfo info = new BatteryDeviceInfo();
@@ -1841,8 +2008,9 @@ namespace IndustrialHubBattery {
                             info.Vendor = !string.IsNullOrEmpty(dev.Manufacturer) ? dev.Manufacturer : "USB HID";
                             info.Vid = dev.VendorId.ToString("X4");
                             info.Pid = dev.ProductId.ToString("X4");
-                            results.Add(info);
-                            break;
+                            lock (sinkLock) {
+                                sink.Add(info);
+                            }
                         }
                     } finally {
                         NativeWin32.HidD_FreePreparsedData(preparsed);
@@ -1851,7 +2019,43 @@ namespace IndustrialHubBattery {
                     NativeWin32.CloseHandle(h);
                 }
             }
-            return results;
+        }
+
+        private static int TryReadBatteryFromReportType(IntPtr h, IntPtr preparsed, int reportType, ushort valueCapsCount, ushort reportByteLen) {
+            ushort len = valueCapsCount;
+            NativeWin32.HIDP_VALUE_CAPS[] vcaps = new NativeWin32.HIDP_VALUE_CAPS[len];
+            if (NativeWin32.HidP_GetValueCaps(reportType, vcaps, ref len, preparsed) != NativeWin32.HIDP_STATUS_SUCCESS) {
+                return -1;
+            }
+            for (int c = 0; c < len; c++) {
+                NativeWin32.HIDP_VALUE_CAPS vc = vcaps[c];
+                bool isBatteryUsage =
+                    (vc.UsagePage == 0x0085 && (vc.UsageMin == 0x0065 || vc.UsageMin == 0x0066)) ||
+                    (vc.UsagePage == 0x0006 && vc.UsageMin == 0x0020);
+                if (!isBatteryUsage) continue;
+
+                byte[] report = new byte[reportByteLen];
+                report[0] = vc.ReportID;
+                bool ok = (reportType == 2)
+                    ? NativeWin32.HidD_GetFeature(h, report, (uint)report.Length)
+                    : NativeWin32.HidD_GetInputReport(h, report, (uint)report.Length);
+                if (!ok) continue;
+
+                uint rawVal = 0;
+                if (NativeWin32.HidP_GetUsageValue(reportType, vc.UsagePage, vc.LinkCollection, vc.UsageMin, out rawVal, preparsed, report, (uint)report.Length) != NativeWin32.HIDP_STATUS_SUCCESS) {
+                    continue;
+                }
+
+                int pct = (int)rawVal;
+                if (vc.LogicalMax > vc.LogicalMin && vc.LogicalMax != 100) {
+                    double ratio = (double)((int)rawVal - vc.LogicalMin) / (double)(vc.LogicalMax - vc.LogicalMin);
+                    pct = (int)Math.Round(ratio * 100.0);
+                }
+                if (pct >= 0 && pct <= 100) {
+                    return pct;
+                }
+            }
+            return -1;
         }
     }
 
@@ -1861,8 +2065,9 @@ namespace IndustrialHubBattery {
         private const byte SW_ID = 0x0A;
 
         private static readonly HashSet<ushort> ReceiverPids = new HashSet<ushort>(new ushort[] {
-            0xC52B, 0xC52F, 0xC531, 0xC532, 0xC534, 0xC539, 0xC53A, 0xC53F,
-            0xC541, 0xC545, 0xC547, 0xC548, 0xC54D
+            0xC526, 0xC52B, 0xC52E, 0xC52F, 0xC531, 0xC532, 0xC534, 0xC537,
+            0xC539, 0xC53A, 0xC53D, 0xC53F, 0xC541, 0xC543, 0xC544, 0xC545,
+            0xC546, 0xC547, 0xC548, 0xC54B, 0xC54D, 0xC54E, 0xC54F, 0xC550
         });
 
         private static readonly int[] VoltageCurveMv = new int[] {
@@ -1872,25 +2077,35 @@ namespace IndustrialHubBattery {
             100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 5, 0
         };
 
+        private static readonly int[] AaCurveMv = new int[] {
+            1550, 1480, 1420, 1360, 1310, 1270, 1230, 1190, 1150, 1100, 1050, 980
+        };
+        private static readonly int[] AaCurvePct = new int[] {
+            100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 5, 0
+        };
+
         public LogitechHidppProvider(HidInventory inv) { _inv = inv; }
         public string Name { get { return "logitech"; } }
-        public int TimeoutMs { get { return 2000; } }
+        public int TimeoutMs { get { return 4000; } }
 
-        public List<BatteryDeviceInfo> Query() {
-            List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
+        private static bool IsReceiverDevice(HidDeviceEntry dev) {
+            if (ReceiverPids.Contains(dev.ProductId)) return true;
+            string p = (dev.ProductName ?? string.Empty).ToLowerInvariant();
+            return p.Contains("receiver") || p.Contains("lightspeed") || p.Contains("bolt") || p.Contains("unifying") || p.Contains("dongle");
+        }
+
+        public void Query(List<BatteryDeviceInfo> sink, object sinkLock) {
             HashSet<string> probedPaths = new HashSet<string>();
+            HashSet<string> foundIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             List<HidDeviceEntry> devices = _inv.GetDevicesSnapshot();
 
             for (int i = 0; i < devices.Count; i++) {
                 HidDeviceEntry dev = devices[i];
                 if (dev.VendorId != VID_LOGITECH) continue;
-                // Strictly Logitech vendor HID++ collection (0xFF00), never mouse/keyboard input
-                if (dev.UsagePage != 0xFF00) continue;
-                if (dev.OutputReportLength < 20 && dev.OutputReportLength < 7) continue;
+                // Strictly Logitech vendor HID++ collections (0xFF00 / 0xFF43 / 0xFFA0), never mouse/keyboard input
+                if (dev.UsagePage != 0xFF00 && dev.UsagePage != 0xFF43 && dev.UsagePage != 0xFFA0) continue;
+                if (dev.OutputReportLength < 20 || dev.InputReportLength < 20) continue;
                 if (!probedPaths.Add(dev.Path.ToLowerInvariant())) continue;
-
-                bool useLong = dev.OutputReportLength >= 20 && dev.InputReportLength >= 20;
-                if (!useLong) continue; // HID++ 2.0 long reports (0x11, 20 bytes) cover all modern Lightspeed/Bolt/Unifying
 
                 IntPtr h = NativeWin32.CreateFileW(
                     dev.Path,
@@ -1903,32 +2118,36 @@ namespace IndustrialHubBattery {
                 if (h == IntPtr.Zero || h == NativeWin32.INVALID_HANDLE_VALUE) continue;
 
                 try {
-                    bool isReceiver = ReceiverPids.Contains(dev.ProductId);
+                    bool isReceiver = IsReceiverDevice(dev);
                     List<byte> deviceIndices = new List<byte>();
                     if (isReceiver) {
-                        for (byte slot = 1; slot <= 6; slot++) deviceIndices.Add(slot);
+                        // Probe active slot 1 and direct device first, then remaining slots 2..6
+                        deviceIndices.Add(1);
                         deviceIndices.Add(0xFF);
+                        for (byte slot = 2; slot <= 6; slot++) deviceIndices.Add(slot);
                     } else {
                         deviceIndices.Add(0xFF);
+                        deviceIndices.Add(1);
                     }
 
                     for (int k = 0; k < deviceIndices.Count; k++) {
                         byte devIdx = deviceIndices[k];
                         BatteryDeviceInfo info = QueryHidppDevice(h, dev, devIdx);
-                        if (info != null) {
-                            results.Add(info);
+                        if (info != null && foundIds.Add(info.DeviceId)) {
+                            lock (sinkLock) {
+                                sink.Add(info);
+                            }
                         }
                     }
                 } finally {
                     NativeWin32.CloseHandle(h);
                 }
             }
-            return results;
         }
 
         private BatteryDeviceInfo QueryHidppDevice(IntPtr h, HidDeviceEntry dev, byte devIdx) {
-            // 1. Ping root feature 0x00, func 0x01 (getProtocolVersion)
-            byte[] pingResp = SendHidpp20(h, devIdx, 0x00, 0x01, new byte[] { 0x00, 0x00, 0xAA }, 120);
+            // 1. Fast-fail ping root feature 0x00, func 0x01 (getProtocolVersion)
+            byte[] pingResp = SendHidpp20(h, devIdx, 0x00, 0x01, new byte[] { 0x00, 0x00, 0xAA }, 80, 2);
             if (pingResp == null || pingResp.Length < 7) return null;
             if (pingResp[2] == 0x8F || pingResp[2] == 0xFF) return null; // Error / offline / HID++ 1.0 only
             if (pingResp[4] < 2) return null; // Protocol < 2.0
@@ -1939,28 +2158,38 @@ namespace IndustrialHubBattery {
             // 2. Try UNIFIED_BATTERY (0x1004)
             byte featUnified = GetFeatureIndex(h, devIdx, 0x1004);
             if (featUnified != 0) {
-                byte[] resp = SendHidpp20(h, devIdx, featUnified, 0x01, null, 150);
+                byte[] resp = SendHidpp20(h, devIdx, featUnified, 0x01, null, 150, 4);
                 if (resp != null && resp.Length >= 7) {
                     int soc = resp[4];
+                    byte levelMask = resp[5];
                     byte chgStatus = resp[6];
-                    if (soc >= 0 && soc <= 100) {
+                    if (soc >= 1 && soc <= 100) {
                         batteryPct = soc;
+                        isCharging = (chgStatus == 1 || chgStatus == 2 || chgStatus == 3 || chgStatus == 4);
+                    } else if (soc == 0 && levelMask > 0) {
+                        if ((levelMask & 0x08) != 0) batteryPct = 100;
+                        else if ((levelMask & 0x04) != 0) batteryPct = 70;
+                        else if ((levelMask & 0x02) != 0) batteryPct = 30;
+                        else if ((levelMask & 0x01) != 0) batteryPct = 10;
                         isCharging = (chgStatus == 1 || chgStatus == 2 || chgStatus == 3 || chgStatus == 4);
                     }
                 }
             }
 
-            // 3. Fallback: BATTERY_VOLTAGE (0x1001)
+            // 3. Fallback: BATTERY_VOLTAGE (0x1001) — supports both Li-ion and AA 1.5V (e.g. G305)
             if (batteryPct < 0) {
                 byte featVoltage = GetFeatureIndex(h, devIdx, 0x1001);
                 if (featVoltage != 0) {
-                    byte[] resp = SendHidpp20(h, devIdx, featVoltage, 0x00, null, 150);
+                    byte[] resp = SendHidpp20(h, devIdx, featVoltage, 0x00, null, 150, 4);
                     if (resp != null && resp.Length >= 7) {
                         int mv = (resp[4] << 8) | resp[5];
                         byte flags = resp[6];
                         if (mv >= 3000 && mv <= 4500) {
                             batteryPct = VoltageToPercent(mv);
                             isCharging = (flags & 0x80) != 0;
+                        } else if (mv >= 950 && mv <= 1700) {
+                            batteryPct = AaVoltageToPercent(mv);
+                            isCharging = false;
                         }
                     }
                 }
@@ -1970,13 +2199,29 @@ namespace IndustrialHubBattery {
             if (batteryPct < 0) {
                 byte featStatus = GetFeatureIndex(h, devIdx, 0x1000);
                 if (featStatus != 0) {
-                    byte[] resp = SendHidpp20(h, devIdx, featStatus, 0x00, null, 150);
+                    byte[] resp = SendHidpp20(h, devIdx, featStatus, 0x00, null, 150, 4);
                     if (resp != null && resp.Length >= 7) {
                         int lvl = resp[4];
                         byte st = resp[6];
-                        if (lvl >= 0 && lvl <= 100) {
+                        if (lvl >= 1 && lvl <= 100) {
                             batteryPct = lvl;
                             isCharging = (st == 1 || st == 2 || st == 3 || st == 4);
+                        }
+                    }
+                }
+            }
+
+            // 5. Fallback: ADC_MEASUREMENT (0x1F20) — Lightspeed headsets (G733, G535, G Pro X Wireless, G935)
+            if (batteryPct < 0) {
+                byte featAdc = GetFeatureIndex(h, devIdx, 0x1F20);
+                if (featAdc != 0) {
+                    byte[] resp = SendHidpp20(h, devIdx, featAdc, 0x00, null, 150, 4);
+                    if (resp != null && resp.Length >= 7) {
+                        int mv = (resp[4] << 8) | resp[5];
+                        byte st = resp[6];
+                        if (mv >= 3000 && mv <= 4500) {
+                            batteryPct = VoltageToPercent(mv);
+                            isCharging = (st == 0x02 || st == 0x03 || (st & 0x80) != 0);
                         }
                     }
                 }
@@ -1988,17 +2233,17 @@ namespace IndustrialHubBattery {
             string modelName = null;
             string devType = "other";
 
-            // 5. Query DEVICE_NAME_AND_TYPE (0x0005)
+            // 6. Query DEVICE_NAME_AND_TYPE (0x0005)
             byte featName = GetFeatureIndex(h, devIdx, 0x0005);
             if (featName != 0) {
-                byte[] countResp = SendHidpp20(h, devIdx, featName, 0x00, null, 120);
+                byte[] countResp = SendHidpp20(h, devIdx, featName, 0x00, null, 120, 3);
                 if (countResp != null && countResp.Length >= 5) {
                     int nameLen = countResp[4];
                     if (nameLen > 0 && nameLen <= 64) {
                         StringBuilder sb = new StringBuilder();
                         int offset = 0;
                         while (offset < nameLen) {
-                            byte[] chunkResp = SendHidpp20(h, devIdx, featName, 0x01, new byte[] { (byte)offset }, 120);
+                            byte[] chunkResp = SendHidpp20(h, devIdx, featName, 0x01, new byte[] { (byte)offset }, 120, 3);
                             if (chunkResp == null || chunkResp.Length < 5) break;
                             int take = Math.Min(16, nameLen - offset);
                             for (int b = 0; b < take && (4 + b) < chunkResp.Length; b++) {
@@ -2013,7 +2258,7 @@ namespace IndustrialHubBattery {
                     }
                 }
 
-                byte[] typeResp = SendHidpp20(h, devIdx, featName, 0x02, null, 120);
+                byte[] typeResp = SendHidpp20(h, devIdx, featName, 0x02, null, 120, 3);
                 if (typeResp != null && typeResp.Length >= 5) {
                     byte t = typeResp[4];
                     if (t == 0 || t == 2) devType = "keyboard";
@@ -2048,13 +2293,13 @@ namespace IndustrialHubBattery {
         }
 
         private byte GetFeatureIndex(IntPtr h, byte devIdx, ushort featureId) {
-            byte[] resp = SendHidpp20(h, devIdx, 0x00, 0x00, new byte[] { (byte)(featureId >> 8), (byte)(featureId & 0xFF) }, 120);
+            byte[] resp = SendHidpp20(h, devIdx, 0x00, 0x00, new byte[] { (byte)(featureId >> 8), (byte)(featureId & 0xFF) }, 120, 3);
             if (resp == null || resp.Length < 5) return 0;
             if (resp[2] == 0x8F || resp[2] == 0xFF) return 0;
             return resp[4];
         }
 
-        private byte[] SendHidpp20(IntPtr h, byte devIdx, byte featureIdx, byte funcId, byte[] args, int timeoutMs) {
+        private byte[] SendHidpp20(IntPtr h, byte devIdx, byte featureIdx, byte funcId, byte[] args, int timeoutMs, int maxAttempts) {
             byte[] pkt = new byte[20];
             pkt[0] = 0x11; // Long HID++ report
             pkt[1] = devIdx;
@@ -2068,9 +2313,12 @@ namespace IndustrialHubBattery {
             NativeWin32.HidD_FlushQueue(h);
             if (!NativeWin32.OverlappedWrite(h, pkt, timeoutMs)) return null;
 
+            Stopwatch deadline = Stopwatch.StartNew();
             byte[] rx = new byte[20];
-            for (int attempt = 0; attempt < 5; attempt++) {
-                int read = NativeWin32.OverlappedRead(h, rx, timeoutMs);
+            for (int attempt = 0; attempt < maxAttempts; attempt++) {
+                int remaining = timeoutMs - (int)deadline.ElapsedMilliseconds;
+                if (remaining <= 0) break;
+                int read = NativeWin32.OverlappedRead(h, rx, remaining);
                 if (read < 7) return null;
                 if ((rx[0] == 0x10 || rx[0] == 0x11) && rx[1] == devIdx) {
                     if (rx[2] == 0x8F || rx[2] == 0xFF) return rx; // Error reply for this device
@@ -2082,17 +2330,25 @@ namespace IndustrialHubBattery {
             return null;
         }
 
-        private static int VoltageToPercent(int mv) {
-            if (mv >= VoltageCurveMv[0]) return 100;
-            int last = VoltageCurveMv.Length - 1;
-            if (mv <= VoltageCurveMv[last]) return 0;
+        private static int InterpolateCurve(int mv, int[] curveMv, int[] curvePct) {
+            if (mv >= curveMv[0]) return 100;
+            int last = curveMv.Length - 1;
+            if (mv <= curveMv[last]) return 0;
             for (int i = 0; i < last; i++) {
-                if (mv <= VoltageCurveMv[i] && mv >= VoltageCurveMv[i + 1]) {
-                    double frac = (double)(mv - VoltageCurveMv[i + 1]) / (double)(VoltageCurveMv[i] - VoltageCurveMv[i + 1]);
-                    return (int)Math.Round(VoltageCurvePct[i + 1] + frac * (VoltageCurvePct[i] - VoltageCurvePct[i + 1]));
+                if (mv <= curveMv[i] && mv >= curveMv[i + 1]) {
+                    double frac = (double)(mv - curveMv[i + 1]) / (double)(curveMv[i] - curveMv[i + 1]);
+                    return (int)Math.Round(curvePct[i + 1] + frac * (curvePct[i] - curvePct[i + 1]));
                 }
             }
             return 50;
+        }
+
+        private static int VoltageToPercent(int mv) {
+            return InterpolateCurve(mv, VoltageCurveMv, VoltageCurvePct);
+        }
+
+        private static int AaVoltageToPercent(int mv) {
+            return InterpolateCurve(mv, AaCurveMv, AaCurvePct);
         }
     }
 
@@ -2242,8 +2498,7 @@ namespace IndustrialHubBattery {
             return false;
         }
 
-        public List<BatteryDeviceInfo> Query() {
-            List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
+        public void Query(List<BatteryDeviceInfo> sink, object sinkLock) {
             HashSet<ushort> foundPids = new HashSet<ushort>();
             List<HidDeviceEntry> candidates = new List<HidDeviceEntry>();
             List<HidDeviceEntry> devices = _inv.GetDevicesSnapshot();
@@ -2357,13 +2612,14 @@ namespace IndustrialHubBattery {
                         info.Vendor = "SteelSeries";
                         info.Vid = "1038";
                         info.Pid = dev.ProductId.ToString("X4");
-                        results.Add(info);
+                        lock (sinkLock) {
+                            sink.Add(info);
+                        }
                     }
                 } finally {
                     NativeWin32.CloseHandle(h);
                 }
             }
-            return results;
         }
     }
 
@@ -2387,25 +2643,39 @@ namespace IndustrialHubBattery {
             { ((uint)VID_KINGSTON << 16) | 0x1723, new HxModel("HyperX Cloud Flight", "headset", HxProto.CloudFlight) },
             { ((uint)VID_KINGSTON << 16) | 0x16EA, new HxModel("HyperX Cloud Flight S", "headset", HxProto.CloudFlight) },
             { ((uint)VID_KINGSTON << 16) | 0x1718, new HxModel("HyperX Cloud II Wireless", "headset", HxProto.Cloud2Wireless) },
+            { ((uint)VID_KINGSTON << 16) | 0x1706, new HxModel("HyperX Cloud Stinger Core Wireless", "headset", HxProto.Cloud2Wireless) },
             { ((uint)VID_HP_HYPERX << 16) | 0x018B, new HxModel("HyperX Cloud II Wireless", "headset", HxProto.Cloud2Wireless) },
             { ((uint)VID_HP_HYPERX << 16) | 0x0696, new HxModel("HyperX Cloud II Core Wireless", "headset", HxProto.Cloud2Wireless) },
+            { ((uint)VID_HP_HYPERX << 16) | 0x0895, new HxModel("HyperX Cloud Stinger Core Wireless", "headset", HxProto.Cloud2Wireless) },
+            { ((uint)VID_HP_HYPERX << 16) | 0x0995, new HxModel("HyperX Cloud Core Wireless", "headset", HxProto.Cloud2Wireless) },
+            { ((uint)VID_HP_HYPERX << 16) | 0x0B92, new HxModel("HyperX Cloud Stinger 2 Wireless", "headset", HxProto.Cloud2Wireless) },
             { ((uint)VID_HP_HYPERX << 16) | 0x098D, new HxModel("HyperX Cloud Alpha Wireless", "headset", HxProto.CloudAlphaWireless) },
             { ((uint)VID_HP_HYPERX << 16) | 0x05B7, new HxModel("HyperX Cloud III Wireless", "headset", HxProto.Cloud3Wireless) },
+            { ((uint)VID_HP_HYPERX << 16) | 0x0C9D, new HxModel("HyperX Cloud III Wireless", "headset", HxProto.Cloud3Wireless) },
             { ((uint)VID_KINGSTON << 16) | 0x16E1, new HxModel("HyperX Pulsefire Dart", "mouse", HxProto.Pulsefire) },
+            { ((uint)VID_HP_HYPERX << 16) | 0x0E8F, new HxModel("HyperX Pulsefire Haste Wireless", "mouse", HxProto.Pulsefire) },
             { ((uint)VID_HP_HYPERX << 16) | 0x0F8F, new HxModel("HyperX Pulsefire Haste Wireless", "mouse", HxProto.Pulsefire) },
-            { ((uint)VID_HP_HYPERX << 16) | 0x0D98, new HxModel("HyperX Pulsefire Haste 2 Wireless", "mouse", HxProto.Pulsefire) }
+            { ((uint)VID_HP_HYPERX << 16) | 0x0F98, new HxModel("HyperX Pulsefire Haste 2 Wireless", "mouse", HxProto.Pulsefire) },
+            { ((uint)VID_HP_HYPERX << 16) | 0x0D97, new HxModel("HyperX Pulsefire Haste 2 Wireless", "mouse", HxProto.Pulsefire) },
+            { ((uint)VID_HP_HYPERX << 16) | 0x0D98, new HxModel("HyperX Pulsefire Haste 2 Wireless", "mouse", HxProto.Pulsefire) },
+            { ((uint)VID_HP_HYPERX << 16) | 0x0AB5, new HxModel("HyperX Pulsefire Haste 2 Core Wireless", "mouse", HxProto.Pulsefire) },
+            { ((uint)VID_HP_HYPERX << 16) | 0x049C, new HxModel("HyperX Pulsefire Haste 2 Mini Wireless", "mouse", HxProto.Pulsefire) }
         };
 
         public HyperXHidProvider(HidInventory inv) { _inv = inv; }
         public string Name { get { return "hyperx"; } }
-        public int TimeoutMs { get { return 1500; } }
+        public int TimeoutMs { get { return 2500; } }
 
         public static bool IsKnownProductId(ushort vid, ushort pid) {
             return KnownModels.ContainsKey(((uint)vid << 16) | pid);
         }
 
-        public List<BatteryDeviceInfo> Query() {
-            List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
+        private static bool WriteHidReport(IntPtr h, byte[] tx, int timeoutMs) {
+            if (NativeWin32.OverlappedWrite(h, tx, timeoutMs)) return true;
+            return NativeWin32.HidD_SetOutputReport(h, tx, (uint)tx.Length);
+        }
+
+        public void Query(List<BatteryDeviceInfo> sink, object sinkLock) {
             HashSet<uint> found = new HashSet<uint>();
             List<HidDeviceEntry> devices = _inv.GetDevicesSnapshot();
 
@@ -2416,7 +2686,7 @@ namespace IndustrialHubBattery {
                 HxModel model;
                 if (!KnownModels.TryGetValue(key, out model)) continue;
                 if (found.Contains(key)) continue;
-                if (dev.UsagePage < 0xFF00) continue;
+                if (dev.UsagePage < 0xFF00 && dev.UsagePage != 0x01C0) continue;
                 if (dev.OutputReportLength == 0 || dev.InputReportLength == 0) continue;
 
                 IntPtr h = NativeWin32.CreateFileW(
@@ -2432,52 +2702,116 @@ namespace IndustrialHubBattery {
                 try {
                     int pct = -1;
                     bool charging = false;
-                    byte[] tx = new byte[Math.Max((int)dev.OutputReportLength, 64)];
-                    byte[] rx = new byte[Math.Max((int)dev.InputReportLength, 64)];
+                    // CRITICAL on Windows Win32: HID buffers MUST match exact report lengths!
+                    byte[] tx = new byte[dev.OutputReportLength];
+                    byte[] rx = new byte[dev.InputReportLength];
+                    int txOff = (dev.OutputReportLength == 65) ? 1 : 0;
+                    int rxOff = (dev.InputReportLength == 65) ? 1 : 0;
 
                     if (model.Proto == HxProto.CloudAlphaWireless) {
-                        tx[0] = 0x21; tx[1] = 0xBB; tx[2] = 0x0B;
-                        NativeWin32.HidD_FlushQueue(h);
-                        if (NativeWin32.OverlappedWrite(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 5) {
-                            if (rx[0] == 0x21 && rx[1] == 0xBB && rx[2] == 0x0B && rx[3] > 0 && rx[3] <= 100) {
-                                pct = rx[3];
+                        if (tx.Length > txOff + 2 && rx.Length > rxOff + 4) {
+                            tx[txOff] = 0x21; tx[txOff + 1] = 0xBB; tx[txOff + 2] = 0x0B;
+                            NativeWin32.HidD_FlushQueue(h);
+                            if (WriteHidReport(h, tx, 150)) {
+                                for (int attempt = 0; attempt < 3; attempt++) {
+                                    Array.Clear(rx, 0, rx.Length);
+                                    int n = NativeWin32.OverlappedRead(h, rx, 150);
+                                    if (n < rxOff + 4) break;
+                                    if (rx[rxOff] == 0x21 && rx[rxOff + 1] == 0xBB && rx[rxOff + 2] == 0x0B) {
+                                        int val = rx[rxOff + 3];
+                                        if (val == 0 && n > rxOff + 4) val = rx[rxOff + 4];
+                                        if (val > 0 && val <= 100) {
+                                            pct = val;
+                                            break;
+                                        }
+                                    }
+                                }
                             }
                         }
                     } else if (model.Proto == HxProto.Cloud2Wireless) {
-                        tx[0] = 0x06; tx[1] = 0xFF; tx[2] = 0xBB; tx[3] = 0x02;
-                        NativeWin32.HidD_FlushQueue(h);
-                        if (NativeWin32.OverlappedWrite(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 8) {
-                            if (rx[0] == 0x06 && rx[1] == 0xFF && rx[2] == 0xBB && rx[7] <= 100 && rx[7] > 0) {
-                                pct = rx[7];
+                        if (tx.Length > txOff + 3 && rx.Length > rxOff + 7) {
+                            tx[txOff] = 0x06; tx[txOff + 1] = 0xFF; tx[txOff + 2] = 0xBB; tx[txOff + 3] = 0x02;
+                            NativeWin32.HidD_FlushQueue(h);
+                            if (WriteHidReport(h, tx, 150)) {
+                                for (int attempt = 0; attempt < 3; attempt++) {
+                                    Array.Clear(rx, 0, rx.Length);
+                                    int n = NativeWin32.OverlappedRead(h, rx, 150);
+                                    if (n < rxOff + 8) break;
+                                    if (rx[rxOff] == 0x06 && rx[rxOff + 1] == 0xFF && rx[rxOff + 2] == 0xBB && rx[rxOff + 7] <= 100 && rx[rxOff + 7] > 0) {
+                                        pct = rx[rxOff + 7];
+                                        break;
+                                    }
+                                }
                             }
                         }
                     } else if (model.Proto == HxProto.CloudFlight) {
-                        tx[0] = 0x21; tx[1] = 0xFF; tx[2] = 0x05;
-                        NativeWin32.HidD_FlushQueue(h);
-                        if (NativeWin32.OverlappedWrite(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 5) {
-                            if (rx[3] == 0x10) {
-                                charging = true;
-                                pct = Math.Min(100, (int)rx[4]);
-                            } else if (rx[3] == 0x0E || rx[3] == 0x0F) {
-                                int mv = (rx[3] << 8) | rx[4];
-                                pct = Math.Max(0, Math.Min(100, (mv - 3500) * 100 / 650));
+                        if (tx.Length > txOff + 2 && rx.Length > rxOff + 4) {
+                            tx[txOff] = 0x21; tx[txOff + 1] = 0xFF; tx[txOff + 2] = 0x05;
+                            NativeWin32.HidD_FlushQueue(h);
+                            if (WriteHidReport(h, tx, 150)) {
+                                for (int attempt = 0; attempt < 3; attempt++) {
+                                    Array.Clear(rx, 0, rx.Length);
+                                    int n = NativeWin32.OverlappedRead(h, rx, 150);
+                                    if (n < rxOff + 5) break;
+                                    if (rx[rxOff + 3] == 0x10) {
+                                        charging = true;
+                                        pct = Math.Min(100, (int)rx[rxOff + 4]);
+                                        break;
+                                    } else if (rx[rxOff + 3] == 0x0E || rx[rxOff + 3] == 0x0F) {
+                                        int mv = (rx[rxOff + 3] << 8) | rx[rxOff + 4];
+                                        pct = Math.Max(0, Math.Min(100, (mv - 3500) * 100 / 650));
+                                        break;
+                                    }
+                                }
                             }
                         }
                     } else if (model.Proto == HxProto.Cloud3Wireless) {
-                        tx[0] = 0x66; tx[1] = 0x89;
-                        NativeWin32.HidD_FlushQueue(h);
-                        if (NativeWin32.OverlappedWrite(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 5) {
-                            if (rx[0] == 0x66 && rx[1] == 0x89 && rx[4] <= 100 && rx[4] > 0) {
-                                pct = rx[4];
+                        if (tx.Length > txOff + 1 && rx.Length > rxOff + 4) {
+                            tx[txOff] = 0x66; tx[txOff + 1] = 0x89;
+                            NativeWin32.HidD_FlushQueue(h);
+                            if (WriteHidReport(h, tx, 150)) {
+                                for (int attempt = 0; attempt < 3; attempt++) {
+                                    Array.Clear(rx, 0, rx.Length);
+                                    int n = NativeWin32.OverlappedRead(h, rx, 150);
+                                    if (n < rxOff + 5) break;
+                                    if (rx[rxOff] == 0x66 && rx[rxOff + 1] == 0x89 && rx[rxOff + 4] <= 100 && rx[rxOff + 4] > 0) {
+                                        pct = rx[rxOff + 4];
+                                        break;
+                                    }
+                                }
                             }
                         }
                     } else if (model.Proto == HxProto.Pulsefire) {
-                        tx[0] = 0x00; tx[1] = 0x51;
-                        NativeWin32.HidD_FlushQueue(h);
-                        if (NativeWin32.OverlappedWrite(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 5) {
-                            if (rx[1] == 0x51 && rx[3] <= 100 && rx[3] > 0) {
-                                pct = rx[3];
-                                charging = (rx[4] == 1);
+                        if (tx.Length > txOff + 1 && rx.Length > rxOff + 3) {
+                            for (int retry = 0; retry < 4 && pct < 0; retry++) {
+                                Array.Clear(tx, 0, tx.Length);
+                                tx[txOff] = 0x50;
+                                tx[txOff + 1] = 0x02;
+                                NativeWin32.HidD_FlushQueue(h);
+                                if (!WriteHidReport(h, tx, 150)) break;
+
+                                bool gotWakeByte = false;
+                                for (int attempt = 0; attempt < 3; attempt++) {
+                                    Array.Clear(rx, 0, rx.Length);
+                                    int n = NativeWin32.OverlappedRead(h, rx, 150);
+                                    if (n < rxOff + 4) break;
+                                    if (rx[rxOff] == 0x51 && rx[rxOff + 1] == 0x02) {
+                                        int val = rx[rxOff + 2];
+                                        if (val == 0xFF) {
+                                            gotWakeByte = true;
+                                            break;
+                                        }
+                                        if (val > 0 && val <= 100) {
+                                            pct = val;
+                                            charging = (rx[rxOff + 3] == 1 || rx[rxOff + 3] == 2);
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (pct >= 0) break;
+                                if (gotWakeByte || retry < 3) {
+                                    Thread.Sleep(40);
+                                }
                             }
                         }
                     }
@@ -2495,13 +2829,14 @@ namespace IndustrialHubBattery {
                         info.Vendor = "HyperX";
                         info.Vid = dev.VendorId.ToString("X4");
                         info.Pid = dev.ProductId.ToString("X4");
-                        results.Add(info);
+                        lock (sinkLock) {
+                            sink.Add(info);
+                        }
                     }
                 } finally {
                     NativeWin32.CloseHandle(h);
                 }
             }
-            return results;
         }
     }
 
@@ -2542,15 +2877,19 @@ namespace IndustrialHubBattery {
 
         public CorsairHidProvider(HidInventory inv) { _inv = inv; }
         public string Name { get { return "corsair"; } }
-        public int TimeoutMs { get { return 1500; } }
+        public int TimeoutMs { get { return 2500; } }
 
         public static bool IsKnownProductId(ushort pid) {
             return KnownModels.ContainsKey(pid);
         }
 
-        public List<BatteryDeviceInfo> Query() {
-            List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
-            HashSet<ushort> foundPids = new HashSet<ushort>();
+        private static bool WriteHidReport(IntPtr h, byte[] tx, int timeoutMs) {
+            if (NativeWin32.OverlappedWrite(h, tx, timeoutMs)) return true;
+            return NativeWin32.HidD_SetOutputReport(h, tx, (uint)tx.Length);
+        }
+
+        public void Query(List<BatteryDeviceInfo> sink, object sinkLock) {
+            HashSet<string> foundIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             List<HidDeviceEntry> devices = _inv.GetDevicesSnapshot();
 
             for (int i = 0; i < devices.Count; i++) {
@@ -2558,7 +2897,6 @@ namespace IndustrialHubBattery {
                 if (dev.VendorId != VID_CORSAIR) continue;
                 CorModel model;
                 if (!KnownModels.TryGetValue(dev.ProductId, out model)) continue;
-                if (foundPids.Contains(dev.ProductId)) continue;
                 if (dev.UsagePage != 0xFF42 && dev.UsagePage != 0xFF00) continue;
                 if (dev.OutputReportLength < 32 || dev.InputReportLength < 32) continue;
 
@@ -2573,8 +2911,6 @@ namespace IndustrialHubBattery {
                 if (h == IntPtr.Zero || h == NativeWin32.INVALID_HANDLE_VALUE) continue;
 
                 try {
-                    int pct = -1;
-                    bool charging = false;
                     byte[] tx = new byte[dev.OutputReportLength];
                     byte[] rx = new byte[dev.InputReportLength];
 
@@ -2582,61 +2918,96 @@ namespace IndustrialHubBattery {
                         tx[0] = 0xC9;
                         tx[1] = 0x64;
                         NativeWin32.HidD_FlushQueue(h);
-                        if (NativeWin32.OverlappedWrite(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 5) {
+                        if (WriteHidReport(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 5) {
                             byte state = rx[4];
                             if (state == 0x01 || state == 0x04 || state == 0x05) {
                                 byte raw = rx[2];
-                                charging = (raw & 0x80) != 0 || state == 0x04;
+                                bool charging = (raw & 0x80) != 0 || state == 0x04;
                                 int val = raw & 0x7F;
-                                if (val >= 0 && val <= 100) pct = val;
-                            }
-                        }
-                    } else if (model.Proto == CorProto.Bragi) {
-                        // GET_PROPERTY 0x02, property 0x0F (Battery Level permille 0..1000)
-                        tx[0] = 0x00;
-                        tx[1] = 0x08; // Direct device
-                        tx[2] = 0x02; // GET_PROPERTY
-                        tx[3] = 0x0F; // BatteryLevel
-                        tx[4] = 0x00;
-                        NativeWin32.HidD_FlushQueue(h);
-                        if (NativeWin32.OverlappedWrite(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 6) {
-                            if (rx[2] == 0x02 && rx[3] == 0x00) {
-                                int permille = rx[4] | (rx[5] << 8);
-                                if (permille >= 0 && permille <= 1000) {
-                                    pct = (int)Math.Round(permille / 10.0);
-                                    // Query charging status (property 0x10)
-                                    Array.Clear(tx, 0, tx.Length);
-                                    tx[1] = 0x08; tx[2] = 0x02; tx[3] = 0x10;
-                                    if (NativeWin32.OverlappedWrite(h, tx, 120) && NativeWin32.OverlappedRead(h, rx, 120) >= 5) {
-                                        if (rx[2] == 0x02 && rx[3] == 0x00) {
-                                            charging = (rx[4] == 1 || rx[4] == 3);
+                                if (val >= 0 && val <= 100) {
+                                    string id = DeviceClassifier.NormalizeId(string.Format("hid:1b1c:{0:x4}", dev.ProductId));
+                                    if (foundIds.Add(id)) {
+                                        BatteryDeviceInfo info = new BatteryDeviceInfo();
+                                        info.DeviceId = id;
+                                        info.Name = !string.IsNullOrEmpty(dev.ProductName) ? dev.ProductName : model.Name;
+                                        info.Type = model.Type;
+                                        info.BatteryLevel = val;
+                                        info.IsCharging = charging;
+                                        info.ConnectionType = "wireless_hid";
+                                        info.Provider = "corsair";
+                                        info.Vendor = "Corsair";
+                                        info.Vid = "1B1C";
+                                        info.Pid = dev.ProductId.ToString("X4");
+                                        lock (sinkLock) {
+                                            sink.Add(info);
                                         }
                                     }
                                 }
                             }
                         }
-                    }
+                    } else if (model.Proto == CorProto.Bragi) {
+                        // Probe direct device (0x08) and Slipstream child slots (0x09..0x0B)
+                        byte[] targets = (dev.ProductId == 0x1BA6)
+                            ? new byte[] { 0x09, 0x0A, 0x0B, 0x08 }
+                            : new byte[] { 0x08, 0x09, 0x0A, 0x0B };
 
-                    if (pct >= 0 && pct <= 100) {
-                        foundPids.Add(dev.ProductId);
-                        BatteryDeviceInfo info = new BatteryDeviceInfo();
-                        info.DeviceId = DeviceClassifier.NormalizeId(string.Format("hid:1b1c:{0:x4}", dev.ProductId));
-                        info.Name = !string.IsNullOrEmpty(dev.ProductName) ? dev.ProductName : model.Name;
-                        info.Type = model.Type != "other" ? model.Type : DeviceClassifier.InferTypeFromName(info.Name);
-                        info.BatteryLevel = pct;
-                        info.IsCharging = charging;
-                        info.ConnectionType = "wireless_hid";
-                        info.Provider = "corsair";
-                        info.Vendor = "Corsair";
-                        info.Vid = "1B1C";
-                        info.Pid = dev.ProductId.ToString("X4");
-                        results.Add(info);
+                        for (int t = 0; t < targets.Length; t++) {
+                            byte target = targets[t];
+                            Array.Clear(tx, 0, tx.Length);
+                            Array.Clear(rx, 0, rx.Length);
+                            tx[0] = 0x00;
+                            tx[1] = target;
+                            tx[2] = 0x02; // GET_PROPERTY
+                            tx[3] = 0x0F; // BatteryLevel (permille 0..1000)
+                            tx[4] = 0x00;
+                            NativeWin32.HidD_FlushQueue(h);
+                            if (WriteHidReport(h, tx, 150) && NativeWin32.OverlappedRead(h, rx, 150) >= 6) {
+                                if (rx[2] == 0x02 && rx[3] == 0x00) {
+                                    int permille = rx[4] | (rx[5] << 8);
+                                    if (permille >= 0 && permille <= 1000) {
+                                        int pct = (int)Math.Round(permille / 10.0);
+                                        bool charging = false;
+                                        Array.Clear(tx, 0, tx.Length);
+                                        tx[1] = target; tx[2] = 0x02; tx[3] = 0x10;
+                                        if (WriteHidReport(h, tx, 120) && NativeWin32.OverlappedRead(h, rx, 120) >= 5) {
+                                            if (rx[2] == 0x02 && rx[3] == 0x00) {
+                                                charging = (rx[4] == 1 || rx[4] == 3);
+                                            }
+                                        }
+                                        string id = (target == 0x08)
+                                            ? DeviceClassifier.NormalizeId(string.Format("hid:1b1c:{0:x4}", dev.ProductId))
+                                            : DeviceClassifier.NormalizeId(string.Format("hid:1b1c:{0:x4}:{1:x2}", dev.ProductId, target));
+                                        if (foundIds.Add(id)) {
+                                            string baseName = !string.IsNullOrEmpty(dev.ProductName) ? dev.ProductName : model.Name;
+                                            if (target != 0x08 && dev.ProductId == 0x1BA6) {
+                                                baseName = string.Format("Corsair Slipstream Device #{0}", (target - 0x08));
+                                            }
+                                            BatteryDeviceInfo info = new BatteryDeviceInfo();
+                                            info.DeviceId = id;
+                                            info.Name = baseName;
+                                            info.Type = model.Type != "other" ? model.Type : DeviceClassifier.InferTypeFromName(info.Name);
+                                            info.BatteryLevel = pct;
+                                            info.IsCharging = charging;
+                                            info.ConnectionType = "wireless_hid";
+                                            info.Provider = "corsair";
+                                            info.Vendor = "Corsair";
+                                            info.Vid = "1B1C";
+                                            info.Pid = dev.ProductId.ToString("X4");
+                                            lock (sinkLock) {
+                                                sink.Add(info);
+                                            }
+                                        }
+                                        // Non-Slipstream direct devices only have one battery slot
+                                        if (dev.ProductId != 0x1BA6 && target == 0x08) break;
+                                    }
+                                }
+                            }
+                        }
                     }
                 } finally {
                     NativeWin32.CloseHandle(h);
                 }
             }
-            return results;
         }
     }
 
@@ -2651,99 +3022,148 @@ namespace IndustrialHubBattery {
             public RzModel(string n, string t, byte txId) { Name = n; Type = t; TxId = txId; }
         }
 
+        // Note: BlackShark V2 Pro (2023) (0x0555) is intentionally excluded as it does not use 91-byte Feature Reports.
         private static readonly Dictionary<ushort, RzModel> KnownModels = new Dictionary<ushort, RzModel>() {
-            { 0x007B, new RzModel("Razer Viper Ultimate", "mouse", 0x3F) },
+            { 0x0077, new RzModel("Razer Mamba Wireless", "mouse", 0x3F) },
             { 0x007A, new RzModel("Razer Viper Ultimate (Wired)", "mouse", 0x3F) },
-            { 0x00A6, new RzModel("Razer Viper V2 Pro", "mouse", 0x1F) },
-            { 0x00A5, new RzModel("Razer Viper V2 Pro (Wired)", "mouse", 0x1F) },
-            { 0x00C1, new RzModel("Razer Viper V3 Pro", "mouse", 0x1F) },
-            { 0x00C0, new RzModel("Razer Viper V3 Pro (Wired)", "mouse", 0x1F) },
-            { 0x00B8, new RzModel("Razer Viper V3 HyperSpeed", "mouse", 0x1F) },
+            { 0x007B, new RzModel("Razer Viper Ultimate", "mouse", 0x3F) },
+            { 0x007C, new RzModel("Razer DeathAdder V2 Pro (Wired)", "mouse", 0x3F) },
             { 0x007D, new RzModel("Razer DeathAdder V2 Pro", "mouse", 0x3F) },
-            { 0x00B7, new RzModel("Razer DeathAdder V3 Pro", "mouse", 0x1F) },
-            { 0x00B6, new RzModel("Razer DeathAdder V3 Pro (Wired)", "mouse", 0x1F) },
-            { 0x00C2, new RzModel("Razer DeathAdder V3 HyperSpeed", "mouse", 0x1F) },
-            { 0x0088, new RzModel("Razer Basilisk Ultimate", "mouse", 0x3F) },
-            { 0x00AB, new RzModel("Razer Basilisk V3 Pro", "mouse", 0x1F) },
             { 0x0083, new RzModel("Razer Basilisk X HyperSpeed", "mouse", 0x1F) },
+            { 0x0086, new RzModel("Razer Basilisk Ultimate (Wired)", "mouse", 0x3F) },
+            { 0x0088, new RzModel("Razer Basilisk Ultimate", "mouse", 0x3F) },
+            { 0x008F, new RzModel("Razer Naga Pro (Wired)", "mouse", 0x1F) },
             { 0x0090, new RzModel("Razer Naga Pro", "mouse", 0x1F) },
-            { 0x00A8, new RzModel("Razer Naga V2 Pro", "mouse", 0x1F) },
             { 0x0094, new RzModel("Razer Orochi V2", "mouse", 0x1F) },
+            { 0x009A, new RzModel("Razer Pro Click Mini", "mouse", 0x1F) },
+            { 0x00A5, new RzModel("Razer Viper V2 Pro (Wired)", "mouse", 0x1F) },
+            { 0x00A6, new RzModel("Razer Viper V2 Pro", "mouse", 0x1F) },
+            { 0x00A7, new RzModel("Razer Naga V2 Pro (Wired)", "mouse", 0x1F) },
+            { 0x00A8, new RzModel("Razer Naga V2 Pro", "mouse", 0x1F) },
+            { 0x00AA, new RzModel("Razer Basilisk V3 Pro (Wired)", "mouse", 0x1F) },
+            { 0x00AB, new RzModel("Razer Basilisk V3 Pro", "mouse", 0x1F) },
+            { 0x00AF, new RzModel("Razer Cobra Pro (Wired)", "mouse", 0x1F) },
             { 0x00B0, new RzModel("Razer Cobra Pro", "mouse", 0x1F) },
-            { 0x0528, new RzModel("Razer BlackShark V2 Pro", "headset", 0x1F) },
-            { 0x0555, new RzModel("Razer BlackShark V2 Pro (2023)", "headset", 0x1F) },
+            { 0x00B3, new RzModel("Razer HyperPolling Wireless Dongle", "mouse", 0x1F) },
+            { 0x00B4, new RzModel("Razer Naga V2 HyperSpeed", "mouse", 0x1F) },
+            { 0x00B6, new RzModel("Razer DeathAdder V3 Pro (Wired)", "mouse", 0x1F) },
+            { 0x00B7, new RzModel("Razer DeathAdder V3 Pro", "mouse", 0x1F) },
+            { 0x00B8, new RzModel("Razer Viper V3 HyperSpeed", "mouse", 0x1F) },
+            { 0x00B9, new RzModel("Razer Basilisk V3 Pro 35K", "mouse", 0x1F) },
+            { 0x00BA, new RzModel("Razer Basilisk V3 X HyperSpeed", "mouse", 0x1F) },
+            { 0x00C0, new RzModel("Razer Viper V3 Pro (Wired)", "mouse", 0x1F) },
+            { 0x00C1, new RzModel("Razer Viper V3 Pro", "mouse", 0x1F) },
+            { 0x00C2, new RzModel("Razer DeathAdder V3 HyperSpeed", "mouse", 0x1F) },
+            { 0x00C3, new RzModel("Razer DeathAdder V3 HyperSpeed (Wired)", "mouse", 0x1F) },
+            { 0x0258, new RzModel("Razer BlackWidow V3 Pro (Wired)", "keyboard", 0x1F) },
             { 0x025A, new RzModel("Razer BlackWidow V3 Pro", "keyboard", 0x1F) },
-            { 0x0271, new RzModel("Razer BlackWidow V3 Mini", "keyboard", 0x1F) }
+            { 0x025B, new RzModel("Razer BlackWidow V3 Mini (Wired)", "keyboard", 0x1F) },
+            { 0x0271, new RzModel("Razer BlackWidow V3 Mini", "keyboard", 0x1F) },
+            { 0x028D, new RzModel("Razer DeathStalker V2 Pro", "keyboard", 0x1F) },
+            { 0x0295, new RzModel("Razer DeathStalker V2 Pro TKL", "keyboard", 0x1F) },
+            { 0x0296, new RzModel("Razer DeathStalker V2 Pro TKL (Wired)", "keyboard", 0x1F) },
+            { 0x0528, new RzModel("Razer BlackShark V2 Pro", "headset", 0x1F) }
         };
 
         public RazerHidProvider(HidInventory inv) { _inv = inv; }
         public string Name { get { return "razer"; } }
-        public int TimeoutMs { get { return 1800; } }
+        public int TimeoutMs { get { return 3000; } }
 
         public static bool IsKnownProductId(ushort pid) {
             return KnownModels.ContainsKey(pid);
         }
 
-        public List<BatteryDeviceInfo> Query() {
-            List<BatteryDeviceInfo> results = new List<BatteryDeviceInfo>();
+        public static bool LooksWirelessName(string name) {
+            if (string.IsNullOrEmpty(name)) return false;
+            string l = name.ToLowerInvariant();
+            return l.Contains("wireless") || l.Contains("hyperspeed") || l.Contains("hyperpolling") ||
+                l.Contains("ultimate") || l.Contains("dongle") || l.Contains("pro");
+        }
+
+        public void Query(List<BatteryDeviceInfo> sink, object sinkLock) {
             HashSet<ushort> foundPids = new HashSet<ushort>();
             List<HidDeviceEntry> devices = _inv.GetDevicesSnapshot();
 
             for (int i = 0; i < devices.Count; i++) {
                 HidDeviceEntry dev = devices[i];
                 if (dev.VendorId != VID_RAZER) continue;
-                RzModel model;
-                if (!KnownModels.TryGetValue(dev.ProductId, out model)) continue;
-                if (foundPids.Contains(dev.ProductId)) continue;
-                // Strictly vendor-defined HID collection (UsagePage >= 0xFF00) & feature-report control interface (91 bytes = 1 reportId + 90 payload)
-                if (dev.UsagePage < 0xFF00) continue;
-                if (dev.FeatureReportLength < 91) continue;
+                // Strictly skip standard mouse/keyboard input collections
                 if (dev.UsagePage == 0x0001 && (dev.Usage == 0x0002 || dev.Usage == 0x0006)) continue;
+                // Razer wireless control collections expose 91-byte Feature Reports (1 byte ReportID + 90 payload)
+                if (dev.FeatureReportLength < 91) continue;
+                if (foundPids.Contains(dev.ProductId)) continue;
 
+                RzModel model;
+                bool isKnown = KnownModels.TryGetValue(dev.ProductId, out model);
+                if (!isKnown) {
+                    if (!LooksWirelessName(dev.ProductName)) continue;
+                    string fallbackName = !string.IsNullOrEmpty(dev.ProductName) ? dev.ProductName : string.Format("Razer Wireless ({0:X4})", dev.ProductId);
+                    model = new RzModel(fallbackName, DeviceClassifier.InferTypeFromName(fallbackName), 0x1F);
+                }
+
+                // Prefer GENERIC_READ | GENERIC_WRITE for HidD_SetFeature; fallback to metadata handle 0
                 IntPtr h = NativeWin32.CreateFileW(
                     dev.Path,
-                    0,
+                    NativeWin32.GENERIC_READ | NativeWin32.GENERIC_WRITE,
                     NativeWin32.FILE_SHARE_READ | NativeWin32.FILE_SHARE_WRITE,
                     IntPtr.Zero,
                     NativeWin32.OPEN_EXISTING,
                     0,
                     IntPtr.Zero);
+                if (h == IntPtr.Zero || h == NativeWin32.INVALID_HANDLE_VALUE) {
+                    h = NativeWin32.CreateFileW(
+                        dev.Path,
+                        0,
+                        NativeWin32.FILE_SHARE_READ | NativeWin32.FILE_SHARE_WRITE,
+                        IntPtr.Zero,
+                        NativeWin32.OPEN_EXISTING,
+                        0,
+                        IntPtr.Zero);
+                }
                 if (h == IntPtr.Zero || h == NativeWin32.INVALID_HANDLE_VALUE) continue;
 
                 try {
-                    byte[] battResp = SendRazerFeature(h, model.TxId, 0x07, 0x80, 0x02);
+                    byte activeTxId = model.TxId;
+                    byte[] battResp = SendRazerFeature(h, activeTxId, 0x07, 0x80, 0x02);
+                    if (!isKnown && (battResp == null || battResp[1] != 0x02 || battResp[7] != 0x07 || battResp[8] != 0x80)) {
+                        activeTxId = 0x3F;
+                        battResp = SendRazerFeature(h, activeTxId, 0x07, 0x80, 0x02);
+                    }
+
                     if (battResp != null && battResp[1] == 0x02 && battResp[7] == 0x07 && battResp[8] == 0x80) {
                         int rawLevel = battResp[10]; // 0..255
-                        if (rawLevel > 0 || battResp[9] == 0x00) {
-                            int pct = (int)Math.Round(rawLevel * 100.0 / 255.0);
-                            pct = Math.Max(0, Math.Min(100, pct));
+                        bool charging = false;
+                        byte[] chgResp = SendRazerFeature(h, activeTxId, 0x07, 0x84, 0x02);
+                        if (chgResp != null && chgResp[1] == 0x02 && chgResp[7] == 0x07 && chgResp[8] == 0x84) {
+                            charging = (chgResp[10] == 1);
+                        }
 
-                            bool charging = false;
-                            byte[] chgResp = SendRazerFeature(h, model.TxId, 0x07, 0x84, 0x02);
-                            if (chgResp != null && chgResp[1] == 0x02 && chgResp[7] == 0x07 && chgResp[8] == 0x84) {
-                                charging = (chgResp[10] == 1);
-                            }
+                        // Dongles often reply 0x02 + 0x00 when the wireless mouse is asleep or powered off
+                        if (rawLevel == 0 && !charging) continue;
 
-                            foundPids.Add(dev.ProductId);
-                            BatteryDeviceInfo info = new BatteryDeviceInfo();
-                            info.DeviceId = DeviceClassifier.NormalizeId(string.Format("hid:1532:{0:x4}", dev.ProductId));
-                            info.Name = !string.IsNullOrEmpty(dev.ProductName) ? dev.ProductName : model.Name;
-                            info.Type = model.Type;
-                            info.BatteryLevel = pct;
-                            info.IsCharging = charging;
-                            info.ConnectionType = "wireless_hid";
-                            info.Provider = "razer";
-                            info.Vendor = "Razer";
-                            info.Vid = "1532";
-                            info.Pid = dev.ProductId.ToString("X4");
-                            results.Add(info);
+                        int pct = (int)Math.Round(rawLevel * 100.0 / 255.0);
+                        pct = Math.Max(0, Math.Min(100, pct));
+
+                        foundPids.Add(dev.ProductId);
+                        BatteryDeviceInfo info = new BatteryDeviceInfo();
+                        info.DeviceId = DeviceClassifier.NormalizeId(string.Format("hid:1532:{0:x4}", dev.ProductId));
+                        info.Name = !string.IsNullOrEmpty(dev.ProductName) ? dev.ProductName : model.Name;
+                        info.Type = model.Type;
+                        info.BatteryLevel = pct;
+                        info.IsCharging = charging;
+                        info.ConnectionType = "wireless_hid";
+                        info.Provider = "razer";
+                        info.Vendor = "Razer";
+                        info.Vid = "1532";
+                        info.Pid = dev.ProductId.ToString("X4");
+                        lock (sinkLock) {
+                            sink.Add(info);
                         }
                     }
                 } finally {
                     NativeWin32.CloseHandle(h);
                 }
             }
-            return results;
         }
 
         private static byte[] SendRazerFeature(IntPtr h, byte txId, byte cmdClass, byte cmdId, byte dataSize) {
@@ -2761,12 +3181,20 @@ namespace IndustrialHubBattery {
             }
             req[89] = crc;
 
-            if (!NativeWin32.HidD_SetFeature(h, req, (uint)req.Length)) return null;
-            Thread.Sleep(25);
-            byte[] resp = new byte[91];
-            resp[0] = 0x00;
-            if (!NativeWin32.HidD_GetFeature(h, resp, (uint)resp.Length)) return null;
-            return resp;
+            for (int attempt = 0; attempt < 3; attempt++) {
+                if (!NativeWin32.HidD_SetFeature(h, req, (uint)req.Length)) return null;
+                Thread.Sleep(45);
+                byte[] resp = new byte[91];
+                resp[0] = 0x00;
+                if (!NativeWin32.HidD_GetFeature(h, resp, (uint)resp.Length)) return null;
+                // 0x01 = Busy; wait and retry
+                if (resp[1] == 0x01) {
+                    Thread.Sleep(45);
+                    continue;
+                }
+                return resp;
+            }
+            return null;
         }
     }
 
@@ -2830,6 +3258,7 @@ namespace IndustrialHubBattery {
         }
 
         public static string SerializeDiagResult(
+            string mode,
             List<DiagPnpCandidate> pnpCandidates,
             List<DiagHidInterface> hidInterfaces,
             int skippedStandardInputCount,
@@ -2837,7 +3266,7 @@ namespace IndustrialHubBattery {
             List<string> errors) {
 
             StringBuilder sb = new StringBuilder();
-            sb.Append("{\"ok\":true,\"mode\":\"diag\",\"timestamp\":\"");
+            sb.Append("{\"ok\":true,\"mode\":\"").Append(Escape(string.IsNullOrEmpty(mode) ? "diag" : mode)).Append("\",\"timestamp\":\"");
             sb.Append(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
             sb.Append("\",\"pnpCandidates\":[");
             if (pnpCandidates != null) {
@@ -2908,15 +3337,24 @@ namespace IndustrialHubBattery {
 
             bool debug = false;
             bool diag = false;
+            bool diagEac = false;
+            bool passive = false;
+            bool skipLogitech = false;
+            bool skipRazer = false;
             if (args != null) {
                 for (int i = 0; i < args.Length; i++) {
-                    if (string.Equals(args[i], "--debug", StringComparison.OrdinalIgnoreCase)) debug = true;
-                    else if (string.Equals(args[i], "--diag", StringComparison.OrdinalIgnoreCase)) diag = true;
+                    string a = args[i];
+                    if (string.Equals(a, "--debug", StringComparison.OrdinalIgnoreCase)) debug = true;
+                    else if (string.Equals(a, "--diag", StringComparison.OrdinalIgnoreCase)) diag = true;
+                    else if (string.Equals(a, "--diag-eac", StringComparison.OrdinalIgnoreCase)) diagEac = true;
+                    else if (string.Equals(a, "--passive", StringComparison.OrdinalIgnoreCase)) passive = true;
+                    else if (string.Equals(a, "--skip-logitech", StringComparison.OrdinalIgnoreCase)) skipLogitech = true;
+                    else if (string.Equals(a, "--skip-razer", StringComparison.OrdinalIgnoreCase)) skipRazer = true;
                 }
             }
 
-            if (diag) {
-                RunDiagnostics(debug);
+            if (diag || diagEac) {
+                RunDiagnostics(diagEac, debug);
                 return;
             }
 
@@ -2928,58 +3366,57 @@ namespace IndustrialHubBattery {
                 BluetoothPnpContext btCtx = new BluetoothPnpContext();
                 HidInventory hidInv = new HidInventory();
 
-                // Pre-scan HID metadata once with bounded timeout
-                RunWithTimeout("hid_inventory", 1500, delegate() {
-                    hidInv.Scan();
-                }, errors, debug);
-
                 List<IBatteryProvider> providers = new List<IBatteryProvider>();
-                providers.Add(new BluetoothPnpProvider(btCtx));
-                providers.Add(new BleGattBatteryProvider(btCtx));
-                providers.Add(new HidBatteryUsageProvider(hidInv));
-                providers.Add(new LogitechHidppProvider(hidInv));
-                providers.Add(new SteelSeriesHidProvider(hidInv));
-                providers.Add(new HyperXHidProvider(hidInv));
-                providers.Add(new CorsairHidProvider(hidInv));
-                providers.Add(new RazerHidProvider(hidInv));
+                if (passive) {
+                    // Pure SetupDi read-only Bluetooth PnP scan (zero CreateFileW, zero HID I/O — 100% EAC-safe)
+                    providers.Add(new BluetoothPnpProvider(btCtx));
+                } else {
+                    // Pre-scan HID metadata once with bounded timeout
+                    RunWithTimeout("hid_inventory", 1800, delegate() {
+                        hidInv.Scan();
+                    }, errors, debug);
+
+                    providers.Add(new BluetoothPnpProvider(btCtx));
+                    providers.Add(new BleGattBatteryProvider(btCtx));
+                    providers.Add(new HidBatteryUsageProvider(hidInv));
+                    if (!skipLogitech) providers.Add(new LogitechHidppProvider(hidInv));
+                    providers.Add(new SteelSeriesHidProvider(hidInv));
+                    providers.Add(new HyperXHidProvider(hidInv));
+                    providers.Add(new CorsairHidProvider(hidInv));
+                    if (!skipRazer) providers.Add(new RazerHidProvider(hidInv));
+                }
 
                 for (int i = 0; i < providers.Count; i++) {
                     IBatteryProvider provider = providers[i];
-                    object foundLock = new object();
-                    List<BatteryDeviceInfo> found = null;
-                    bool completed = RunWithTimeout(provider.Name, provider.TimeoutMs, delegate() {
-                        List<BatteryDeviceInfo> queryRes = provider.Query();
-                        lock (foundLock) {
-                            found = queryRes;
-                        }
+                    object sinkLock = new object();
+                    List<BatteryDeviceInfo> sink = new List<BatteryDeviceInfo>();
+                    RunWithTimeout(provider.Name, provider.TimeoutMs, delegate() {
+                        provider.Query(sink, sinkLock);
                     }, errors, debug);
 
-                    List<BatteryDeviceInfo> safeFound = null;
-                    if (completed) {
-                        lock (foundLock) {
-                            safeFound = found;
-                        }
+                    // Keep partial results even if the provider timed out on a later slot/device
+                    List<BatteryDeviceInfo> safeFound;
+                    lock (sinkLock) {
+                        safeFound = new List<BatteryDeviceInfo>(sink);
                     }
 
-                    if (safeFound != null) {
-                        for (int j = 0; j < safeFound.Count; j++) {
-                            BatteryDeviceInfo item = safeFound[j];
-                            if (item == null || string.IsNullOrEmpty(item.DeviceId)) continue;
-                            if (item.BatteryLevel < 0) item.BatteryLevel = 0;
-                            if (item.BatteryLevel > 100) item.BatteryLevel = 100;
-                            if (string.IsNullOrEmpty(item.Name)) item.Name = "Wireless Device";
-                            if (string.IsNullOrEmpty(item.Type)) item.Type = "other";
+                    for (int j = 0; j < safeFound.Count; j++) {
+                        BatteryDeviceInfo item = safeFound[j];
+                        if (item == null || string.IsNullOrEmpty(item.DeviceId)) continue;
+                        if (item.BatteryLevel < 0) item.BatteryLevel = 0;
+                        if (item.BatteryLevel > 100) item.BatteryLevel = 100;
+                        if (string.IsNullOrEmpty(item.Name)) item.Name = "Wireless Device";
+                        if (string.IsNullOrEmpty(item.Type)) item.Type = "other";
 
-                            BatteryDeviceInfo existing;
-                            if (!dedup.TryGetValue(item.DeviceId, out existing)) {
+                        BatteryDeviceInfo existing;
+                        if (!dedup.TryGetValue(item.DeviceId, out existing)) {
+                            dedup[item.DeviceId] = item;
+                        } else {
+                            // Prefer fresher BLE GATT level if PnP had generic name, keeping richer metadata
+                            if (existing.Provider == "bluetooth_pnp" && item.Provider == "ble_gatt") {
+                                existing.BatteryLevel = item.BatteryLevel;
+                            } else if (existing.Provider == "hid_battery" && item.Provider != "hid_battery") {
                                 dedup[item.DeviceId] = item;
-                            } else {
-                                // Prefer fresher BLE GATT level if PnP had generic name, keeping richer metadata
-                                if (existing.Provider == "bluetooth_pnp" && item.Provider == "ble_gatt") {
-                                    existing.BatteryLevel = item.BatteryLevel;
-                                } else if (existing.Provider == "hid_battery" && item.Provider != "hid_battery") {
-                                    dedup[item.DeviceId] = item;
-                                }
                             }
                         }
                     }
@@ -2997,19 +3434,23 @@ namespace IndustrialHubBattery {
             Console.WriteLine(JsonHelper.SerializeResult(finalDevices, sw.ElapsedMilliseconds, errors));
         }
 
-        private static void RunDiagnostics(bool debug) {
+        private static void RunDiagnostics(bool eacSafe, bool debug) {
             Stopwatch sw = Stopwatch.StartNew();
             List<string> errors = new List<string>();
             BluetoothPnpContext btCtx = new BluetoothPnpContext();
             HidInventory hidInv = new HidInventory();
 
             try {
-                RunWithTimeout("pnp_diag", 1500, delegate() {
+                RunWithTimeout("pnp_diag", 1800, delegate() {
                     btCtx.ScanDiagnostics();
                 }, errors, debug);
 
-                RunWithTimeout("hid_diag", 1500, delegate() {
-                    hidInv.ScanDiagnostics();
+                RunWithTimeout(eacSafe ? "hid_diag_eac" : "hid_diag", 1800, delegate() {
+                    if (eacSafe) {
+                        hidInv.ScanDiagnosticsEacSafe();
+                    } else {
+                        hidInv.ScanDiagnostics();
+                    }
                 }, errors, debug);
             } catch (Exception ex) {
                 errors.Add("fatal: " + ex.Message);
@@ -3036,6 +3477,7 @@ namespace IndustrialHubBattery {
 
             sw.Stop();
             Console.WriteLine(JsonHelper.SerializeDiagResult(
+                eacSafe ? "diag_eac" : "diag",
                 pnpSnapshot,
                 hidSnapshot,
                 skippedCount,

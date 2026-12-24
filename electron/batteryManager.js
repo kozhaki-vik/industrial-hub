@@ -1,22 +1,33 @@
-import { Tray, Menu, nativeImage } from 'electron';
+import { Tray, Menu, nativeImage, powerMonitor } from 'electron';
 import child_process from 'child_process';
 import fs from 'fs';
 import { createBatteryTrayImage } from './batteryTrayIcon.js';
-import { isAnySteamGameRunning } from './cleaner.js';
+import {
+  detectProtectedGameAndVendorApps,
+  queryLogitechGHub,
+  queryRazerSynapseLogs,
+  mergeBatteryDevices
+} from './batteryCompanionProviders.js';
 
 const INITIAL_POLL_DELAY_MS = 2500;
+const RESUME_POLL_DELAY_MS = 5000;
 const HELPER_TIMEOUT_MS = 12000;
 const DIAG_TIMEOUT_MS = 5000;
-const GAME_RESUME_CHECK_INTERVAL_MS = 5000;
+const GAME_RESUME_CHECK_INTERVAL_MS = 10000;
 const MAX_TOOLTIP_LEN = 120;
 const RESET_HYSTERESIS_PCT = 5;
+
+const ADAPTIVE_POLL_NORMAL_SEC = 600;   // >20% or charging or empty (10 min)
+const ADAPTIVE_POLL_LOW_SEC = 60;       // <=20% discharging (1 min)
+const ADAPTIVE_POLL_CRITICAL_SEC = 30;  // <=10% discharging (30 sec, never faster)
+const STARTUP_RETRY_SEC = 60;           // Single 60s retry if very first boot poll found 0 devices
 
 export const BATTERY_THRESHOLDS = [15, 10, 5, 3];
 
 export const DEFAULT_BATTERY_SETTINGS = {
   enabled: true,
   showTrayIcons: true,
-  pollIntervalSec: 60,
+  pollIntervalSec: ADAPTIVE_POLL_NORMAL_SEC,
   deviceTrayVisibility: {},
   deviceNotifyEnabled: {},
   customNames: {},
@@ -170,16 +181,24 @@ export class BatteryManager {
 
     this.settings = sanitizeSettings(this.store ? this.store.get('batterySettings') : null);
     this.devices = [];
+    this.lastDirectHidDevices = [];
+    this.lastHelperErrors = [];
     this.lastUpdatedAt = null;
     this.lastError = null;
     this.isScanning = false;
     this.pausedByGame = false;
     this.pausedGameName = null;
+    this.nextPollIntervalSec = ADAPTIVE_POLL_NORMAL_SEC;
+    this.hasCompletedFirstPoll = false;
+    this.didInitialRetry = false;
     this.gameResumeTimer = null;
     this.isCheckingGameResume = false;
     this.pollPromise = null;
     this.initialTimer = null;
+    this.resumeTimer = null;
     this.pollTimer = null;
+    this.onPowerResumeBound = () => this._handlePowerResume();
+    this.powerListenerAttached = false;
     this.trays = new Map(); // deviceId -> { tray, iconKey, tooltip }
     this.iconCache = new Map(); // `${level}:${charging}` -> nativeImage
     this.notifiedThresholdsByDevice = new Map(); // deviceId -> Set<number>
@@ -241,6 +260,7 @@ export class BatteryManager {
       isScanning: this.isScanning,
       pausedByGame: this.pausedByGame,
       pausedGameName: this.pausedGameName,
+      nextPollIntervalSec: this.nextPollIntervalSec,
       lastError: this.lastError,
       settings: this.getSettings()
     };
@@ -258,9 +278,53 @@ export class BatteryManager {
     }
   }
 
+  _computeNextPollIntervalSec() {
+    const discharging = this.devices.filter((d) => d && !d.isCharging && Number.isFinite(Number(d.batteryLevel)));
+    if (discharging.length > 0) {
+      let minLevel = 100;
+      for (let i = 0; i < discharging.length; i++) {
+        const lvl = Number(discharging[i].batteryLevel);
+        if (lvl < minLevel) minLevel = lvl;
+      }
+      if (minLevel <= 10) return ADAPTIVE_POLL_CRITICAL_SEC;
+      if (minLevel <= 20) return ADAPTIVE_POLL_LOW_SEC;
+      return ADAPTIVE_POLL_NORMAL_SEC;
+    }
+
+    if (this.hasCompletedFirstPoll && this.devices.length === 0 && !this.didInitialRetry) {
+      this.didInitialRetry = true;
+      return STARTUP_RETRY_SEC;
+    }
+
+    return ADAPTIVE_POLL_NORMAL_SEC;
+  }
+
+  _handlePowerResume() {
+    if (this.destroyed || !this.settings.enabled) return;
+    if (this.resumeTimer) {
+      clearTimeout(this.resumeTimer);
+      this.resumeTimer = null;
+    }
+    this.resumeTimer = setTimeout(() => {
+      this.resumeTimer = null;
+      if (!this.destroyed && this.settings.enabled) {
+        this._log('info', 'System resumed from sleep; triggering single battery refresh.');
+        this.pollNow().catch(() => {});
+      }
+    }, RESUME_POLL_DELAY_MS);
+  }
+
   start() {
     if (this.destroyed) return;
-    this._schedulePolling();
+    if (!this.powerListenerAttached && powerMonitor && typeof powerMonitor.on === 'function') {
+      try {
+        powerMonitor.on('resume', this.onPowerResumeBound);
+        this.powerListenerAttached = true;
+      } catch (err) {
+        this._log('warn', 'Failed to attach powerMonitor resume listener:', err?.message || err);
+      }
+    }
+
     if (this.settings.enabled) {
       this.initialTimer = setTimeout(() => {
         this.initialTimer = null;
@@ -271,19 +335,29 @@ export class BatteryManager {
     }
   }
 
-  _schedulePolling() {
+  _clearPollTimer() {
     if (this.pollTimer) {
-      clearInterval(this.pollTimer);
+      clearTimeout(this.pollTimer);
       this.pollTimer = null;
     }
+  }
+
+  _scheduleNextPoll(overrideSec = null) {
+    this._clearPollTimer();
     if (this.destroyed || !this.settings.enabled) return;
 
-    const intervalMs = this.settings.pollIntervalSec * 1000;
-    this.pollTimer = setInterval(() => {
+    const rawSec = Number.isFinite(Number(overrideSec))
+      ? Number(overrideSec)
+      : this._computeNextPollIntervalSec();
+    const clampedSec = Math.max(ADAPTIVE_POLL_CRITICAL_SEC, Math.min(ADAPTIVE_POLL_NORMAL_SEC, Math.round(rawSec)));
+    this.nextPollIntervalSec = clampedSec;
+
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = null;
       if (!this.destroyed && this.settings.enabled) {
         this.pollNow().catch(() => {});
       }
-    }, intervalMs);
+    }, clampedSec * 1000);
   }
 
   getDevices() {
@@ -293,6 +367,7 @@ export class BatteryManager {
       isScanning: this.isScanning,
       pausedByGame: this.pausedByGame,
       pausedGameName: this.pausedGameName,
+      nextPollIntervalSec: this.nextPollIntervalSec,
       lastError: this.lastError
     };
   }
@@ -303,15 +378,14 @@ export class BatteryManager {
       if (this.destroyed || this.isCheckingGameResume) return;
       this.isCheckingGameResume = true;
       try {
-        const rustPath = typeof this.getRustPath === 'function' ? this.getRustPath() : null;
-        const status = await isAnySteamGameRunning(rustPath);
+        const status = await detectProtectedGameAndVendorApps();
         if (this.destroyed) return;
-        if (!status || !status.running) {
+        if (!status || !status.protectedGameRunning) {
           this._stopGameResumeWatcher();
           if (this.pausedByGame) {
             this.pausedByGame = false;
             this.pausedGameName = null;
-            this._log('info', 'Game closed, resuming active HID battery polling.');
+            this._log('info', 'Protected game closed, resuming direct HID battery polling.');
           }
           if (this.settings.enabled) {
             this.pollNow().catch(() => {});
@@ -319,7 +393,7 @@ export class BatteryManager {
             this._broadcastUpdate();
           }
         } else {
-          const gameName = status.runningGameName || (status.rustRunning ? 'Rust' : 'Steam Game');
+          const gameName = status.gameName || 'Rust';
           if (gameName !== this.pausedGameName) {
             this.pausedGameName = gameName;
             this._broadcastUpdate();
@@ -376,7 +450,6 @@ export class BatteryManager {
     };
 
     const prevEnabled = this.settings.enabled;
-    const prevInterval = this.settings.pollIntervalSec;
 
     this.settings = sanitizeSettings(merged);
     if (this.store) {
@@ -387,10 +460,11 @@ export class BatteryManager {
       }
     }
 
-    if (prevEnabled !== this.settings.enabled || prevInterval !== this.settings.pollIntervalSec) {
-      this._schedulePolling();
-      if (!prevEnabled && this.settings.enabled) {
+    if (prevEnabled !== this.settings.enabled) {
+      if (this.settings.enabled) {
         this.pollNow().catch(() => {});
+      } else {
+        this._clearPollTimer();
       }
     }
 
@@ -412,6 +486,35 @@ export class BatteryManager {
     return await this.pollNow();
   }
 
+  _runNativeHelper(args, timeoutMs) {
+    const helperPath = typeof this.getHelperPath === 'function' ? this.getHelperPath() : null;
+    if (!helperPath || !fs.existsSync(helperPath)) {
+      if (!this.warnedMissingHelper) {
+        this.warnedMissingHelper = true;
+        this._log('warn', `Battery helper binary not found at: ${helperPath}`);
+      }
+      return Promise.resolve({ missing: true, error: new Error('Battery helper executable not found'), stdout: '', stderr: '' });
+    }
+
+    return new Promise((resolve) => {
+      const child = child_process.execFile(
+        helperPath,
+        args,
+        {
+          windowsHide: true,
+          timeout: timeoutMs,
+          maxBuffer: 2 * 1024 * 1024,
+          encoding: 'utf8'
+        },
+        (error, stdout, stderr) => {
+          this.activeChildren.delete(child);
+          resolve({ missing: false, error, stdout: stdout || '', stderr: stderr || '' });
+        }
+      );
+      this.activeChildren.add(child);
+    });
+  }
+
   async getDiagnostics() {
     if (this.destroyed) {
       return { success: false, error: 'BatteryManager is destroyed' };
@@ -420,55 +523,34 @@ export class BatteryManager {
       return { success: false, error: 'Battery diagnostics are only available on Windows' };
     }
 
+    let envStatus = {
+      protectedGameRunning: false,
+      gameName: null,
+      vendorFlags: {},
+      runningVendorApps: []
+    };
     try {
-      const rustPath = typeof this.getRustPath === 'function' ? this.getRustPath() : null;
-      const gameStatus = await isAnySteamGameRunning(rustPath);
-      if (gameStatus && gameStatus.running) {
-        const gameName = gameStatus.runningGameName || (gameStatus.rustRunning ? 'Rust' : 'Steam Game');
-        if (!this.pausedByGame || this.pausedGameName !== gameName) {
-          this.pausedByGame = true;
-          this.pausedGameName = gameName;
-          this._log('info', `Game detected (${gameName}), pausing battery diagnostics & HID polling (EAC guard).`);
-        }
-        this._startGameResumeWatcher();
-        this._broadcastUpdate();
-        return {
-          success: false,
-          pausedByGame: true,
-          gameName,
-          error: `Diagnostics paused while game is running (${gameName})`
-        };
-      }
+      envStatus = await detectProtectedGameAndVendorApps();
     } catch (err) {
-      this._log('warn', 'Failed to check game status before diagnostics:', err?.message || err);
+      this._log('warn', 'Failed to detect game/vendor apps before diagnostics:', err?.message || err);
     }
 
-    const helperPath = typeof this.getHelperPath === 'function' ? this.getHelperPath() : null;
-    if (!helperPath || !fs.existsSync(helperPath)) {
-      return { success: false, error: 'Battery helper executable not found' };
-    }
+    const diagModeFlag = envStatus.protectedGameRunning ? '--diag-eac' : '--diag';
+    const [helperRes, ghubRes, synapseRes] = await Promise.all([
+      this._runNativeHelper([diagModeFlag], DIAG_TIMEOUT_MS),
+      envStatus.vendorFlags.logitechGHub
+        ? queryLogitechGHub({ timeoutMs: 2000 })
+        : Promise.resolve({ available: false, devices: [], error: null }),
+      Promise.resolve(
+        queryRazerSynapseLogs({
+          synapseRunning: Boolean(envStatus.vendorFlags.razerSynapse3 || envStatus.vendorFlags.razerSynapse4)
+        })
+      )
+    ]);
 
-    const result = await new Promise((resolve) => {
-      const child = child_process.execFile(
-        helperPath,
-        ['--diag'],
-        {
-          windowsHide: true,
-          timeout: DIAG_TIMEOUT_MS,
-          maxBuffer: 2 * 1024 * 1024,
-          encoding: 'utf8'
-        },
-        (error, stdout, stderr) => {
-          this.activeChildren.delete(child);
-          resolve({ error, stdout: stdout || '', stderr: stderr || '' });
-        }
-      );
-      this.activeChildren.add(child);
-    });
-
-    const trimmed = String(result.stdout || '').trim();
+    const trimmed = String(helperRes.stdout || '').trim();
     if (!trimmed) {
-      const errMsg = result.error ? result.error.message : 'Empty output from battery diagnostics';
+      const errMsg = helperRes.error ? helperRes.error.message : 'Empty output from battery diagnostics';
       this._log('warn', 'Battery diagnostics returned empty output:', errMsg);
       return { success: false, error: errMsg };
     }
@@ -478,6 +560,33 @@ export class BatteryManager {
       if (!parsed || typeof parsed !== 'object') {
         return { success: false, error: 'Invalid diagnostics payload' };
       }
+
+      parsed.runtime = {
+        rustOrEacRunning: Boolean(envStatus.protectedGameRunning),
+        activeGameName: envStatus.gameName || null,
+        diagMode: envStatus.protectedGameRunning ? 'eac_safe_metadata_only' : 'full_read_only',
+        runningVendorApps: Array.isArray(envStatus.runningVendorApps) ? envStatus.runningVendorApps : [],
+        adaptivePollIntervalSec: this.nextPollIntervalSec,
+        lastPollErrors: Array.isArray(this.lastHelperErrors) ? this.lastHelperErrors.slice(0, 20) : [],
+        passiveSources: {
+          logitechGHub: {
+            running: Boolean(envStatus.vendorFlags.logitechGHub),
+            connected: Boolean(ghubRes.available),
+            deviceCount: Array.isArray(ghubRes.devices) ? ghubRes.devices.length : 0,
+            error: ghubRes.error || null
+          },
+          razerSynapse: {
+            running: Boolean(envStatus.vendorFlags.razerSynapse3 || envStatus.vendorFlags.razerSynapse4),
+            available: Boolean(synapseRes.available),
+            version: synapseRes.synapseVersion || null,
+            logLabel: synapseRes.logLabel || null,
+            deviceCount: Array.isArray(synapseRes.devices) ? synapseRes.devices.length : 0,
+            error: synapseRes.error || null
+          }
+        },
+        activeDevicesCount: this.devices.length
+      };
+
       return { success: true, diagnostics: parsed };
     } catch (parseErr) {
       const errMsg = `Invalid JSON from battery diagnostics: ${parseErr.message}`;
@@ -507,93 +616,159 @@ export class BatteryManager {
       this.devices = [];
       this.lastUpdatedAt = new Date().toISOString();
       this.lastError = null;
+      this.hasCompletedFirstPoll = true;
       this.syncTrays();
       this._broadcastUpdate();
+      this._scheduleNextPoll();
       return this.getDevices();
     }
 
-    // EAC safety guard: pause active HID battery polling while Rust or any Steam game is running
+    let envStatus = {
+      protectedGameRunning: false,
+      gameName: null,
+      vendorFlags: {},
+      runningVendorApps: []
+    };
     try {
-      const rustPath = typeof this.getRustPath === 'function' ? this.getRustPath() : null;
-      const gameStatus = await isAnySteamGameRunning(rustPath);
-      if (this.destroyed) return this.getDevices();
-
-      if (gameStatus && gameStatus.running) {
-        const gameName = gameStatus.runningGameName || (gameStatus.rustRunning ? 'Rust' : 'Steam Game');
-        if (!this.pausedByGame || this.pausedGameName !== gameName) {
-          this.pausedByGame = true;
-          this.pausedGameName = gameName;
-          this._log('info', `Game detected (${gameName}), pausing active HID battery polling (EAC guard).`);
-        }
-        this._startGameResumeWatcher();
-        // Preserve last known battery data and trays without spawning HID helper
-        this._broadcastUpdate();
-        return this.getDevices();
-      }
-
-      if (this.pausedByGame) {
-        this._stopGameResumeWatcher();
-        this.pausedByGame = false;
-        this.pausedGameName = null;
-        this._log('info', 'Game closed, resuming active HID battery polling.');
-      }
+      envStatus = await detectProtectedGameAndVendorApps();
     } catch (err) {
-      this._log('warn', 'Failed to check running game status before battery poll:', err?.message || err);
+      this._log('warn', 'Failed to detect running game/vendor apps before battery poll:', err?.message || err);
     }
-
-    const helperPath = typeof this.getHelperPath === 'function' ? this.getHelperPath() : null;
-    if (!helperPath || !fs.existsSync(helperPath)) {
-      if (!this.warnedMissingHelper) {
-        this.warnedMissingHelper = true;
-        this._log('warn', `Battery helper binary not found at: ${helperPath}`);
-      }
-      this.lastError = 'Battery helper executable not found';
-      this.syncTrays();
-      this._broadcastUpdate();
-      return this.getDevices();
-    }
-
-    const result = await new Promise((resolve) => {
-      const child = child_process.execFile(
-        helperPath,
-        [],
-        {
-          windowsHide: true,
-          timeout: HELPER_TIMEOUT_MS,
-          maxBuffer: 2 * 1024 * 1024,
-          encoding: 'utf8'
-        },
-        (error, stdout, stderr) => {
-          this.activeChildren.delete(child);
-          resolve({ error, stdout: stdout || '', stderr: stderr || '' });
-        }
-      );
-      this.activeChildren.add(child);
-    });
-
     if (this.destroyed) return this.getDevices();
 
-    const trimmed = String(result.stdout || '').trim();
-    if (!trimmed) {
-      this.lastError = result.error ? result.error.message : 'Empty output from battery helper';
-      this._log('warn', 'Battery helper returned empty output:', this.lastError);
-      this._broadcastUpdate();
-      return this.getDevices();
+    const isProtectedRunning = Boolean(envStatus.protectedGameRunning);
+    if (isProtectedRunning) {
+      const gameName = envStatus.gameName || 'Rust';
+      if (!this.pausedByGame || this.pausedGameName !== gameName) {
+        this.pausedByGame = true;
+        this.pausedGameName = gameName;
+        this._log('info', `Protected game detected (${gameName}), pausing direct USB HID polling (EAC guard). Passive sources remain active.`);
+      }
+      this._startGameResumeWatcher();
+    } else if (this.pausedByGame) {
+      this._stopGameResumeWatcher();
+      this.pausedByGame = false;
+      this.pausedGameName = null;
+      this._log('info', 'Protected game closed, resuming direct USB HID battery polling.');
     }
 
-    try {
-      const parsed = JSON.parse(trimmed);
-      const list = Array.isArray(parsed?.devices) ? parsed.devices : [];
-      this.devices = list.filter((d) => d && d.deviceId && Number.isFinite(Number(d.batteryLevel)));
-      this.lastUpdatedAt = parsed?.scannedAt || new Date().toISOString();
+    // Approach A (zero-HID, always active even while Rust/EAC is running)
+    const [ghubRes, synapseRes] = await Promise.all([
+      envStatus.vendorFlags.logitechGHub
+        ? queryLogitechGHub({ timeoutMs: 2500 })
+        : Promise.resolve({ available: false, devices: [], error: null }),
+      Promise.resolve(
+        queryRazerSynapseLogs({
+          synapseRunning: Boolean(envStatus.vendorFlags.razerSynapse3 || envStatus.vendorFlags.razerSynapse4)
+        })
+      )
+    ]);
+    if (this.destroyed) return this.getDevices();
+
+    const companionDevices = [
+      ...(Array.isArray(ghubRes.devices) ? ghubRes.devices : []),
+      ...(Array.isArray(synapseRes.devices) ? synapseRes.devices : [])
+    ];
+    const ghubHasDevices = Array.isArray(ghubRes.devices) && ghubRes.devices.length > 0;
+    const synapseHasDevices = Array.isArray(synapseRes.devices) && synapseRes.devices.length > 0;
+
+    // Build native helper args (Approach B + Bluetooth PnP)
+    const helperArgs = [];
+    if (isProtectedRunning) {
+      helperArgs.push('--passive');
+    } else {
+      if (ghubHasDevices) helperArgs.push('--skip-logitech');
+      if (synapseHasDevices) helperArgs.push('--skip-razer');
+    }
+
+    const helperRes = await this._runNativeHelper(helperArgs, HELPER_TIMEOUT_MS);
+    if (this.destroyed) return this.getDevices();
+
+    const collectedErrors = [];
+    if (ghubRes.error) collectedErrors.push(`logitech_ghub: ${ghubRes.error}`);
+    if (synapseRes.error) collectedErrors.push(`razer_synapse: ${synapseRes.error}`);
+
+    let helperDevices = [];
+    let helperOk = false;
+    let helperScannedAt = null;
+
+    if (helperRes.missing) {
+      collectedErrors.push('Battery helper executable not found');
+    } else {
+      const trimmed = String(helperRes.stdout || '').trim();
+      if (!trimmed) {
+        const msg = helperRes.error ? helperRes.error.message : 'Empty output from battery helper';
+        collectedErrors.push(msg);
+        this._log('warn', 'Battery helper returned empty output:', msg);
+      } else {
+        try {
+          const parsed = JSON.parse(trimmed);
+          const list = Array.isArray(parsed?.devices) ? parsed.devices : [];
+          helperDevices = list.filter((d) => d && d.deviceId && Number.isFinite(Number(d.batteryLevel)));
+          helperScannedAt = parsed?.scannedAt || null;
+          helperOk = true;
+          if (Array.isArray(parsed?.errors) && parsed.errors.length > 0) {
+            for (let i = 0; i < parsed.errors.length; i++) {
+              const eStr = String(parsed.errors[i] || '').trim();
+              if (eStr) collectedErrors.push(eStr);
+            }
+          }
+        } catch (parseErr) {
+          const msg = `Invalid JSON from battery helper: ${parseErr.message}`;
+          collectedErrors.push(msg);
+          this._log('warn', msg);
+        }
+      }
+    }
+
+    this.lastHelperErrors = collectedErrors;
+    if (collectedErrors.length > 0) {
+      this._log('warn', 'Battery poll notes:', collectedErrors.join(' | '));
+    }
+
+    const btDevices = [];
+    const directHidDevices = [];
+    for (let i = 0; i < helperDevices.length; i++) {
+      const d = helperDevices[i];
+      if (d.provider === 'bluetooth_pnp' || d.provider === 'ble_gatt') {
+        btDevices.push(d);
+      } else {
+        directHidDevices.push(d);
+      }
+    }
+
+    if (isProtectedRunning) {
+      // Preserve last known direct-HID devices (excluding vendors now covered live by G HUB / Synapse)
+      const cachedHid = this.lastDirectHidDevices.filter((d) => {
+        if (ghubHasDevices && d.provider === 'logitech') return false;
+        if (synapseHasDevices && d.provider === 'razer') return false;
+        return true;
+      });
+      this.devices = mergeBatteryDevices([...companionDevices, ...btDevices], cachedHid);
+    } else {
+      if (helperOk) {
+        this.lastDirectHidDevices = directHidDevices;
+      }
+      this.devices = mergeBatteryDevices(
+        [...companionDevices, ...btDevices],
+        helperOk ? directHidDevices : this.lastDirectHidDevices
+      );
+    }
+
+    this.lastUpdatedAt = helperScannedAt || new Date().toISOString();
+    this.hasCompletedFirstPoll = true;
+
+    if (companionDevices.length > 0 || helperOk) {
       this.lastError = null;
-      this._evaluateLowBatteryAlerts(this._getEnrichedDevices());
-    } catch (parseErr) {
-      this.lastError = `Invalid JSON from battery helper: ${parseErr.message}`;
-      this._log('warn', this.lastError);
+    } else if (helperRes.missing) {
+      this.lastError = 'Battery helper executable not found';
+    } else if (collectedErrors.length > 0) {
+      this.lastError = collectedErrors[0];
     }
 
+    this._evaluateLowBatteryAlerts(this._getEnrichedDevices());
     this.syncTrays();
+    this._scheduleNextPoll();
     this._broadcastUpdate();
     return this.getDevices();
   }
@@ -876,14 +1051,21 @@ export class BatteryManager {
   destroy() {
     this.destroyed = true;
     this._stopGameResumeWatcher();
+    if (this.powerListenerAttached && powerMonitor && typeof powerMonitor.removeListener === 'function') {
+      try {
+        powerMonitor.removeListener('resume', this.onPowerResumeBound);
+      } catch {}
+      this.powerListenerAttached = false;
+    }
     if (this.initialTimer) {
       clearTimeout(this.initialTimer);
       this.initialTimer = null;
     }
-    if (this.pollTimer) {
-      clearInterval(this.pollTimer);
-      this.pollTimer = null;
+    if (this.resumeTimer) {
+      clearTimeout(this.resumeTimer);
+      this.resumeTimer = null;
     }
+    this._clearPollTimer();
     for (const child of this.activeChildren) {
       try {
         if (child && !child.killed) child.kill();
