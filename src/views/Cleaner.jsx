@@ -22,14 +22,30 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { showConfirm } from '../components/ConfirmModal';
 import { useNotification } from '../contexts/NotificationContext';
+import { getConfigKey, setConfigKey, subscribeConfig } from '../services/store';
 import { formatStorageSize } from '../utils/formatSize';
 import InfoTooltip from '../components/InfoTooltip';
 import { CleanerSkeleton, LoadingStatusBadge, SkeletonRow } from '../components/SkeletonLoader';
 
 const DEFAULT_SELECTED_CACHES = ['rust_logs_dumps', 'steam_web_cache', 'windows_temp_old'];
 const EMPTY_ARRAY = [];
+const CLEANER_TOTAL_FREED_KEY = 'cleanerTotalFreedBytes';
+const CLEANER_TOTAL_FREED_LS_KEY = 'industrial-hub-cleaner-total-freed-bytes';
+
+function parseFreedBytes(raw) {
+  const num = Number(raw);
+  return Number.isFinite(num) && num > 0 ? Math.floor(num) : 0;
+}
+
+function readInitialTotalFreedBytes() {
+  const fromStore = parseFreedBytes(getConfigKey(CLEANER_TOTAL_FREED_KEY));
+  let fromLs = 0;
+  try {
+    fromLs = parseFreedBytes(localStorage.getItem(CLEANER_TOTAL_FREED_LS_KEY));
+  } catch {}
+  return Math.max(fromStore, fromLs);
+}
 
 export default function Cleaner() {
   const { t, i18n } = useTranslation();
@@ -40,7 +56,7 @@ export default function Cleaner() {
   const [isScanning, setIsScanning] = useState(true);
   const [cleaningTarget, setCleaningTarget] = useState(null); // 'maps' | 'workshop' | 'recycle' | 'cache' | null
   const [selectedCaches, setSelectedCaches] = useState(DEFAULT_SELECTED_CACHES);
-  const [sessionFreedBytes, setSessionFreedBytes] = useState(0);
+  const [totalFreedBytes, setTotalFreedBytes] = useState(readInitialTotalFreedBytes);
   const [gameSearch, setGameSearch] = useState('');
   const [gameSort, setGameSort] = useState('size_desc'); // 'size_desc' | 'size_asc' | 'played_oldest' | 'played_newest'
   const [checkingGame, setCheckingGame] = useState(false);
@@ -96,6 +112,35 @@ export default function Cleaner() {
     runScan();
   }, [runScan]);
 
+  useEffect(() => {
+    let cancelled = false;
+    if (window.electronAPI?.store?.get) {
+      window.electronAPI.store.get(CLEANER_TOTAL_FREED_KEY)
+        .then((val) => {
+          if (cancelled) return;
+          const stored = parseFreedBytes(val);
+          if (stored > 0) {
+            setTotalFreedBytes((prev) => Math.max(prev, stored));
+          }
+        })
+        .catch(() => {});
+    }
+
+    const unsub = subscribeConfig((cfg, changed) => {
+      if (changed && Object.prototype.hasOwnProperty.call(changed, CLEANER_TOTAL_FREED_KEY)) {
+        const stored = parseFreedBytes(cfg?.[CLEANER_TOTAL_FREED_KEY]);
+        if (stored > 0) {
+          setTotalFreedBytes((prev) => Math.max(prev, stored));
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (typeof unsub === 'function') unsub();
+    };
+  }, []);
+
   const gameStatus = scanData?.gameStatus || {
     running: false,
     rustRunning: false,
@@ -127,10 +172,10 @@ export default function Cleaner() {
     return 'Steam';
   };
 
-  const handleGuardedCleanup = async ({ targetKey, confirmTitle, confirmMessage, confirmBtnText, action }) => {
+  const handleGuardedCleanup = async ({ targetKey, action }) => {
     if (cleaningTarget || isScanning) return;
 
-    // Live anti-cheat guard check on frontend before even opening ConfirmModal
+    // Live anti-cheat guard check on frontend before deleting files
     const liveStatus = await checkRunningGameLive();
     if (liveStatus?.running) {
       const gameLabel = getRunningGameLabel(liveStatus);
@@ -142,16 +187,6 @@ export default function Cleaner() {
       );
       return;
     }
-
-    const confirmed = await showConfirm({
-      title: confirmTitle,
-      message: confirmMessage,
-      confirmText: confirmBtnText || t('cleaner_confirm_delete_btn', 'Удалить навсегда'),
-      cancelText: t('cancel_btn', 'Отмена'),
-      danger: true
-    });
-
-    if (!confirmed) return;
 
     setCleaningTarget(targetKey);
     try {
@@ -172,7 +207,16 @@ export default function Cleaner() {
 
       if (result?.success) {
         const freed = Number(result.freedBytes) || 0;
-        setSessionFreedBytes((prev) => prev + freed);
+        if (freed > 0) {
+          setTotalFreedBytes((prev) => {
+            const next = prev + freed;
+            setConfigKey(CLEANER_TOTAL_FREED_KEY, next);
+            try {
+              localStorage.setItem(CLEANER_TOTAL_FREED_LS_KEY, String(next));
+            } catch {}
+            return next;
+          });
+        }
         const skippedNote =
           result.skippedCount > 0
             ? ` ${t('cleaner_skipped_locked_note', '(пропущено занятых файлов: {{count}})', { count: result.skippedCount })}`
@@ -193,43 +237,22 @@ export default function Cleaner() {
   };
 
   const handleCleanMaps = () => {
-    const sizeLabel = formatSize(scanData?.rustMaps?.sizeBytes || 0);
     handleGuardedCleanup({
       targetKey: 'maps',
-      confirmTitle: t('cleaner_confirm_maps_title', 'Очистить maps Rust?'),
-      confirmMessage: t(
-        'cleaner_confirm_maps_msg',
-        'Всё содержимое папки maps ({{size}}) будет удалено безвозвратно. Сама папка maps сохранится. При заходе на серверы карты скачаются заново.',
-        { size: sizeLabel }
-      ),
       action: () => window.electronAPI.cleaner.cleanRustMaps()
     });
   };
 
   const handleCleanWorkshop = () => {
-    const sizeLabel = formatSize(scanData?.rustWorkshop?.sizeBytes || 0);
     handleGuardedCleanup({
       targetKey: 'workshop',
-      confirmTitle: t('cleaner_confirm_workshop_title', 'Очистить workshop Rust (252490)?'),
-      confirmMessage: t(
-        'cleaner_confirm_workshop_msg',
-        'Все загруженные скины и материалы мастерской Rust ({{size}}) будут удалены безвозвратно. При следующем запуске Rust нужные скины загрузятся автоматически.',
-        { size: sizeLabel }
-      ),
       action: () => window.electronAPI.cleaner.cleanRustWorkshop()
     });
   };
 
   const handleCleanRecycleBin = () => {
-    const sizeLabel = formatSize(scanData?.recycleBin?.sizeBytes || 0);
     handleGuardedCleanup({
       targetKey: 'recycle',
-      confirmTitle: t('cleaner_confirm_recycle_title', 'Очистить Корзину Windows?'),
-      confirmMessage: t(
-        'cleaner_confirm_recycle_msg',
-        'Все файлы в Корзине Windows ({{size}}) будут удалены безвозвратно. Восстановить их после очистки будет невозможно.',
-        { size: sizeLabel }
-      ),
       action: () => window.electronAPI.cleaner.cleanRecycleBin()
     });
   };
@@ -244,15 +267,8 @@ export default function Cleaner() {
 
   const handleCleanSelectedCache = () => {
     if (selectedCaches.length === 0) return;
-    const sizeLabel = formatSize(selectedCacheTotalBytes);
     handleGuardedCleanup({
       targetKey: 'cache',
-      confirmTitle: t('cleaner_confirm_cache_title', 'Очистить выбранный кэш?'),
-      confirmMessage: t(
-        'cleaner_confirm_cache_msg',
-        'Выбранные категории кэша ({{size}}) будут удалены безвозвратно. Занятые системой файлы будут безопасно пропущены.',
-        { size: sizeLabel }
-      ),
       action: () => window.electronAPI.cleaner.cleanSafeCache(selectedCaches)
     });
   };
@@ -477,10 +493,10 @@ export default function Cleaner() {
 
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-xs">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {t('cleaner_metric_freed_session', 'Освобождено за сессию')}
+            {t('cleaner_metric_freed_all_time', 'Освобождено за всё время')}
           </p>
           <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-            {formatSize(sessionFreedBytes)}
+            {formatSize(totalFreedBytes)}
           </p>
         </div>
       </div>
