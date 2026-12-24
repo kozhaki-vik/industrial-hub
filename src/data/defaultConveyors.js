@@ -1,5 +1,5 @@
-export const CONVEYOR_CATALOG_VERSION = "2026-12-24-v2";
-export const CONVEYOR_CATALOG_UPDATED_AT = "2026-12-24T02:15:00.000Z";
+export const CONVEYOR_CATALOG_VERSION = "2026-12-24-v3";
+export const CONVEYOR_CATALOG_UPDATED_AT = "2026-12-24T03:00:00.000Z";
 
 export const defaultCategories = [
   {
@@ -51,12 +51,6 @@ export const defaultCategories = [
     "labelEn": "Components"
   },
   {
-    "id": "tools",
-    "label": "Инструменты",
-    "labelUa": "Інструменти",
-    "labelEn": "Tools"
-  },
-  {
     "id": "farming",
     "label": "Фермерство",
     "labelUa": "Фермерство",
@@ -79,216 +73,16 @@ export const defaultCategories = [
     "label": "Разное",
     "labelUa": "Різне",
     "labelEn": "Misc"
+  },
+  {
+    "id": "tools",
+    "label": "Инструменты",
+    "labelUa": "Інструменти",
+    "labelEn": "Tools"
   }
 ];
 
 export const defaultConveyors = [
-  {
-    "id": "tpl_1798059662233_wfla96p8o",
-    "title": "Дерево / Камень",
-    "titleUa": "Дерево / Камінь",
-    "titleEn": "Wood / Stone",
-    "categoryId": "resources",
-    "items": [
-      {
-        "itemShortname": "wood",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "stones",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      }
-    ],
-    "isOfficial": true,
-    "authorType": "developer",
-    "isFavorite": false,
-    "copyCount": 0,
-    "sortOrder": 0
-  },
-  {
-    "id": "tpl_1798070981149_pvn9yq0vh",
-    "title": "Автоплавка NoLimit > 1000",
-    "titleUa": "Автоплавка NoLimit > 1000",
-    "titleEn": "Auto-Smelt NoLimit > 1000",
-    "categoryId": "auto_smelt",
-    "items": [
-      {
-        "itemShortname": "sulfur.ore",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "metal.ore",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "hq.metal.ore",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "crude.oil",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "wood",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      }
-    ],
-    "isOfficial": true,
-    "authorType": "developer",
-    "isFavorite": false,
-    "copyCount": 0,
-    "sortOrder": 1
-  },
-  {
-    "id": "tpl_1798070905376_hw7zprbxc",
-    "title": "Клоны",
-    "titleUa": "Клони",
-    "titleEn": "Clones",
-    "categoryId": "farming",
-    "items": [
-      {
-        "itemShortname": "clone.sunflower",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.rose",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.pumpkin",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.hemp",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.orchid",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.wheat",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.corn",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.potato",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.red.berry",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.blue.berry",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.white.berry",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.black.berry",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.yellow.berry",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "clone.green.berry",
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      }
-    ],
-    "isOfficial": true,
-    "authorType": "developer",
-    "isFavorite": false,
-    "copyCount": 0,
-    "sortOrder": 2
-  },
-  {
-    "id": "tpl_1798070755555_7cx1pijgm",
-    "title": "Бинт / Шприц / 9mm / 5.56mm",
-    "titleUa": "Бинт / Шприц / 9mm / 5.56mm",
-    "titleEn": "Bandage / Syringe / 9mm / 5.56mm",
-    "categoryId": "auto_craft",
-    "items": [
-      {
-        "itemShortname": "syringe.medical",
-        "min": 1,
-        "max": 18,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "bandage",
-        "min": 1,
-        "max": 3,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "ammo.pistol",
-        "min": 1,
-        "max": 128,
-        "buffer": 0
-      },
-      {
-        "itemShortname": "ammo.rifle",
-        "min": 1,
-        "max": 128,
-        "buffer": 0
-      }
-    ],
-    "isOfficial": true,
-    "authorType": "developer",
-    "isFavorite": false,
-    "copyCount": 0,
-    "sortOrder": 3
-  },
   {
     "id": "tpl_1798070847199_quqhjbzw9",
     "title": "Компоненты",
@@ -343,7 +137,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 4
+    "sortOrder": 0
   },
   {
     "id": "tpl_1798070857647_p3nraclbp",
@@ -375,7 +169,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 5
+    "sortOrder": 1
   },
   {
     "id": "tpl_1798070867904_wzza2t1xk",
@@ -401,7 +195,33 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 6
+    "sortOrder": 2
+  },
+  {
+    "id": "tpl_1798059662233_wfla96p8o",
+    "title": "Дерево / Камень",
+    "titleUa": "Дерево / Камінь",
+    "titleEn": "Wood / Stone",
+    "categoryId": "resources",
+    "items": [
+      {
+        "itemShortname": "wood",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "stones",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      }
+    ],
+    "isOfficial": true,
+    "authorType": "developer",
+    "isFavorite": false,
+    "copyCount": 0,
+    "sortOrder": 3
   },
   {
     "id": "tpl_1798059650808_xw1ppdh6t",
@@ -427,7 +247,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 7
+    "sortOrder": 4
   },
   {
     "id": "tpl_1798058465521_ucedfg6n2",
@@ -459,7 +279,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 8
+    "sortOrder": 5
   },
   {
     "id": "1780496609988",
@@ -491,7 +311,51 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 9
+    "sortOrder": 6
+  },
+  {
+    "id": "tpl_1798070981149_pvn9yq0vh",
+    "title": "Автоплавка NoLimit > 1000",
+    "titleUa": "Автоплавка NoLimit > 1000",
+    "titleEn": "Auto-Smelt NoLimit > 1000",
+    "categoryId": "auto_smelt",
+    "items": [
+      {
+        "itemShortname": "sulfur.ore",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "metal.ore",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "hq.metal.ore",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "crude.oil",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "wood",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      }
+    ],
+    "isOfficial": true,
+    "authorType": "developer",
+    "isFavorite": false,
+    "copyCount": 0,
+    "sortOrder": 7
   },
   {
     "id": "tpl_1798059686381_krow3xi01",
@@ -559,7 +423,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 10
+    "sortOrder": 8
   },
   {
     "id": "tpl_1798058852908_ck97hfj8e",
@@ -633,7 +497,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 11
+    "sortOrder": 9
   },
   {
     "id": "tpl_1798058676045_odzrnth0r",
@@ -755,7 +619,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 12
+    "sortOrder": 10
   },
   {
     "id": "tpl_1798058643577_99d6mponz",
@@ -907,7 +771,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 13
+    "sortOrder": 11
   },
   {
     "id": "tpl_1798064128351_vmq68qclw",
@@ -1041,7 +905,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 14
+    "sortOrder": 12
   },
   {
     "id": "tpl_1798058987814_1tpok8h0i",
@@ -1145,7 +1009,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 15
+    "sortOrder": 13
   },
   {
     "id": "tpl_1798059216831_uxt1yiyc2",
@@ -1243,7 +1107,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 16
+    "sortOrder": 14
   },
   {
     "id": "tpl_1798059243352_2tobfk40w",
@@ -1293,7 +1157,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 17
+    "sortOrder": 15
   },
   {
     "id": "tpl_1798059424259_z4v2ggdxh",
@@ -1343,7 +1207,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 18
+    "sortOrder": 16
   },
   {
     "id": "tpl_1798059396111_ymtazb6no",
@@ -1399,7 +1263,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 19
+    "sortOrder": 17
   },
   {
     "id": "tpl_1798059583204_457ywb09n",
@@ -1437,7 +1301,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 20
+    "sortOrder": 18
   },
   {
     "id": "tpl_1798059625693_xrh3xa933",
@@ -1469,7 +1333,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 21
+    "sortOrder": 19
   },
   {
     "id": "tpl_1798059553719_k3ygb11t1",
@@ -1501,7 +1365,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 22
+    "sortOrder": 20
   },
   {
     "id": "tpl_1798059313070_u98wsv8xd",
@@ -1545,7 +1409,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 23
+    "sortOrder": 21
   },
   {
     "id": "tpl_1798059494370_lznf4d1qv",
@@ -1589,7 +1453,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 24
+    "sortOrder": 22
   },
   {
     "id": "tpl_1798059099613_hz1l26aon",
@@ -1681,7 +1545,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 25
+    "sortOrder": 23
   },
   {
     "id": "tpl_1798059143211_wvlagnmv4",
@@ -1743,7 +1607,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 26
+    "sortOrder": 24
   },
   {
     "id": "tpl_1798060028756_8hmcd3dm2",
@@ -1859,7 +1723,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 27
+    "sortOrder": 25
   },
   {
     "id": "tpl_1798060077533_nm7kznp7n",
@@ -1909,7 +1773,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 28
+    "sortOrder": 26
   },
   {
     "id": "tpl_1798060109838_344u6p3ym",
@@ -1935,7 +1799,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 29
+    "sortOrder": 27
   },
   {
     "id": "tpl_1798060131296_fvuvutdi0",
@@ -1973,7 +1837,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 30
+    "sortOrder": 28
   },
   {
     "id": "tpl_1798060247068_m0pakyfyo",
@@ -2011,7 +1875,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 31
+    "sortOrder": 29
   },
   {
     "id": "tpl_1798060276721_1w082avwq",
@@ -2055,7 +1919,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 32
+    "sortOrder": 30
   },
   {
     "id": "tpl_1798064289050_wjr8nsg30",
@@ -2189,7 +2053,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 33
+    "sortOrder": 31
   },
   {
     "id": "tpl_1798062533308_qt0555r8r",
@@ -2257,7 +2121,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 34
+    "sortOrder": 32
   },
   {
     "id": "tpl_1798060447342_0apiog40n",
@@ -2319,7 +2183,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 35
+    "sortOrder": 33
   },
   {
     "id": "tpl_1798061880796_om6esf2kc",
@@ -2363,7 +2227,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 36
+    "sortOrder": 34
   },
   {
     "id": "tpl_1798061964502_k2hxj7pul",
@@ -2419,7 +2283,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 37
+    "sortOrder": 35
   },
   {
     "id": "tpl_1798062002881_28anu266c",
@@ -2457,7 +2321,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 38
+    "sortOrder": 36
   },
   {
     "id": "tpl_1798062080471_ors219b4o",
@@ -2489,7 +2353,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 39
+    "sortOrder": 37
   },
   {
     "id": "tpl_1798062041015_oxptnbvcm",
@@ -2533,7 +2397,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 40
+    "sortOrder": 38
   },
   {
     "id": "tpl_1798062108001_ul6b31xzs",
@@ -2577,7 +2441,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 41
+    "sortOrder": 39
   },
   {
     "id": "tpl_1798062146892_o5swhsjqe",
@@ -2615,7 +2479,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 42
+    "sortOrder": 40
   },
   {
     "id": "tpl_1798062444944_py9exhdit",
@@ -2665,7 +2529,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 43
+    "sortOrder": 41
   },
   {
     "id": "tpl_1798062428328_wm1ulbuxp",
@@ -2703,7 +2567,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 44
+    "sortOrder": 42
   },
   {
     "id": "tpl_1798062477149_23nfxy91k",
@@ -2735,7 +2599,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 45
+    "sortOrder": 43
   },
   {
     "id": "tpl_1798062678812_zjpm7erry",
@@ -2779,7 +2643,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 46
+    "sortOrder": 44
   },
   {
     "id": "tpl_1798062310309_5ezv0vwu4",
@@ -2925,7 +2789,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 47
+    "sortOrder": 45
   },
   {
     "id": "tpl_1798062640767_e4wpssmu4",
@@ -2999,7 +2863,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 48
+    "sortOrder": 46
   },
   {
     "id": "tpl_1798062743586_1buz70f8k",
@@ -3037,7 +2901,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 49
+    "sortOrder": 47
   },
   {
     "id": "tpl_1798063070002_av6or1egh",
@@ -3087,7 +2951,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 50
+    "sortOrder": 48
   },
   {
     "id": "tpl_1798062965144_zrodyalkc",
@@ -3269,7 +3133,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 51
+    "sortOrder": 49
   },
   {
     "id": "tpl_1798063028772_mvd2dpz9v",
@@ -3421,7 +3285,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 52
+    "sortOrder": 50
   },
   {
     "id": "tpl_1798063326054_ivdj5klzi",
@@ -3471,7 +3335,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 53
+    "sortOrder": 51
   },
   {
     "id": "tpl_1798063336463_10ecf3o9x",
@@ -3503,7 +3367,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 54
+    "sortOrder": 52
   },
   {
     "id": "tpl_1798064022345_sdoskgxvu",
@@ -3513,7 +3377,6 @@ export const defaultConveyors = [
     "categoryId": "misc_category",
     "items": [
       {
-        "itemShortname": null,
         "targetCategory": "construction",
         "targetCategoryId": 1,
         "min": 0,
@@ -3521,7 +3384,6 @@ export const defaultConveyors = [
         "buffer": 0
       },
       {
-        "itemShortname": null,
         "targetCategory": "electrical",
         "targetCategoryId": 16,
         "min": 0,
@@ -3529,7 +3391,6 @@ export const defaultConveyors = [
         "buffer": 0
       },
       {
-        "itemShortname": null,
         "targetCategory": "items",
         "targetCategoryId": 2,
         "min": 0,
@@ -3537,7 +3398,6 @@ export const defaultConveyors = [
         "buffer": 0
       },
       {
-        "itemShortname": null,
         "targetCategory": "traps",
         "targetCategoryId": 9,
         "min": 0,
@@ -3545,7 +3405,6 @@ export const defaultConveyors = [
         "buffer": 0
       },
       {
-        "itemShortname": null,
         "targetCategory": "fun",
         "targetCategoryId": 17,
         "min": 0,
@@ -3553,9 +3412,50 @@ export const defaultConveyors = [
         "buffer": 0
       },
       {
-        "itemShortname": null,
         "targetCategory": "misc",
         "targetCategoryId": 10,
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      }
+    ],
+    "isOfficial": true,
+    "authorType": "developer",
+    "isFavorite": false,
+    "copyCount": 0,
+    "sortOrder": 53
+  },
+  {
+    "id": "tpl_1798063116521_f8wnalnb0",
+    "title": "Строительство",
+    "titleUa": "Будівництво",
+    "titleEn": "Construction",
+    "categoryId": "misc_category",
+    "items": [
+      {
+        "targetCategory": "construction",
+        "targetCategoryId": 1,
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      }
+    ],
+    "isOfficial": true,
+    "authorType": "developer",
+    "isFavorite": false,
+    "copyCount": 0,
+    "sortOrder": 54
+  },
+  {
+    "id": "tpl_1798063136322_a05qfrr5a",
+    "title": "Электричество",
+    "titleUa": "Електрика",
+    "titleEn": "Electrical",
+    "categoryId": "misc_category",
+    "items": [
+      {
+        "targetCategory": "electrical",
+        "targetCategoryId": 16,
         "min": 0,
         "max": 0,
         "buffer": 0
@@ -3568,16 +3468,15 @@ export const defaultConveyors = [
     "sortOrder": 55
   },
   {
-    "id": "tpl_1798063116521_f8wnalnb0",
-    "title": "Строительство",
-    "titleUa": "Будівництво",
-    "titleEn": "Construction",
+    "id": "tpl_1798063211878_5nl7irviw",
+    "title": "Предметы",
+    "titleUa": "Предмети",
+    "titleEn": "Items",
     "categoryId": "misc_category",
     "items": [
       {
-        "itemShortname": null,
-        "targetCategory": "construction",
-        "targetCategoryId": 1,
+        "targetCategory": "items",
+        "targetCategoryId": 2,
         "min": 0,
         "max": 0,
         "buffer": 0
@@ -3590,16 +3489,15 @@ export const defaultConveyors = [
     "sortOrder": 56
   },
   {
-    "id": "tpl_1798063136322_a05qfrr5a",
-    "title": "Электричество",
-    "titleUa": "Електрика",
-    "titleEn": "Electrical",
+    "id": "tpl_1798063196792_ipu386x4c",
+    "title": "Ловушки",
+    "titleUa": "Пастки",
+    "titleEn": "Traps",
     "categoryId": "misc_category",
     "items": [
       {
-        "itemShortname": null,
-        "targetCategory": "electrical",
-        "targetCategoryId": 16,
+        "targetCategory": "traps",
+        "targetCategoryId": 9,
         "min": 0,
         "max": 0,
         "buffer": 0
@@ -3612,16 +3510,15 @@ export const defaultConveyors = [
     "sortOrder": 57
   },
   {
-    "id": "tpl_1798063211878_5nl7irviw",
-    "title": "Предметы",
-    "titleUa": "Предмети",
-    "titleEn": "Items",
+    "id": "tpl_1798063232642_762qm9a0e",
+    "title": "Развлечения",
+    "titleUa": "Розваги",
+    "titleEn": "Fun",
     "categoryId": "misc_category",
     "items": [
       {
-        "itemShortname": null,
-        "targetCategory": "items",
-        "targetCategoryId": 2,
+        "targetCategory": "fun",
+        "targetCategoryId": 17,
         "min": 0,
         "max": 0,
         "buffer": 0
@@ -3634,16 +3531,15 @@ export const defaultConveyors = [
     "sortOrder": 58
   },
   {
-    "id": "tpl_1798063196792_ipu386x4c",
-    "title": "Ловушки",
-    "titleUa": "Пастки",
-    "titleEn": "Traps",
+    "id": "tpl_1798063252842_vn2scji1f",
+    "title": "Прочее (Зеленая, Синяя Красная) Карты",
+    "titleUa": "Інше (Зелена, Синя, Червона) Картки",
+    "titleEn": "Misc (Green, Blue, Red) Keycards",
     "categoryId": "misc_category",
     "items": [
       {
-        "itemShortname": null,
-        "targetCategory": "traps",
-        "targetCategoryId": 9,
+        "targetCategory": "misc",
+        "targetCategoryId": 10,
         "min": 0,
         "max": 0,
         "buffer": 0
@@ -3656,50 +3552,6 @@ export const defaultConveyors = [
     "sortOrder": 59
   },
   {
-    "id": "tpl_1798063232642_762qm9a0e",
-    "title": "Развлечения",
-    "titleUa": "Розваги",
-    "titleEn": "Fun",
-    "categoryId": "misc_category",
-    "items": [
-      {
-        "itemShortname": null,
-        "targetCategory": "fun",
-        "targetCategoryId": 17,
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      }
-    ],
-    "isOfficial": true,
-    "authorType": "developer",
-    "isFavorite": false,
-    "copyCount": 0,
-    "sortOrder": 60
-  },
-  {
-    "id": "tpl_1798063252842_vn2scji1f",
-    "title": "Прочее (Зеленая, Синяя Красная) Карты",
-    "titleUa": "Інше (Зелена, Синя, Червона) Картки",
-    "titleEn": "Misc (Green, Blue, Red) Keycards",
-    "categoryId": "misc_category",
-    "items": [
-      {
-        "itemShortname": null,
-        "targetCategory": "misc",
-        "targetCategoryId": 10,
-        "min": 0,
-        "max": 0,
-        "buffer": 0
-      }
-    ],
-    "isOfficial": true,
-    "authorType": "developer",
-    "isFavorite": false,
-    "copyCount": 0,
-    "sortOrder": 61
-  },
-  {
     "id": "tpl_1798063852336_rxhim769u",
     "title": "Еда",
     "titleUa": "Їжа",
@@ -3707,7 +3559,6 @@ export const defaultConveyors = [
     "categoryId": "food",
     "items": [
       {
-        "itemShortname": null,
         "targetCategory": "food",
         "targetCategoryId": 7,
         "min": 0,
@@ -3737,7 +3588,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 62
+    "sortOrder": 60
   },
   {
     "id": "tpl_1798063835699_nff9miyvx",
@@ -3889,7 +3740,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 63
+    "sortOrder": 61
   },
   {
     "id": "tpl_1798063756837_s3althiq1",
@@ -4071,7 +3922,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 64
+    "sortOrder": 62
   },
   {
     "id": "tpl_1798063678395_zpg4n207g",
@@ -4253,7 +4104,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 65
+    "sortOrder": 63
   },
   {
     "id": "tpl_1798063971111_yv98enxwe",
@@ -4339,7 +4190,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 66
+    "sortOrder": 64
   },
   {
     "id": "tpl_1798058434292_7o08rl459",
@@ -4419,7 +4270,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 67
+    "sortOrder": 65
   },
   {
     "id": "tpl_1798059759144_r06t8xo4q",
@@ -4517,7 +4368,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 68
+    "sortOrder": 66
   },
   {
     "id": "tpl_autocraft_4in1_20",
@@ -4555,7 +4406,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 69
+    "sortOrder": 67
   },
   {
     "id": "tpl_autocraft_4in1_100",
@@ -4593,7 +4444,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 70
+    "sortOrder": 68
   },
   {
     "id": "tpl_1797621122138_p4cxnxcwf",
@@ -4631,7 +4482,45 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 71
+    "sortOrder": 69
+  },
+  {
+    "id": "tpl_1798070755555_7cx1pijgm",
+    "title": "Бинт / Шприц / 9mm / 5.56mm",
+    "titleUa": "Бинт / Шприц / 9mm / 5.56mm",
+    "titleEn": "Bandage / Syringe / 9mm / 5.56mm",
+    "categoryId": "auto_craft",
+    "items": [
+      {
+        "itemShortname": "syringe.medical",
+        "min": 1,
+        "max": 18,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "bandage",
+        "min": 1,
+        "max": 3,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "ammo.pistol",
+        "min": 1,
+        "max": 128,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "ammo.rifle",
+        "min": 1,
+        "max": 128,
+        "buffer": 0
+      }
+    ],
+    "isOfficial": true,
+    "authorType": "developer",
+    "isFavorite": false,
+    "copyCount": 0,
+    "sortOrder": 70
   },
   {
     "id": "tpl_1798058387058_al1qais0v",
@@ -4753,7 +4642,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 72
+    "sortOrder": 71
   },
   {
     "id": "tpl_1797529422751_ixitzzv2m",
@@ -4797,7 +4686,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 73
+    "sortOrder": 72
   },
   {
     "id": "tpl_locker_ak_cold",
@@ -4883,7 +4772,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 74
+    "sortOrder": 73
   },
   {
     "id": "tpl_locker_ak_warm",
@@ -4969,7 +4858,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 75
+    "sortOrder": 74
   },
   {
     "id": "tpl_locker_mp5_cold",
@@ -5055,7 +4944,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 76
+    "sortOrder": 75
   },
   {
     "id": "tpl_locker_thompson_cold",
@@ -5141,7 +5030,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 77
+    "sortOrder": 76
   },
   {
     "id": "tpl_locker_sks_cold",
@@ -5227,7 +5116,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 78
+    "sortOrder": 77
   },
   {
     "id": "tpl_locker_sar_cold",
@@ -5313,7 +5202,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 79
+    "sortOrder": 78
   },
   {
     "id": "tpl_locker_smg_cold",
@@ -5399,7 +5288,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 80
+    "sortOrder": 79
   },
   {
     "id": "tpl_locker_hazmat_mp5",
@@ -5449,7 +5338,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 81
+    "sortOrder": 80
   },
   {
     "id": "tpl_locker_hazmat_thompson",
@@ -5499,7 +5388,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 82
+    "sortOrder": 81
   },
   {
     "id": "tpl_locker_hazmat_sar",
@@ -5549,7 +5438,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 83
+    "sortOrder": 82
   },
   {
     "id": "tpl_locker_hazmat_smg",
@@ -5599,7 +5488,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 84
+    "sortOrder": 83
   },
   {
     "id": "tpl_locker_hazmat_ak",
@@ -5649,7 +5538,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 85
+    "sortOrder": 84
   },
   {
     "id": "tpl_locker_mp5_warm",
@@ -5735,7 +5624,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 86
+    "sortOrder": 85
   },
   {
     "id": "tpl_locker_thompson_warm",
@@ -5821,7 +5710,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 87
+    "sortOrder": 86
   },
   {
     "id": "tpl_locker_sks_warm",
@@ -5907,7 +5796,7 @@ export const defaultConveyors = [
     "authorType": "developer",
     "isFavorite": false,
     "copyCount": 0,
-    "sortOrder": 88
+    "sortOrder": 87
   },
   {
     "id": "tpl_locker_sar_warm",
@@ -5986,6 +5875,104 @@ export const defaultConveyors = [
         "itemShortname": "barricade.wood.cover",
         "min": 0,
         "max": 3,
+        "buffer": 0
+      }
+    ],
+    "isOfficial": true,
+    "authorType": "developer",
+    "isFavorite": false,
+    "copyCount": 0,
+    "sortOrder": 88
+  },
+  {
+    "id": "tpl_1798070905376_hw7zprbxc",
+    "title": "Клоны",
+    "titleUa": "Клони",
+    "titleEn": "Clones",
+    "categoryId": "farming",
+    "items": [
+      {
+        "itemShortname": "clone.sunflower",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.rose",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.pumpkin",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.hemp",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.orchid",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.wheat",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.corn",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.potato",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.red.berry",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.blue.berry",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.white.berry",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.black.berry",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.yellow.berry",
+        "min": 0,
+        "max": 0,
+        "buffer": 0
+      },
+      {
+        "itemShortname": "clone.green.berry",
+        "min": 0,
+        "max": 0,
         "buffer": 0
       }
     ],

@@ -400,6 +400,10 @@ function getDecryptedDeviceToken() {
 }
 
 let mainWindow = null;
+let pendingShowOnReady = false;
+let mainRendererCrashCount = 0;
+let mainRendererStableTimer = null;
+let seasonalDeferredStartTimer = null;
 let overlayManager = null;
 let powerOutageMonitor = null;
 let batteryManager = null;
@@ -538,12 +542,23 @@ function getStableLauncherExePath() {
   return process.execPath;
 }
 
+function isDevelopmentOrTestExecutable(exePath) {
+  if (!app.isPackaged) return true;
+  if (process.env.IH_SKIP_SHORTCUTS === '1' || process.argv.includes('--skip-shortcuts')) return true;
+  if (!exePath || typeof exePath !== 'string') return true;
+  const lower = exePath.toLowerCase();
+  if (path.basename(lower) === 'electron.exe') return true;
+  if (lower.includes('\\temp\\') || lower.includes('/temp/')) return true;
+  return false;
+}
+
 function syncAutoStart(enabled) {
   try {
     const targetExe = getStableLauncherExePath();
-    if (!targetExe || targetExe.toLowerCase().includes('\\temp\\') || targetExe.toLowerCase().includes('/temp/')) {
-      console.warn('[AutoStart] Refusing to set autostart to temporary directory:', targetExe);
-      return false;
+    if (isDevelopmentOrTestExecutable(targetExe)) {
+      store.set('autoStart', !!enabled);
+      console.log(`[AutoStart] Skipping OS autostart registration in dev/test mode (${targetExe || 'none'}).`);
+      return true;
     }
 
     // 1. Electron login item settings
@@ -781,17 +796,23 @@ async function bootstrapSingleInstance() {
 
     // Normal launch via shortcut while already running:
     // Restore and show mainWindow to foreground
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) {
-        mainWindow.restore();
-      }
-      if (!mainWindow.isVisible()) {
-        mainWindow.show();
-      }
-      mainWindow.focus();
-      if (mainWindow.webContents) {
-        mainWindow.webContents.focus();
-      }
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      pendingShowOnReady = true;
+      return;
+    }
+    if (mainWindow.webContents && typeof mainWindow.webContents.isCrashed === 'function' && mainWindow.webContents.isCrashed()) {
+      logger.warn('[Startup] Main window renderer was crashed on second-instance; reloading.');
+      mainWindow.webContents.reload();
+    }
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore();
+    }
+    if (!mainWindow.isVisible()) {
+      mainWindow.show();
+    }
+    mainWindow.focus();
+    if (mainWindow.webContents) {
+      mainWindow.webContents.focus();
     }
   });
 }
@@ -841,8 +862,8 @@ function updateApplicationShortcuts(targetExe, workingDir) {
   if (process.platform !== 'win32') return;
   try {
     const target = targetExe || getLatestInstalledExePath();
-    if (!target || target.toLowerCase().includes('\\temp\\') || target.toLowerCase().includes('/temp/')) {
-      console.warn('[Shortcut] Refusing to set shortcut to temporary directory:', target);
+    if (isDevelopmentOrTestExecutable(target)) {
+      console.log('[Shortcut] Skipping shortcut update in dev/test mode:', target);
       return;
     }
     const cwd = workingDir || path.dirname(target);
@@ -1155,8 +1176,23 @@ function createWindow() {
   // Manual launch via shortcut always shows the window once so the user can interact.
   // Starting hidden in tray only applies to Windows autostart or explicit --minimized argument.
   const shouldStartHidden = Boolean((isAutoStarted && startMinimized) || isExplicitMinimized);
+  const effectiveStartHidden = shouldStartHidden && !pendingShowOnReady;
+  let didShowOrReady = false;
+  let didRetryMainLoad = false;
+  let readyShowFallbackTimer = null;
+  let mainRendererReloadTimer = null;
 
-  if (!shouldStartHidden) {
+  const scheduleDeferredSeasonalStart = () => {
+    if (seasonalDeferredStartTimer || !seasonalOverlayManager) return;
+    seasonalDeferredStartTimer = setTimeout(() => {
+      seasonalDeferredStartTimer = null;
+      if (!isQuitting && seasonalOverlayManager) {
+        seasonalOverlayManager.start();
+      }
+    }, 2000);
+  };
+
+  if (!effectiveStartHidden) {
     if (windowConfig.isMaximized) {
       mainWindow.maximize();
     } else if (!windowConfig.isCustom) {
@@ -1250,7 +1286,14 @@ function createWindow() {
 
   // Focus both window and webContents on ready-to-show
   mainWindow.once('ready-to-show', () => {
-    if (shouldStartHidden) {
+    didShowOrReady = true;
+    if (readyShowFallbackTimer) {
+      clearTimeout(readyShowFallbackTimer);
+      readyShowFallbackTimer = null;
+    }
+    const hideNow = shouldStartHidden && !pendingShowOnReady;
+    pendingShowOnReady = false;
+    if (hideNow) {
       console.log('[Startup] App started minimized to tray, window remains hidden.');
       mainWindow.hide();
       emitWindowPerfState();
@@ -1267,6 +1310,65 @@ function createWindow() {
     }
   });
 
+  if (!effectiveStartHidden) {
+    readyShowFallbackTimer = setTimeout(() => {
+      readyShowFallbackTimer = null;
+      if (!didShowOrReady && mainWindow && !mainWindow.isDestroyed() && !(shouldStartHidden && !pendingShowOnReady)) {
+        logger.warn('[Startup] ready-to-show timeout fallback triggered; forcing window visible.');
+        if (windowConfig.isMaximized && !mainWindow.isMaximized()) {
+          mainWindow.maximize();
+        }
+        mainWindow.show();
+        mainWindow.focus();
+        emitWindowPerfState();
+      }
+    }, 6000);
+  }
+
+  mainWindow.webContents.on('render-process-gone', (_e, details) => {
+    if (isQuitting || !mainWindow || mainWindow.isDestroyed()) return;
+    if (details?.reason === 'clean-exit') return;
+    if (mainRendererStableTimer) {
+      clearTimeout(mainRendererStableTimer);
+      mainRendererStableTimer = null;
+    }
+    if (mainRendererCrashCount < 2) {
+      mainRendererCrashCount += 1;
+      logger.warn(`[Startup] Main renderer crashed (${details?.reason}, exit=${details?.exitCode}); attempting auto-recovery #${mainRendererCrashCount}...`);
+      if (mainRendererReloadTimer) clearTimeout(mainRendererReloadTimer);
+      mainRendererReloadTimer = setTimeout(() => {
+        mainRendererReloadTimer = null;
+        if (!isQuitting && mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.reload();
+          if (!(shouldStartHidden && !pendingShowOnReady)) {
+            mainWindow.show();
+          }
+        }
+      }, 800);
+    } else {
+      logger.error(`[Startup] Main renderer crashed repeatedly (${details?.reason}); auto-recovery exhausted.`);
+    }
+  });
+
+  mainWindow.webContents.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
+    if (!isMainFrame || code === -3 || isQuitting || !mainWindow || mainWindow.isDestroyed()) return;
+    if (!didRetryMainLoad) {
+      didRetryMainLoad = true;
+      logger.warn(`[Startup] Main frame failed to load (${code}: ${desc}); retrying once...`);
+      setTimeout(() => {
+        if (!isQuitting && mainWindow && !mainWindow.isDestroyed()) {
+          if (isDev) {
+            mainWindow.loadURL('http://localhost:5173').catch(() => {});
+          } else {
+            mainWindow.loadFile(path.join(__dirname, '../dist/index.html')).catch(() => {});
+          }
+        }
+      }, 1000);
+    } else {
+      logger.error(`[Startup] Main frame failed to load after retry (${code}: ${desc}).`);
+    }
+  });
+
   mainWindow.on('close', (e) => {
     if (!isQuitting && store.get('minimizeToTray', true)) {
       e.preventDefault();
@@ -1275,6 +1377,18 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
+    if (readyShowFallbackTimer) {
+      clearTimeout(readyShowFallbackTimer);
+      readyShowFallbackTimer = null;
+    }
+    if (mainRendererReloadTimer) {
+      clearTimeout(mainRendererReloadTimer);
+      mainRendererReloadTimer = null;
+    }
+    if (mainRendererStableTimer) {
+      clearTimeout(mainRendererStableTimer);
+      mainRendererStableTimer = null;
+    }
     if (saveBoundsTimeout) {
       clearTimeout(saveBoundsTimeout);
       saveBoundsTimeout = null;
@@ -1304,8 +1418,28 @@ function createWindow() {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
 
+  // Fallback timer to start seasonal overlay even when started hidden/minimized
+  if (!seasonalDeferredStartTimer && seasonalOverlayManager) {
+    seasonalDeferredStartTimer = setTimeout(() => {
+      seasonalDeferredStartTimer = null;
+      if (!isQuitting && seasonalOverlayManager) {
+        seasonalOverlayManager.start();
+      }
+    }, 5000);
+  }
+
   // --- Installer Mode ---
   mainWindow.webContents.on('did-finish-load', () => {
+    if (mainRendererStableTimer) clearTimeout(mainRendererStableTimer);
+    mainRendererStableTimer = setTimeout(() => {
+      mainRendererStableTimer = null;
+      mainRendererCrashCount = 0;
+    }, 30000);
+    if (seasonalDeferredStartTimer) {
+      clearTimeout(seasonalDeferredStartTimer);
+      seasonalDeferredStartTimer = null;
+    }
+    scheduleDeferredSeasonalStart();
     if (process.argv.includes('--force-main-channel')) {
       console.log("Installer mode detected via argument. Forcing updateChannel to main.");
       mainWindow.webContents.executeJavaScript(`
@@ -1464,7 +1598,9 @@ process.on('SIGINT', () => {
 });
 
 app.on('render-process-gone', (event, webContents, details) => {
-  resetDisplayGamma();
+  if (mainWindow && !mainWindow.isDestroyed() && webContents === mainWindow.webContents) {
+    resetDisplayGamma();
+  }
   const msg = `Renderer process gone! Reason: ${details.reason}, Exit code: ${details.exitCode}`;
   logger.error(msg);
   sendCrashReport(msg);
@@ -1657,24 +1793,26 @@ instanceLockPromise.then(() => {
     console.error('Cleanup error:', e);
   }
 
-  // Self-heal application shortcuts & sync auto-start on startup
-  try {
-    const stableExe = getStableLauncherExePath();
-    if (stableExe && !stableExe.toLowerCase().includes('\\temp\\') && !stableExe.toLowerCase().includes('/temp/')) {
-      updateApplicationShortcuts(stableExe);
-      
-      const isAutoStartConfigured = store.get('autoStart');
-      const isCurrentlyRegistered = app.getLoginItemSettings().openAtLogin || app.getLoginItemSettings({ path: stableExe }).openAtLogin;
-      const shouldAutoStart = isAutoStartConfigured ?? true;
+  // Self-heal application shortcuts & sync auto-start on startup (packaged builds only)
+  if (app.isPackaged && process.env.IH_SKIP_SHORTCUTS !== '1' && !process.argv.includes('--skip-shortcuts')) {
+    try {
+      const stableExe = getStableLauncherExePath();
+      if (!isDevelopmentOrTestExecutable(stableExe)) {
+        updateApplicationShortcuts(stableExe);
+        
+        const isAutoStartConfigured = store.get('autoStart');
+        const isCurrentlyRegistered = app.getLoginItemSettings().openAtLogin || app.getLoginItemSettings({ path: stableExe }).openAtLogin;
+        const shouldAutoStart = isAutoStartConfigured ?? true;
 
-      if (shouldAutoStart) {
-        syncAutoStart(true);
-      } else if (isAutoStartConfigured === false) {
-        syncAutoStart(false);
+        if (shouldAutoStart) {
+          syncAutoStart(true);
+        } else if (isAutoStartConfigured === false) {
+          syncAutoStart(false);
+        }
       }
+    } catch (e) {
+      console.error('Failed to self-heal shortcut or auto-start on startup:', e);
     }
-  } catch (e) {
-    console.error('Failed to self-heal shortcut or auto-start on startup:', e);
   }
 
   
@@ -3574,7 +3712,7 @@ instanceLockPromise.then(() => {
     checkGameRunning: () => isAnySteamGameRunning(resolveEffectiveRustPath()),
     getMainWindow: () => mainWindow
   });
-  seasonalOverlayManager.start();
+  // Deferred until after mainWindow finishes loading to prevent startup GPU contention
 
   handleSecureIpc('seasonal:getSettings', () => {
     return seasonalOverlayManager ? seasonalOverlayManager.getSettings() : null;
@@ -3699,6 +3837,10 @@ instanceLockPromise.then(() => {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  if (seasonalDeferredStartTimer) {
+    clearTimeout(seasonalDeferredStartTimer);
+    seasonalDeferredStartTimer = null;
+  }
   accountManager?.destroy();
   seasonalOverlayManager?.destroy();
   batteryManager?.destroy();
