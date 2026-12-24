@@ -117,6 +117,21 @@ export default function Header() {
               </span>
             </div>
           )}
+          {status === 'restarting' && (
+            <div
+              className="hidden sm:flex items-center gap-2 px-2.5 py-1 bg-slate-100/80 dark:bg-slate-800/50 rounded-full text-xs text-sky-600 dark:text-sky-400 transition-colors cursor-default"
+              title={
+                isDownloading
+                  ? t('header_downloading_update', 'Загрузка обновления: {{percent}}%', { percent: downloadPercent })
+                  : t('status_restarting_tooltip', 'Сервер обновляется и скоро восстановит соединение')
+              }
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${isDownloading ? 'bg-blue-500' : 'bg-sky-500'}`} />
+              <span className="font-medium">
+                {t('status_restarting', 'Перезапуск...')}{isDownloading ? ` (${downloadPercent}%)` : ''}
+              </span>
+            </div>
+          )}
           {status === 'offline' && (
             <div 
               className="hidden sm:flex items-center gap-2 px-2.5 py-1 bg-slate-100/80 dark:bg-slate-800/50 rounded-full text-xs text-slate-400 dark:text-slate-500 transition-colors"

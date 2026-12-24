@@ -876,7 +876,11 @@ export default function Settings() {
                   )}
                 </button>
                 {status !== 'online' && (
-                  <p className="text-xs text-red-500 text-center mt-1">{t('settings_no_connection', 'Нет подключения к серверу')}</p>
+                  <p className={`text-xs text-center mt-1 ${status === 'restarting' ? 'text-sky-600 dark:text-sky-400' : 'text-red-500'}`}>
+                    {status === 'restarting'
+                      ? t('server_restarting_notice', 'Сервер перезапускается, попробуйте через пару минут')
+                      : t('settings_no_connection', 'Нет подключения к серверу')}
+                  </p>
                 )}
               </form>
             )}

@@ -54,9 +54,13 @@ export default function SupportTicketModal({ isOpen, onClose }) {
         
         <div className="p-6">
           {status !== 'online' ? (
-            <div className="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 p-4 rounded-xl flex items-start gap-3">
+            <div className={`${status === 'restarting' ? 'bg-sky-50 dark:bg-sky-900/20 text-sky-600 dark:text-sky-400' : 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400'} p-4 rounded-xl flex items-start gap-3`}>
               <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-              <p className="text-sm font-medium">{t('support_offline', 'You must be connected to the server to send a support ticket.')}</p>
+              <p className="text-sm font-medium">
+                {status === 'restarting'
+                  ? t('server_restarting_notice', 'Сервер перезапускается, попробуйте через пару минут')
+                  : t('support_offline', 'You must be connected to the server to send a support ticket.')}
+              </p>
             </div>
           ) : success ? (
             <div className="bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 p-6 rounded-xl flex flex-col items-center justify-center gap-3 text-center h-48">

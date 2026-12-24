@@ -9,10 +9,13 @@ const electron = window.electronAPI ? window.electronAPI : null;
 const SERVER_ENDPOINTS = import.meta.env.DEV
   ? ['wss://industrial-hub.duckdns.org', 'ws://127.0.0.1:8080']
   : ['wss://industrial-hub.duckdns.org'];
+const DEFAULT_RESTART_TIMEOUT_MS = 10 * 60 * 1000;
+const MIN_RESTART_TIMEOUT_MS = 30 * 1000;
+const MAX_RESTART_TIMEOUT_MS = 30 * 60 * 1000;
 
 export const NetworkProvider = ({ children }) => {
   const { addAdminNotification } = useNotification();
-  const [status, setStatus] = useState('offline'); // connecting, online, offline
+  const [status, setStatus] = useState('offline'); // connecting, online, offline, restarting
   const [hwid, setHwid] = useState(null);
   const [onlineCount, setOnlineCount] = useState(0);
   const [serverVersion, setServerVersion] = useState(null);
@@ -31,6 +34,36 @@ export const NetworkProvider = ({ children }) => {
   const reconnectTimeoutRef = useRef(null);
   const reconnectAttempts = useRef(0);
   const currentEndpointIdxRef = useRef(0);
+  const restartingUntilRef = useRef(0);
+  const restartingTimerRef = useRef(null);
+
+  const isInRestartWindow = useCallback(() => restartingUntilRef.current > Date.now(), []);
+
+  const clearRestartingMode = useCallback(() => {
+    restartingUntilRef.current = 0;
+    if (restartingTimerRef.current) {
+      clearTimeout(restartingTimerRef.current);
+      restartingTimerRef.current = null;
+    }
+  }, []);
+
+  const enterRestartingMode = useCallback((rawTimeoutMs) => {
+    const parsed = Number(rawTimeoutMs);
+    const duration = Number.isFinite(parsed) && parsed > 0
+      ? Math.min(MAX_RESTART_TIMEOUT_MS, Math.max(MIN_RESTART_TIMEOUT_MS, Math.round(parsed)))
+      : DEFAULT_RESTART_TIMEOUT_MS;
+    restartingUntilRef.current = Date.now() + duration;
+    reconnectAttempts.current = 0;
+    if (restartingTimerRef.current) {
+      clearTimeout(restartingTimerRef.current);
+    }
+    setStatus('restarting');
+    restartingTimerRef.current = setTimeout(() => {
+      restartingUntilRef.current = 0;
+      restartingTimerRef.current = null;
+      setStatus((prev) => (prev === 'restarting' ? 'offline' : prev));
+    }, duration);
+  }, []);
 
   useEffect(() => {
     let cleanupIpc = null;
@@ -193,7 +226,9 @@ export const NetworkProvider = ({ children }) => {
       return;
     }
 
-    setStatus('connecting');
+    if (!isInRestartWindow()) {
+      setStatus('connecting');
+    }
     const endpoint = SERVER_ENDPOINTS[currentEndpointIdxRef.current % SERVER_ENDPOINTS.length];
     const ws = new WebSocket(endpoint);
     wsRef.current = ws;
@@ -261,7 +296,12 @@ export const NetworkProvider = ({ children }) => {
               console.error('Failed to persist deviceToken via DPAPI IPC', e);
             });
           }
-          setStatus('online'); // Set online only after auth is complete
+          if (data.serverStatus === 'restarting') {
+            enterRestartingMode(data.restartingTimeoutMs);
+          } else {
+            clearRestartingMode();
+            setStatus('online'); // Set online only after auth is complete
+          }
           if (data.unreadCount !== undefined) setUnreadAdminCount(data.unreadCount);
           addLog("WS auth_success received, triggering check...");
           triggerUpdateCheck();
@@ -269,6 +309,14 @@ export const NetworkProvider = ({ children }) => {
           // Fetch chat history
           if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
             wsRef.current.send(JSON.stringify({ type: 'get_ticket_history' }));
+          }
+        } else if (data.type === 'server_status') {
+          if (data.status === 'restarting') {
+            addLog('Server announced restart, holding restarting status for up to 10m');
+            enterRestartingMode(data.timeoutMs);
+          } else if (data.status === 'online') {
+            clearRestartingMode();
+            setStatus('online');
           }
         } else if (data.type === 'online_count') {
           setOnlineCount(data.count);
@@ -306,29 +354,35 @@ export const NetworkProvider = ({ children }) => {
     };
 
     ws.onclose = () => {
-      setStatus('offline');
+      setStatus(isInRestartWindow() ? 'restarting' : 'offline');
       currentEndpointIdxRef.current++;
       scheduleReconnect();
     };
 
     ws.onerror = () => {
-      setStatus('offline');
+      if (!isInRestartWindow()) setStatus('offline');
       // onClose will handle reconnect
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [triggerUpdateCheck]);
+  }, [triggerUpdateCheck, isInRestartWindow, enterRestartingMode, clearRestartingMode]);
 
   const scheduleReconnect = () => {
     if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
     
-    // Exponential backoff: 1s, 3s, 7s, 15s (max 15s)
-    let delay = 1000;
-    const attempts = reconnectAttempts.current;
-    if (attempts === 1) delay = 3000;
-    else if (attempts === 2) delay = 7000;
-    else if (attempts >= 3) delay = 15000;
-    
-    reconnectAttempts.current++;
+    let delay;
+    if (isInRestartWindow()) {
+      // Poll every 4-7s with jitter while server is restarting; do not increment backoff
+      delay = 4000 + Math.floor(Math.random() * 3000);
+    } else {
+      // Exponential backoff: 1s, 3s, 7s, 15s (max 15s)
+      delay = 1000;
+      const attempts = reconnectAttempts.current;
+      if (attempts === 1) delay = 3000;
+      else if (attempts === 2) delay = 7000;
+      else if (attempts >= 3) delay = 15000;
+      
+      reconnectAttempts.current++;
+    }
     
     reconnectTimeoutRef.current = setTimeout(() => {
       connect();
@@ -354,6 +408,7 @@ export const NetworkProvider = ({ children }) => {
     return () => {
       clearInterval(interval);
       clearInterval(updateInterval);
+      clearRestartingMode();
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (wsRef.current) {
         wsRef.current.onclose = null;
@@ -399,7 +454,11 @@ export const NetworkProvider = ({ children }) => {
   const createTicket = useCallback((message, logs = "", image_data = null) => {
     return new Promise(async (resolve, reject) => {
       if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
-        return reject(new Error("Сервер оффлайн. Проверьте подключение к интернету."));
+        return reject(new Error(
+          isInRestartWindow()
+            ? "Сервер перезапускается, попробуйте через пару минут."
+            : "Сервер оффлайн. Проверьте подключение к интернету."
+        ));
       }
 
       let currentHwid = null;
@@ -431,7 +490,7 @@ export const NetworkProvider = ({ children }) => {
         reject(new Error("Превышено время ожидания ответа сервера"));
       }, 10000);
     });
-  }, [getHwid]);
+  }, [getHwid, isInRestartWindow]);
 
   const getTicketHistory = useCallback(() => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
