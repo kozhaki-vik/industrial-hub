@@ -1,8 +1,11 @@
 import React, { useContext, useEffect, useState, useMemo, useCallback } from 'react';
+import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { ClanManagerContext } from '../ClanManagerContext';
 import {
-  Check, X, Slash, Shield, Lock, Search, AlertTriangle, RotateCcw, Hash, ShieldAlert
+  Check, X, Slash, Shield, Lock, Search, AlertTriangle, RotateCcw, Hash, ShieldAlert,
+  GripVertical, Loader2
 } from 'lucide-react';
+import { formatRoleColor } from './roles/RoleHierarchyView';
 
 const ADMIN_BIT = 1n << 3n;
 
@@ -249,11 +252,13 @@ const RolePermissionRow = React.memo(function RolePermissionRow({
 });
 
 export default function PermissionsTab({ initialMode = 'channels', hideModeSwitcher = false }) {
-  const { config, discordInfo, fetchDiscordInfo, sendProxyAction, t } = useContext(ClanManagerContext);
+  const { config, discordInfo, fetchDiscordInfo, sendProxyAction, isReadOnly, t } = useContext(ClanManagerContext);
   const [mode, setMode] = useState(initialMode);
   const [selectedRole, setSelectedRole] = useState(null);
   const [selectedChannel, setSelectedChannel] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [reorderingRoles, setReorderingRoles] = useState(false);
+  const [optimisticRoleOrder, setOptimisticRoleOrder] = useState(null);
   const [showAllRoles, setShowAllRoles] = useState(false);
   const [permSearch, setPermSearch] = useState('');
   const [roleError, setRoleError] = useState(null);
@@ -299,6 +304,71 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
   const displayedRoleEditorRoles = useMemo(() => {
     return showAllRoles ? allServerRoles : availableRoles;
   }, [showAllRoles, allServerRoles, availableRoles]);
+
+  const lockedEditorRoles = useMemo(() => {
+    return displayedRoleEditorRoles.filter(r => r.editable === false);
+  }, [displayedRoleEditorRoles]);
+
+  const baseEditableEditorRoles = useMemo(() => {
+    return displayedRoleEditorRoles.filter(r => r.editable !== false);
+  }, [displayedRoleEditorRoles]);
+
+  useEffect(() => {
+    if (!reorderingRoles && optimisticRoleOrder) {
+      setOptimisticRoleOrder(null);
+    }
+  }, [roles, reorderingRoles, optimisticRoleOrder]);
+
+  const editableEditorRoles = useMemo(() => {
+    if (!optimisticRoleOrder || optimisticRoleOrder.length === 0) return baseEditableEditorRoles;
+    const byId = new Map(baseEditableEditorRoles.map(r => [r.id, r]));
+    const ordered = [];
+    const seen = new Set();
+    for (const id of optimisticRoleOrder) {
+      const item = byId.get(id);
+      if (item) {
+        ordered.push(item);
+        seen.add(id);
+      }
+    }
+    for (const r of baseEditableEditorRoles) {
+      if (!seen.has(r.id)) ordered.push(r);
+    }
+    return ordered;
+  }, [baseEditableEditorRoles, optimisticRoleOrder]);
+
+  const handleRoleListDragEnd = useCallback(async (result) => {
+    if (!result.destination || isReadOnly || reorderingRoles) return;
+    const fromIdx = result.source.index;
+    const toIdx = result.destination.index;
+    if (fromIdx === toIdx) return;
+
+    const next = Array.from(editableEditorRoles);
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    const orderedRoleIds = next.map(r => r.id);
+
+    setOptimisticRoleOrder(orderedRoleIds);
+    setReorderingRoles(true);
+    setRoleError(null);
+    try {
+      const res = await sendProxyAction('reorder_roles', { orderedRoleIds });
+      if (res?.success) {
+        if (typeof fetchDiscordInfo === 'function') {
+          await fetchDiscordInfo();
+        }
+        setOptimisticRoleOrder(null);
+      } else {
+        setOptimisticRoleOrder(null);
+        setRoleError(res?.error || t('clan_role_hier_err', 'Не удалось изменить порядок ролей в Discord.'));
+      }
+    } catch (err) {
+      setOptimisticRoleOrder(null);
+      setRoleError(err?.message || t('clan_role_hier_err', 'Ошибка при обновлении порядка ролей.'));
+    } finally {
+      setReorderingRoles(false);
+    }
+  }, [editableEditorRoles, isReadOnly, reorderingRoles, sendProxyAction, fetchDiscordInfo, t]);
 
   // Select first role by default
   useEffect(() => {
@@ -518,9 +588,10 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
           {/* Left Column: Role List */}
           <div className="w-full lg:w-1/3 space-y-4">
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-5">
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                  {t('clan_perms_select_role', 'Выберите роль')} ({displayedRoleEditorRoles.length})
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                  <span>{t('clan_perms_select_role', 'Выберите роль')} ({displayedRoleEditorRoles.length})</span>
+                  {reorderingRoles && <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-500" />}
                 </h4>
                 <label className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 cursor-pointer select-none">
                   <input
@@ -532,52 +603,136 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
                   <span>{t('clan_perms_all_roles', 'Все роли')}</span>
                 </label>
               </div>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 mb-3">
+                {t('clan_roles_drag_hint', 'Перетаскивайте роли для смены высоты в Discord')}
+              </p>
 
               <div className="space-y-1.5 max-h-[600px] overflow-y-auto pr-1 custom-scrollbar">
-                {displayedRoleEditorRoles.map(r => {
-                  let isAdmin = false;
-                  try {
-                    isAdmin = (BigInt(r.permissions || '0') & ADMIN_BIT) !== 0n;
-                  } catch {}
-                  const isUneditable = r.editable === false;
-
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => setSelectedRole(r.id)}
-                      className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm transition-colors flex items-center justify-between gap-2 cursor-pointer ${
-                        selectedRole === r.id
-                          ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 font-medium'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
-                          style={{ backgroundColor: r.color ? `#${r.color.toString(16).padStart(6, '0')}` : '#999' }}
-                        />
-                        <span className="truncate">{r.name}</span>
-                      </span>
-
-                      <span className="flex items-center gap-1.5 shrink-0">
-                        {isAdmin && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/60">
-                            {t('clan_perms_admin_badge', 'Админ')}
+                {lockedEditorRoles.length > 0 && (
+                  <div className="space-y-1 pb-2 mb-2 border-b border-slate-200/70 dark:border-slate-800">
+                    <div className="px-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                      <Lock className="w-3 h-3" />
+                      <span>{t('clan_role_hier_locked_title', 'Выше роли бота')}</span>
+                    </div>
+                    {lockedEditorRoles.map(r => {
+                      let isAdmin = false;
+                      try {
+                        isAdmin = (BigInt(r.permissions || '0') & ADMIN_BIT) !== 0n;
+                      } catch {}
+                      return (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => setSelectedRole(r.id)}
+                          className={`w-full text-left px-3 py-2 rounded-xl text-sm transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                            selectedRole === r.id
+                              ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 font-medium'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15"
+                              style={{ backgroundColor: formatRoleColor(r.color) }}
+                            />
+                            <span className="truncate">{r.name}</span>
                           </span>
-                        )}
-                        {isUneditable && (
-                          <span
-                            title={t('clan_perms_role_uneditable_tooltip', 'Роль бота ниже этой роли в иерархии Discord — редактирование недоступно')}
-                            className="text-amber-500 dark:text-amber-400"
-                          >
-                            <Lock className="w-3.5 h-3.5" />
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            {isAdmin && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/60">
+                                {t('clan_perms_admin_badge', 'Админ')}
+                              </span>
+                            )}
+                            <span
+                              title={t('clan_perms_role_uneditable_tooltip', 'Роль бота ниже этой роли в иерархии Discord — редактирование недоступно')}
+                              className="text-amber-500 dark:text-amber-400"
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                            </span>
                           </span>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {editableEditorRoles.length > 0 && (
+                  <DragDropContext onDragEnd={handleRoleListDragEnd}>
+                    <Droppable droppableId="role-perms-hierarchy">
+                      {(provided) => (
+                        <div
+                          ref={provided.innerRef}
+                          {...provided.droppableProps}
+                          className="space-y-1.5"
+                        >
+                          {editableEditorRoles.map((r, idx) => {
+                            let isAdmin = false;
+                            try {
+                              isAdmin = (BigInt(r.permissions || '0') & ADMIN_BIT) !== 0n;
+                            } catch {}
+                            const dragDisabled = isReadOnly || reorderingRoles;
+
+                            return (
+                              <Draggable
+                                key={r.id}
+                                draggableId={String(r.id)}
+                                index={idx}
+                                isDragDisabled={dragDisabled}
+                              >
+                                {(dragProvided, snapshot) => (
+                                  <div
+                                    ref={dragProvided.innerRef}
+                                    {...dragProvided.draggableProps}
+                                    style={dragProvided.draggableProps.style}
+                                    onClick={() => setSelectedRole(r.id)}
+                                    className={`w-full px-2.5 py-2 rounded-xl text-sm transition-colors flex items-center justify-between gap-2 cursor-pointer border ${
+                                      snapshot.isDragging
+                                        ? 'bg-blue-50 dark:bg-slate-800 border-blue-500 shadow-lg z-50 text-blue-700 dark:text-blue-300 font-medium'
+                                        : selectedRole === r.id
+                                          ? 'bg-blue-50 dark:bg-blue-500/10 border-blue-500/30 text-blue-700 dark:text-blue-400 font-medium'
+                                          : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'
+                                    }`}
+                                  >
+                                    <span className="flex items-center gap-2 min-w-0">
+                                      <span
+                                        {...dragProvided.dragHandleProps}
+                                        onClick={(e) => e.stopPropagation()}
+                                        className={`p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 shrink-0 ${
+                                          dragDisabled ? 'opacity-40 cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'
+                                        }`}
+                                        title={t('clan_roles_drag_handle_tip', 'Потяните, чтобы изменить высоту роли')}
+                                      >
+                                        <GripVertical className="w-3.5 h-3.5" />
+                                      </span>
+                                      <span
+                                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15"
+                                        style={{ backgroundColor: formatRoleColor(r.color) }}
+                                      />
+                                      <span className="truncate">{r.name}</span>
+                                    </span>
+
+                                    <span className="flex items-center gap-1.5 shrink-0">
+                                      {isAdmin && (
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-800/60">
+                                          {t('clan_perms_admin_badge', 'Админ')}
+                                        </span>
+                                      )}
+                                      <span className="text-[10px] font-mono text-slate-400">
+                                        #{r.position}
+                                      </span>
+                                    </span>
+                                  </div>
+                                )}
+                              </Draggable>
+                            );
+                          })}
+                          {provided.placeholder}
+                        </div>
+                      )}
+                    </Droppable>
+                  </DragDropContext>
+                )}
+
                 {displayedRoleEditorRoles.length === 0 && (
                   <div className="text-sm text-slate-500 text-center py-6">
                     {showAllRoles
@@ -612,12 +767,8 @@ export default function PermissionsTab({ initialMode = 'channels', hideModeSwitc
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/10"
-                        style={{
-                          backgroundColor: selectedRoleObj.color
-                            ? `#${selectedRoleObj.color.toString(16).padStart(6, '0')}`
-                            : '#999',
-                        }}
+                        className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/15"
+                        style={{ backgroundColor: formatRoleColor(selectedRoleObj.color) }}
                       />
                       <h4 className="text-lg font-semibold text-slate-800 dark:text-white truncate">
                         {selectedRoleObj.name}

@@ -752,6 +752,15 @@ export function createBotSearchIndex(t) {
       title: t('sidx_fast_join_title', 'Панель быстрого вступления (таймер, лимит, отзыв)'),
       desc: t('sidx_fast_join_desc', 'Срок действия, лимит срабатываний и кнопка отзыва для панели быстрого вступления в закрытом канале'),
       keywords: ['быстрое вступление', 'панель', 'таймер', 'срок', 'лимит', 'отозвать', 'отзыв', 'fast join', 'revoke', 'limit', 'timer']
+    },
+    {
+      id: 'role_hierarchy_module',
+      tabId: 'roles',
+      tabName: t('clan_tab_roles', 'Роли'),
+      tabIcon: Users,
+      title: t('sidx_role_hier_title', 'Иерархия и высота ролей Discord'),
+      desc: t('sidx_role_hier_desc', 'Перетаскивание ролей (drag-and-drop) для настройки их очередности и приоритета в Discord'),
+      keywords: ['иерархия', 'высота', 'порядок', 'перетащить', 'очередность', 'позиция', 'роли', 'hierarchy', 'order', 'position', 'drag']
     }
   ];
 }

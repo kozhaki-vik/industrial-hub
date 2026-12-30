@@ -459,7 +459,12 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
           }
         } else if (data.type === 'clan_proxy_res' && (data.reqId === 'get_discord_info' || (typeof data.reqId === 'string' && data.reqId.startsWith('get_discord_info_')))) {
           if (!data.error && data.data && data.data.success) {
-            setDiscordInfo({ roles: data.data.roles, channels: data.data.channels });
+            setDiscordInfo({
+              roles: data.data.roles,
+              channels: data.data.channels,
+              botHighestRolePosition: data.data.botHighestRolePosition ?? null,
+              botHighestRoleName: data.data.botHighestRoleName ?? null
+            });
           }
         } else if (data.type === 'clan_proxy_res' && data.reqId === 'get_active_votes') {
           if (!data.error && data.data && data.data.success) {
@@ -524,7 +529,7 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
           }
         } else if (data.type === 'clan_proxy_res' && (data.reqId === 'rename_discord_role' || data.reqId === 'delete_discord_role')) {
           if (!data.error && data.data && data.data.success && data.data.roles) {
-            setDiscordInfo(prev => ({ roles: data.data.roles, channels: prev?.channels || [] }));
+            setDiscordInfo(prev => ({ ...(prev || {}), roles: data.data.roles, channels: prev?.channels || [] }));
           }
         } else if (data.type === 'clan_proxy_res' && data.reqId && (data.reqId === 'create_single_role' || data.reqId.startsWith('create_single_role_'))) {
           if (createRoleTimeoutRef.current) {
@@ -534,7 +539,7 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
           setCreatingRoleKey(null);
           if (!data.error && data.data && data.data.success) {
             if (data.data.roles) {
-              setDiscordInfo(prev => ({ roles: data.data.roles, channels: prev?.channels || [] }));
+              setDiscordInfo(prev => ({ ...(prev || {}), roles: data.data.roles, channels: prev?.channels || [] }));
             }
             if (data.data.config) {
               setConfig(sanitizeClanConfig(data.data.config));

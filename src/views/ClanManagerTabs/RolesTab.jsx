@@ -2,10 +2,11 @@ import React, { useContext, useMemo, useState, lazy, Suspense } from 'react';
 import { ClanManagerContext } from '../ClanManagerContext';
 import StaticTabFallback from '../clanManager/components/StaticTabFallback';
 import {
-  Users, RotateCcw, RefreshCw, ArrowUp, Plus, Check, Trash2, Shield, Hash
+  Users, RotateCcw, RefreshCw, ArrowUp, Plus, Check, Trash2, Shield, Hash, ArrowUpDown
 } from 'lucide-react';
 
 const PermissionsTab = lazy(() => import('./PermissionsTab'));
+const RoleHierarchyView = lazy(() => import('./roles/RoleHierarchyView'));
 
 // Memoized Standard Role Row
 const StandardRoleRow = React.memo(function StandardRoleRow({
@@ -292,6 +293,18 @@ export default function RolesTab() {
           </button>
           <button
             type="button"
+            onClick={() => setActiveSubTab('hierarchy')}
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              activeSubTab === 'hierarchy'
+                ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <ArrowUpDown className="w-3.5 h-3.5" />
+            <span>{t('clan_roles_subtab_hierarchy', 'Иерархия (высота)')}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveSubTab('role_perms')}
             className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               activeSubTab === 'role_perms'
@@ -317,7 +330,11 @@ export default function RolesTab() {
         </div>
       </div>
 
-      {activeSubTab === 'role_perms' ? (
+      {activeSubTab === 'hierarchy' ? (
+        <Suspense fallback={<StaticTabFallback />}>
+          <RoleHierarchyView />
+        </Suspense>
+      ) : activeSubTab === 'role_perms' ? (
         <Suspense fallback={<StaticTabFallback />}>
           <PermissionsTab initialMode="roles" hideModeSwitcher={true} />
         </Suspense>
