@@ -149,19 +149,35 @@ export default function RustStatsTab() {
   const suggestBackdropHandlers = useBackdropClose(() => setSuggestOpen(false));
 
   const rustStatsCfg = useMemo(() => {
-    const defaults = { defaultProvider: 'reddit', defaultServerId: null, panelChannelId: null, panelMessageId: null };
+    const defaults = {
+      defaultProvider: 'reddit',
+      defaultServerId: null,
+      defaultServerName: null,
+      defaultWipeId: 'active',
+      defaultWipeLabel: null,
+      panelChannelId: null,
+      panelMessageId: null
+    };
     if (!config?.rustStatsConfigJson) return defaults;
     try {
       const parsed = typeof config.rustStatsConfigJson === 'string'
         ? JSON.parse(config.rustStatsConfigJson)
         : config.rustStatsConfigJson;
-      return parsed && typeof parsed === 'object' ? { ...defaults, ...parsed } : defaults;
+      if (!parsed || typeof parsed !== 'object') return defaults;
+      return {
+        ...defaults,
+        ...parsed,
+        defaultWipeId: parsed.defaultWipeId || 'active'
+      };
     } catch {
       return defaults;
     }
   }, [config?.rustStatsConfigJson]);
 
-  const isCurrentDefault = rustStatsCfg.defaultProvider === providerId && (rustStatsCfg.defaultServerId || '') === (serverId || '');
+  const isCurrentDefault =
+    rustStatsCfg.defaultProvider === providerId &&
+    (rustStatsCfg.defaultServerId || '') === (serverId || '') &&
+    (rustStatsCfg.defaultWipeId || 'active') === (wipeId || 'active');
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -227,8 +243,9 @@ export default function RustStatsTab() {
         if (cancelled) return;
         const defProvider = cat?.config?.defaultProvider || 'reddit';
         const defServer = cat?.config?.defaultServerId || null;
+        const defWipe = cat?.config?.defaultWipeId || 'active';
         setProviderId(defProvider);
-        await fetchReport({ nextProviderId: defProvider, nextServerId: defServer });
+        await fetchReport({ nextProviderId: defProvider, nextServerId: defServer, nextWipeId: defWipe });
       } catch (err) {
         if (!cancelled) {
           setError(err?.message || t('rust_stats_load_error', 'Не удалось загрузить статистику Rust'));
@@ -241,21 +258,41 @@ export default function RustStatsTab() {
     };
   }, [fetchCatalog, fetchReport, t]);
 
+  const getCurrentSelectionMeta = useCallback(() => {
+    const srvList = Array.isArray(report?.servers) ? report.servers : [];
+    const srvObj = srvList.find(s => s.id === serverId) || report?.selectedServer || null;
+    const srvName = srvObj
+      ? (srvObj.region ? `[${srvObj.region}] ${srvObj.name}` : srvObj.name)
+      : null;
+
+    const wipeList = Array.isArray(report?.wipes) ? report.wipes : [];
+    const effectiveWipeId = wipeId || 'active';
+    const wipeObj = wipeList.find(w => w.id === effectiveWipeId) || report?.selectedWipe || null;
+    const wipeLabel = (effectiveWipeId !== 'active' && wipeObj && !wipeObj.isAutoActive)
+      ? wipeObj.label
+      : null;
+
+    return {
+      defaultProvider: providerId || 'reddit',
+      defaultServerId: serverId || null,
+      defaultServerName: srvName,
+      defaultWipeId: effectiveWipeId,
+      defaultWipeLabel: wipeLabel
+    };
+  }, [report?.servers, report?.selectedServer, report?.wipes, report?.selectedWipe, providerId, serverId, wipeId]);
+
   const handlePublishPanel = useCallback(async (targetChannelId) => {
     const res = await sendProxyAction('publish_or_move_panel', {
       panelType: 'rust_stats',
       targetChannelId,
-      options: {
-        defaultProvider: providerId || 'reddit',
-        defaultServerId: serverId || null
-      }
+      options: getCurrentSelectionMeta()
     });
     if (res?.success) {
       if (res.config && typeof setConfig === 'function') setConfig(res.config);
       return { success: true };
     }
     return { success: false, error: res?.error };
-  }, [sendProxyAction, providerId, serverId, setConfig]);
+  }, [sendProxyAction, getCurrentSelectionMeta, setConfig]);
 
   const handleSyncPanel = useCallback(async () => {
     await sendProxyAction('sync_panel', { panelType: 'rust_stats' });
@@ -273,20 +310,17 @@ export default function RustStatsTab() {
     setSavingDefault(true);
     setNoticeBanner(null);
     try {
-      const res = await sendProxyAction('save_rust_stats_defaults', {
-        defaultProvider: providerId,
-        defaultServerId: serverId || null
-      });
+      const res = await sendProxyAction('save_rust_stats_defaults', getCurrentSelectionMeta());
       if (res?.success) {
         if (res.config && typeof setConfig === 'function') setConfig(res.config);
         setNoticeBanner({
           type: 'success',
-          text: t('rust_stats_default_saved', 'Выбранный сервер сохранён как основной для панели и команд в Discord.')
+          text: t('rust_stats_default_saved', 'Выбранные сеть, сервер и вайп сохранены как основные для панели и команд в Discord.')
         });
       } else {
         setNoticeBanner({
           type: 'error',
-          text: res?.error || t('rust_stats_default_save_err', 'Не удалось сохранить сервер по умолчанию.')
+          text: res?.error || t('rust_stats_default_save_err', 'Не удалось сохранить настройки по умолчанию.')
         });
       }
     } catch (err) {
@@ -658,8 +692,8 @@ export default function RustStatsTab() {
                 const next = e.target.value;
                 setProviderId(next);
                 setServerId('');
-                setWipeId('');
-                fetchReport({ nextProviderId: next });
+                setWipeId('active');
+                fetchReport({ nextProviderId: next, nextWipeId: 'active' });
               }}
               className="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40 cursor-pointer"
             >
@@ -682,8 +716,8 @@ export default function RustStatsTab() {
               onChange={(e) => {
                 const next = e.target.value;
                 setServerId(next);
-                setWipeId('');
-                fetchReport({ nextProviderId: providerId, nextServerId: next });
+                setWipeId('active');
+                fetchReport({ nextProviderId: providerId, nextServerId: next, nextWipeId: 'active' });
               }}
               className="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40 cursor-pointer disabled:opacity-50"
             >
