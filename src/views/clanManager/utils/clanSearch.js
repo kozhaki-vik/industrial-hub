@@ -732,8 +732,8 @@ export function createBotSearchIndex(t) {
       tabName: t('clan_tab_stream_alerts', 'Стримы и видео'),
       tabIcon: Radio,
       title: t('sidx_stream_alerts_title', 'Уведомления о стримах и видео'),
-      desc: t('sidx_stream_alerts_desc', 'Автоматические анонсы YouTube, Twitch, Kick, TikTok, Trovo и RSS с @here и кнопками перехода'),
-      keywords: ['стрим', 'стримы', 'видео', 'youtube', 'ютуб', 'shorts', 'twitch', 'твич', 'kick', 'кик', 'tiktok', 'тикток', 'trovo', 'rss', 'оповещения', 'уведомления', 'here', 'stream', 'alerts']
+      desc: t('sidx_stream_alerts_desc', 'Автоматические анонсы YouTube, Twitch, Kick, TikTok и RSS с @here и кнопками перехода'),
+      keywords: ['стрим', 'стримы', 'видео', 'youtube', 'ютуб', 'shorts', 'twitch', 'твич', 'kick', 'кик', 'tiktok', 'тикток', 'rss', 'оповещения', 'уведомления', 'here', 'stream', 'alerts']
     }
   ];
 }

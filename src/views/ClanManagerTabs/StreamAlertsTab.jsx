@@ -16,11 +16,10 @@ const PLATFORM_META = {
   TWITCH: { label: 'Twitch', color: '#9146FF', badgeBg: 'bg-purple-500/15 text-purple-400 border-purple-500/30', placeholder: 'https://twitch.tv/username или login' },
   KICK: { label: 'Kick', color: '#53FC18', badgeBg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30', placeholder: 'https://kick.com/slug или slug' },
   TIKTOK: { label: 'TikTok', color: '#FE2C55', badgeBg: 'bg-rose-500/15 text-rose-400 border-rose-500/30', placeholder: 'URL RSS-бриджа (RSSHub / RSS.app)' },
-  TROVO: { label: 'Trovo', color: '#19D66B', badgeBg: 'bg-green-500/15 text-green-400 border-green-500/30', placeholder: 'https://trovo.live/s/username' },
   RSS: { label: 'RSS / Atom', color: '#F97316', badgeBg: 'bg-orange-500/15 text-orange-400 border-orange-500/30', placeholder: 'https://example.com/feed.xml' }
 };
 
-const PLATFORM_ORDER = ['YOUTUBE', 'TWITCH', 'KICK', 'TIKTOK', 'TROVO', 'RSS'];
+const PLATFORM_ORDER = ['YOUTUBE', 'TWITCH', 'KICK', 'TIKTOK', 'RSS'];
 const TEMPLATE_VARS = ['{author}', '{title}', '{url}', '{game}', '{mention}'];
 
 function createEmptyDraft() {
@@ -142,7 +141,7 @@ export default function StreamAlertsTab() {
       gameFilter: sub.gameFilter || '',
       cooldownMinutes: Number(sub.cooldownMinutes) || 15
     });
-    setPreviewKind(['TWITCH', 'KICK', 'TROVO'].includes(sub.platform) ? 'STREAM' : 'VIDEO');
+    setPreviewKind(['TWITCH', 'KICK'].includes(sub.platform) ? 'STREAM' : 'VIDEO');
     setShowForm(true);
   };
 
@@ -253,7 +252,7 @@ export default function StreamAlertsTab() {
 
   const activePlatformStatus = platformStatuses[draft.platform];
   const activePlatformMeta = PLATFORM_META[draft.platform] || PLATFORM_META.YOUTUBE;
-  const isStreamOnly = ['TWITCH', 'KICK', 'TROVO'].includes(draft.platform);
+  const isStreamOnly = ['TWITCH', 'KICK'].includes(draft.platform);
   const isVideoOnly = ['TIKTOK', 'RSS'].includes(draft.platform);
 
   // Build live Discord preview data
@@ -270,9 +269,7 @@ export default function StreamAlertsTab() {
         ? 'https://twitch.tv/streamer'
         : draft.platform === 'KICK'
           ? 'https://kick.com/streamer'
-          : draft.platform === 'TROVO'
-            ? 'https://trovo.live/s/streamer'
-            : 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+          : 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
     const sampleTitle = isStream
       ? `${author} — Вайп-день на официальном сервере Rust!`
       : `Топ 5 фишек в новом обновлении Rust!`;
@@ -439,7 +436,7 @@ export default function StreamAlertsTab() {
                 <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   {t('sa_platform', 'Платформа')}
                 </label>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                   {PLATFORM_ORDER.map((key) => {
                     const meta = PLATFORM_META[key];
                     const active = draft.platform === key;
@@ -451,10 +448,10 @@ export default function StreamAlertsTab() {
                           setDraft(prev => ({
                             ...prev,
                             platform: key,
-                            notifyVideos: ['TWITCH', 'KICK', 'TROVO'].includes(key) ? false : prev.notifyVideos || true,
+                            notifyVideos: ['TWITCH', 'KICK'].includes(key) ? false : prev.notifyVideos || true,
                             notifyStreams: ['TIKTOK', 'RSS'].includes(key) ? false : prev.notifyStreams || true
                           }));
-                          setPreviewKind(['TWITCH', 'KICK', 'TROVO'].includes(key) ? 'STREAM' : 'VIDEO');
+                          setPreviewKind(['TWITCH', 'KICK'].includes(key) ? 'STREAM' : 'VIDEO');
                         }}
                         className={`flex flex-col items-center justify-center gap-1 py-2 px-1.5 rounded-xl border text-[11px] font-semibold transition-colors cursor-pointer ${
                           active
@@ -735,7 +732,7 @@ export default function StreamAlertsTab() {
                   {t('sa_empty_title', 'Подписок пока нет')}
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                  {t('sa_empty_desc', 'Добавьте YouTube-канал, Twitch/Kick/Trovo стримера или RSS-фид, чтобы бот присылал уведомления с @here и кнопками перехода.')}
+                  {t('sa_empty_desc', 'Добавьте YouTube-канал, Twitch/Kick стримера или RSS-фид, чтобы бот присылал уведомления с @here и кнопками перехода.')}
                 </p>
               </div>
             ) : (
