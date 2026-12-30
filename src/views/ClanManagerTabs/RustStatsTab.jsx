@@ -47,7 +47,7 @@ function availabilityLabel(availability, t) {
   return t('rust_stats_avail_ready', 'открыто');
 }
 
-function getCategoryColumns(category, t) {
+function getCategoryColumns(category, t, providerId = 'reddit') {
   if (category === 'pvp') {
     return [
       { key: 'kills', label: t('rust_stats_col_kills', 'Киллы'), fmt: formatNumber, accent: 'text-emerald-600 dark:text-emerald-400' },
@@ -58,12 +58,30 @@ function getCategoryColumns(category, t) {
     ];
   }
   if (category === 'raids') {
+    if (providerId === 'pixelrust') {
+      return [
+        { key: 'raidTC', label: t('rust_stats_col_raid_tc', 'Шкафы'), fmt: formatNumber, accent: 'text-orange-600 dark:text-orange-400' },
+        { key: 'raidDoors', label: t('rust_stats_col_raid_doors', 'Двери'), fmt: formatNumber, accent: 'text-rose-600 dark:text-rose-400' },
+        { key: 'raidWalls', label: t('rust_stats_col_raid_walls', 'Стены'), fmt: formatNumber },
+        { key: 'raidLoot', label: t('rust_stats_col_raid_loot', 'Рейд-лут'), fmt: formatNumber },
+        { key: 'playtimeSec', label: t('rust_stats_col_time', 'Время'), fmt: formatPlaytime }
+      ];
+    }
     return [
       { key: 'rockets', label: t('rust_stats_col_rockets', 'Ракеты'), fmt: formatNumber, accent: 'text-orange-600 dark:text-orange-400' },
       { key: 'c4', label: 'C4', fmt: formatNumber, accent: 'text-rose-600 dark:text-rose-400' },
       { key: 'satchels', label: t('rust_stats_col_satchels', 'Сатчели'), fmt: formatNumber },
       { key: 'hackableCrates', label: t('rust_stats_col_crates', 'Крейты'), fmt: formatNumber },
       { key: 'playtimeSec', label: t('rust_stats_col_time', 'Время'), fmt: formatPlaytime }
+    ];
+  }
+  if (providerId === 'pixelrust') {
+    return [
+      { key: 'sulfur', label: t('rust_stats_col_sulfur', 'Сера'), fmt: formatNumber, accent: 'text-amber-600 dark:text-amber-400' },
+      { key: 'metal', label: t('rust_stats_col_metal', 'Металл'), fmt: formatNumber },
+      { key: 'stone', label: t('rust_stats_col_stone', 'Камень'), fmt: formatNumber },
+      { key: 'hqm', label: t('rust_stats_col_hqm', 'МВК'), fmt: formatNumber, accent: 'text-cyan-600 dark:text-cyan-400' },
+      { key: 'influence', label: t('rust_stats_col_influence', 'Влияние'), fmt: formatNumber, accent: 'text-violet-600 dark:text-violet-400' }
     ];
   }
   return [
@@ -75,9 +93,9 @@ function getCategoryColumns(category, t) {
   ];
 }
 
-function defaultSortKey(category) {
+function defaultSortKey(category, providerId = 'reddit') {
   if (category === 'pvp') return 'kills';
-  if (category === 'raids') return 'rockets';
+  if (category === 'raids') return providerId === 'pixelrust' ? 'raidTC' : 'rockets';
   return 'sulfur';
 }
 
@@ -358,9 +376,11 @@ export default function RustStatsTab() {
     }
   };
 
+  const activeProviderId = report?.provider?.id || providerId;
+
   const handleCategoryChange = (nextCat) => {
     setCategory(nextCat);
-    setSortKey(defaultSortKey(nextCat));
+    setSortKey(defaultSortKey(nextCat, activeProviderId));
     setSortOrder('desc');
   };
 
@@ -417,7 +437,14 @@ export default function RustStatsTab() {
     }
   };
 
-  const columns = useMemo(() => getCategoryColumns(category, t), [category, t]);
+  const columns = useMemo(() => getCategoryColumns(category, t, activeProviderId), [category, t, activeProviderId]);
+
+  useEffect(() => {
+    if (sortKey !== 'displayName' && !columns.some(c => c.key === sortKey)) {
+      setSortKey(defaultSortKey(category, activeProviderId));
+      setSortOrder('desc');
+    }
+  }, [columns, sortKey, category, activeProviderId]);
   const totals = report?.totals || {};
   const servers = Array.isArray(report?.servers) ? report.servers : [];
   const wipes = Array.isArray(report?.wipes) ? report.wipes : [];
