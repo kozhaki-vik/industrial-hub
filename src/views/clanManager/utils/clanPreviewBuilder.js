@@ -1,4 +1,5 @@
 import { DEFAULT_ADS_BANNER } from '../../../utils/urlHelper';
+import { computeNextMskTimestamp } from '../../../utils/mskTime';
 
 export function buildLivePreviewData({
   activeTab,
@@ -158,7 +159,10 @@ export function buildLivePreviewData({
     const isAnon = activeTpl.isAnonymous === true;
     const descParts = [];
     if (activeTpl.description) descParts.push(`${activeTpl.description}\n`);
-    if (activeTpl.day || activeTpl.time) {
+    const wipeTs = computeNextMskTimestamp(activeTpl.day, activeTpl.time);
+    if (wipeTs) {
+      descParts.push(`**Вайп в** <t:${wipeTs}:t>, <t:${wipeTs}:R>`);
+    } else if (activeTpl.day || activeTpl.time) {
       const dt = [activeTpl.day, activeTpl.time].filter(Boolean).join(' ');
       if (dt) descParts.push(`**Время:** ${dt}`);
     }
@@ -180,10 +184,10 @@ export function buildLivePreviewData({
           { name: t('clan_poll_opt_tomorrow', '🟠 Завтра'), value: '1 голос', inline: true },
           { name: t('clan_poll_opt_absent', '🔴 Не буду'), value: '3 голоса', inline: true }
         ] : [
-          { name: t('clan_poll_opt_on_time', '🟢 Буду вовремя'), value: '6 голосов\n@Alex @Steve @Edgar @Tim @John @Mark', inline: true },
-          { name: t('clan_poll_opt_late', '🟡 Опоздаю'), value: '2 голоса\n@Leo @Paul', inline: true },
-          { name: t('clan_poll_opt_tomorrow', '🟠 Завтра'), value: '1 голос\n@Luke', inline: true },
-          { name: t('clan_poll_opt_absent', '🔴 Не буду'), value: '3 голоса\n@Dave @Carl @Bob', inline: true }
+          { name: `${t('clan_poll_opt_on_time', '🟢 Буду вовремя')} (6)`, value: '@Alex\n@Steve\n@Edgar\n@Tim\n@John\n@Mark', inline: true },
+          { name: `${t('clan_poll_opt_late', '🟡 Опоздаю')} (2)`, value: '@Leo\n@Paul', inline: true },
+          { name: `${t('clan_poll_opt_tomorrow', '🟠 Завтра')} (1)`, value: '@Luke', inline: true },
+          { name: `${t('clan_poll_opt_absent', '🔴 Не буду')} (3)`, value: '@Dave\n@Carl\n@Bob', inline: true }
         ]
       },
       buttons: [

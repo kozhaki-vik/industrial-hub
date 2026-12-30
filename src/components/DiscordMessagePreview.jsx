@@ -3,18 +3,33 @@ import { ExternalLink, Hash, X, AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { normalizeImageUrl } from '../utils/urlHelper';
 import { resolveDiscordEmoji } from '../utils/discordEmojis';
+import { formatDiscordTimestamp } from '../utils/mskTime';
+
+function openExternalSafe(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+    const safeUrl = parsed.toString();
+    if (window.electronAPI?.shell?.openExternal) {
+      window.electronAPI.shell.openExternal(safeUrl);
+    } else {
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+    }
+  } catch {}
+}
 
 /**
  * Parses basic Discord markdown:
  * - Code blocks: ```ansi ... ``` or ``` ... ```
  * - Inline code: `...`
- * - Bold: **...**
- * - Italic: *...*
+ * - Masked links: [label](https://...)
+ * - Discord timestamps: <t:1798729200:t>, <t:1798729200:R>, etc.
+ * - Bold: **...** (supports nested links/timestamps/mentions)
  * - Mentions: <@id> or @username
  * - Headers: # ...
- * - Links: https://...
+ * - Bare links: https://...
  */
-function renderDiscordMarkdown(rawText) {
+export function renderDiscordMarkdown(rawText) {
   if (!rawText) return null;
 
   // Normalize both actual CRLF/LF and literal escaped \n strings
@@ -66,13 +81,15 @@ function renderDiscordMarkdown(rawText) {
   };
 
   const renderInlineSpans = (line, prefix) => {
-    // Regex matching:
-    // 0. Custom emojis: <a?:name:id>
-    // 1. Mentions: <@(\d+)> or @(\w+)
-    // 2. Inline code: `(.*?)`
-    // 3. Bold: \*\*(.*?)\*\*
-    // 4. Links: (https?:\/\/[^\s]+)
-    const tokenRegex = /(<a?:\w+:\d+>|<@\d+>|@[\wа-яА-ЯёЁ_.-]+|`[^`]+`|\*\*[^*]+\*\*|https?:\/\/[^\s]+)/g;
+    // Regex matching (masked links & timestamps BEFORE bare URLs):
+    // 0. Masked markdown links: [label](https://...)
+    // 1. Discord timestamps: <t:unix:style>
+    // 2. Custom emojis: <a?:name:id>
+    // 3. Mentions: <@(\d+)> or @(\w+)
+    // 4. Inline code: `(.*?)`
+    // 5. Bold: \*\*(.*?)\*\*
+    // 6. Bare links: (https?:\/\/[^\s]+)
+    const tokenRegex = /(\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|<t:\d+(?::[tTdDfFR])?>|<a?:\w+:\d+>|<@\d+>|@[\wа-яА-ЯёЁ_.-]+|`[^`]+`|\*\*[^*]+\*\*|https?:\/\/[^\s]+)/g;
     const tokens = [];
     let last = 0;
     let tMatch;
@@ -82,8 +99,14 @@ function renderDiscordMarkdown(rawText) {
         tokens.push({ type: 'plain', text: line.slice(last, tMatch.index) });
       }
       const raw = tMatch[0];
+      const maskedLinkMatch = raw.match(/^\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)$/);
+      const timestampMatch = raw.match(/^<t:(\d+)(?::([tTdDfFR]))?>$/);
       const emojiMatch = raw.match(/^<a?:(\w+):(\d+)>$/);
-      if (emojiMatch) {
+      if (maskedLinkMatch) {
+        tokens.push({ type: 'masked_link', label: maskedLinkMatch[1], url: maskedLinkMatch[2] });
+      } else if (timestampMatch) {
+        tokens.push({ type: 'timestamp', unix: Number(timestampMatch[1]), style: timestampMatch[2] || 'f' });
+      } else if (emojiMatch) {
         tokens.push({ type: 'custom_emoji', name: emojiMatch[1], id: emojiMatch[2] });
       } else if (raw.startsWith('<@') && raw.endsWith('>')) {
         tokens.push({ type: 'mention', text: raw.slice(2, -1) });
@@ -104,6 +127,34 @@ function renderDiscordMarkdown(rawText) {
 
     return tokens.map((tok, i) => {
       const key = `${prefix}-tok-${i}`;
+      if (tok.type === 'masked_link') {
+        return (
+          <a
+            key={key}
+            href={tok.url}
+            title={tok.url}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openExternalSafe(tok.url);
+            }}
+            className="text-[#00a8fc] hover:underline cursor-pointer font-medium"
+          >
+            {tok.label}
+          </a>
+        );
+      }
+      if (tok.type === 'timestamp') {
+        return (
+          <span
+            key={key}
+            title={formatDiscordTimestamp(tok.unix, 'F')}
+            className="inline-block px-1 py-0.5 rounded bg-[#3f4147]/70 text-[#dbdee1] font-normal text-[0.92em] leading-tight"
+          >
+            {formatDiscordTimestamp(tok.unix, tok.style)}
+          </span>
+        );
+      }
       if (tok.type === 'custom_emoji') {
         const resolved = resolveDiscordEmoji(`<:${tok.name}:${tok.id}>`);
         return (
@@ -132,7 +183,7 @@ function renderDiscordMarkdown(rawText) {
         );
       }
       if (tok.type === 'bold') {
-        return <strong key={key} className="font-bold text-[#f2f3f5]">{tok.text}</strong>;
+        return <strong key={key} className="font-bold text-[#f2f3f5]">{renderInlineSpans(tok.text, key)}</strong>;
       }
       if (tok.type === 'code') {
         return (
@@ -143,9 +194,19 @@ function renderDiscordMarkdown(rawText) {
       }
       if (tok.type === 'link') {
         return (
-          <span key={key} className="text-[#00a8fc] hover:underline break-all cursor-pointer font-medium">
+          <a
+            key={key}
+            href={tok.text}
+            title={tok.text}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openExternalSafe(tok.text);
+            }}
+            className="text-[#00a8fc] hover:underline break-all cursor-pointer font-medium"
+          >
             {tok.text}
-          </span>
+          </a>
         );
       }
       return <span key={key}>{tok.text}</span>;
@@ -289,8 +350,10 @@ function DiscordMessagePreview({
                     <div className="text-xs font-bold text-[#949ba4] uppercase tracking-wider mb-0.5">
                       {f.name}
                     </div>
-                    <div className="text-sm text-[#f2f3f5] font-medium">
-                      {f.value}
+                    <div className="text-sm text-[#f2f3f5] font-medium whitespace-pre-line">
+                      {markdownEnabled === false || embed?.markdownEnabled === false
+                        ? f.value
+                        : renderDiscordMarkdown(f.value)}
                     </div>
                   </div>
                 ))}

@@ -5,13 +5,17 @@ import {
   Copy, ExternalLink, Check, Layers, Clock,
   Calendar, Server, Image as ImageIcon, Upload, Loader2,
   AlertCircle, AlertTriangle, CheckCircle2, HardDrive,
-  RefreshCw, History, Send, X, Users, Lock, ChevronDown
+  RefreshCw, History, Send, X, Users, Lock, ChevronDown, Pencil
 } from 'lucide-react';
 import { ToggleSwitch } from '../clanManager/components/ToggleSwitch';
 import DiscordPanelChannelBar from '../../components/DiscordPanelChannelBar';
+import { renderDiscordMarkdown } from '../../components/DiscordMessagePreview';
 import { uploadBanner, deleteBanner } from '../../services/uploadService';
 import { normalizeImageUrl } from '../../utils/urlHelper';
 import { resolveDiscordEmoji } from '../../utils/discordEmojis';
+import { computeNextMskTimestamp, formatDiscordTimestamp } from '../../utils/mskTime';
+import { useBackdropClose } from '../../utils/useBackdropClose';
+import { lockBodyScroll, unlockBodyScroll } from '../../utils/scrollLock';
 import { showConfirm } from '../../components/ConfirmModal';
 import { getPresetBanners } from '../../services/aiService';
 import { LoadingStatusBadge, SkeletonCard } from '../../components/SkeletonLoader';
@@ -209,6 +213,18 @@ const VoteTemplateCard = React.memo(function VoteTemplateCard({
             onBlur={e => onUpdate(index, 'time', e.target.value, true)}
             placeholder="16:00"
           />
+          {(() => {
+            const wipeUnix = computeNextMskTimestamp(tpl.day || 'Четверг', tpl.time);
+            if (!wipeUnix) return null;
+            return (
+              <p className="text-[10px] text-slate-400 mt-1">
+                {t('clan_vote_wipe_time_preview', 'В Discord: {{time}}, {{rel}}', {
+                  time: formatDiscordTimestamp(wipeUnix, 't'),
+                  rel: formatDiscordTimestamp(wipeUnix, 'R')
+                })}
+              </p>
+            );
+          })()}
         </div>
 
         <div>
@@ -393,6 +409,9 @@ const VoteTemplateCard = React.memo(function VoteTemplateCard({
             onBlur={e => onUpdate(index, 'description', e.target.value, true)}
             placeholder={t('clan_vote_desc_placeholder', 'Например: Подключаемся на мейн сервер после 16:00. Всем быть в дискорде!')}
           />
+          <p className="text-[10px] text-slate-400 mt-1">
+            {t('clan_vote_md_link_hint', 'Ссылки: [Текст](https://...) — в Discord отобразится только синий текст.')}
+          </p>
         </div>
 
         <div className="md:col-span-2 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -556,8 +575,9 @@ function TemplateComparator({ templates, t }) {
 }
 
 // Live Embed Preview Widget matching exact Discord styling
-function LiveDiscordVoteEmbed({ template, clanName, t, onToggleAnonymous, durationHours }) {
+function LiveDiscordVoteEmbed({ template, clanName, t, onToggleAnonymous }) {
   if (!template) return null;
+  const wipeUnix = computeNextMskTimestamp(template.day || 'Четверг', template.time || '16:00');
 
   return (
     <div className="p-4 bg-[#313338] text-[#dbdee1] rounded-2xl border border-[#1e1f22] space-y-3 font-sans shadow-lg max-w-lg">
@@ -582,47 +602,28 @@ function LiveDiscordVoteEmbed({ template, clanName, t, onToggleAnonymous, durati
         </h5>
 
         {template.description && (
-          <p className="text-xs text-[#dbdee1] whitespace-pre-wrap leading-relaxed">
-            {template.description}
-          </p>
+          <div className="text-xs text-[#dbdee1] leading-relaxed">
+            {renderDiscordMarkdown(template.description)}
+          </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-          <div className="bg-[#1e1f22] p-2 rounded-lg">
-            <div className="text-[10px] text-[#949ba4] uppercase font-bold flex items-center gap-1">
-              <LocalEmoji name="calendar-week" fallback="📅" className="w-3.5 h-3.5 object-contain" />
-              <span>{t('clan_vote_preview_day', 'День')}</span>
-            </div>
-            <div className="font-semibold text-white mt-0.5">{translateDay(template.day || 'Четверг', t)}</div>
-          </div>
-          <div className="bg-[#1e1f22] p-2 rounded-lg">
-            <div className="text-[10px] text-[#949ba4] uppercase font-bold flex items-center gap-1">
-              <LocalEmoji name="clock" fallback="⏰" className="w-3.5 h-3.5 object-contain" />
-              <span>{t('clan_vote_preview_time', 'Время')}</span>
-            </div>
-            <div className="font-semibold text-white mt-0.5">{template.time || '16:00'} {t('clan_vote_msk', 'МСК')}</div>
-          </div>
-          {template.ip && (
-            <div className="col-span-2 bg-[#1e1f22] p-2 rounded-lg">
-              <div className="text-[10px] text-[#949ba4] uppercase font-bold flex items-center gap-1">
-                <LocalEmoji name="device-desktop" fallback="🌐" className="w-3.5 h-3.5 object-contain" />
-                <span>{t('clan_vote_preview_server', 'Сервер')}</span>
-              </div>
-              <div className="font-mono text-xs text-emerald-400 mt-0.5">{template.ip}</div>
-            </div>
-          )}
-          {durationHours > 0 && (
-            <div className="col-span-2 bg-[#1e1f22] p-2 rounded-lg">
-              <div className="text-[10px] text-[#949ba4] uppercase font-bold flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-blue-400" />
-                <span>{t('clan_vote_preview_duration', 'Срок действия')}</span>
-              </div>
-              <div className="text-xs text-blue-400 mt-0.5 font-medium">
-                {t('clan_vote_preview_duration_val', '{{hours}} ч. (автоматическое закрытие по таймеру)', { hours: durationHours })}
-              </div>
-            </div>
+        <div className="text-xs text-[#dbdee1]">
+          {wipeUnix ? (
+            renderDiscordMarkdown(`**Вайп в** <t:${wipeUnix}:t>, <t:${wipeUnix}:R>`)
+          ) : (
+            <span><strong>{t('clan_vote_preview_time', 'Время')}:</strong> {translateDay(template.day || 'Четверг', t)} {template.time || '16:00'}</span>
           )}
         </div>
+
+        {template.ip && (
+          <div className="bg-[#1e1f22] p-2 rounded-lg">
+            <div className="text-[10px] text-[#949ba4] uppercase font-bold flex items-center gap-1">
+              <LocalEmoji name="device-desktop" fallback="🌐" className="w-3.5 h-3.5 object-contain" />
+              <span>{t('clan_vote_preview_server', 'Сервер')}</span>
+            </div>
+            <div className="font-mono text-xs text-emerald-400 mt-0.5">{template.ip}</div>
+          </div>
+        )}
 
         {template.banner && (
           <div className="rounded-lg overflow-hidden border border-[#1e1f22] mt-2">
@@ -667,6 +668,393 @@ function LiveDiscordVoteEmbed({ template, clanName, t, onToggleAnonymous, durati
   );
 }
 
+// Modal to edit an already published Discord vote message & metadata
+function EditPublishedVoteModal({
+  vote,
+  t,
+  onClose,
+  onSave,
+  effectiveGuildId,
+  sendProxyAction,
+  isReadOnly
+}) {
+  const fileInputRef = useRef(null);
+  const backdropHandlers = useBackdropClose(onClose);
+  const [title, setTitle] = useState(vote.title || '');
+  const [description, setDescription] = useState(vote.rawDescription || '');
+  const [day, setDay] = useState(vote.day || 'Четверг');
+  const [time, setTime] = useState(vote.time || '16:00');
+  const [ip, setIp] = useState(vote.ip || '');
+  const [banner, setBanner] = useState(vote.banner || '');
+  const [isAnonymous, setIsAnonymous] = useState(Boolean(vote.isAnonymous));
+  const [expChoice, setExpChoice] = useState('keep'); // 'keep' | '0' | '2'.. | 'custom_msk'
+  const [expireDay, setExpireDay] = useState(vote.expireDay || 'Четверг');
+  const [expireTime, setExpireTime] = useState(vote.expireTime || '18:00');
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [presetBanners, setPresetBanners] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    lockBodyScroll();
+    return () => unlockBodyScroll();
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    getPresetBanners().then(data => {
+      if (mounted && Array.isArray(data)) setPresetBanners(data);
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
+
+  const handleFileSelect = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    if (file.size > 2 * 1024 * 1024) {
+      setErrorMsg(t('clan_banner_err_size', 'Размер файла превышает лимит 2 МБ'));
+      return;
+    }
+    setUploadingBanner(true);
+    setErrorMsg('');
+    try {
+      const res = await uploadBanner(file, 'votes', effectiveGuildId);
+      if (res.success && res.url) {
+        setBanner(res.url);
+      } else {
+        setErrorMsg(res.error || t('clan_banner_upload_err', 'Ошибка загрузки изображения'));
+      }
+    } catch (err) {
+      setErrorMsg(err.message || t('clan_banner_upload_err', 'Ошибка загрузки изображения'));
+    } finally {
+      setUploadingBanner(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (isReadOnly || saving) return;
+    setSaving(true);
+    setErrorMsg('');
+    try {
+      const payload = {
+        voteId: vote.id,
+        title: title.trim() || vote.title || 'Голосование',
+        description: description.trim(),
+        day,
+        time: time.trim(),
+        ip: ip.trim(),
+        banner: normalizeImageUrl(banner.trim()),
+        isAnonymous,
+        keepExpiration: expChoice === 'keep'
+      };
+      if (expChoice !== 'keep') {
+        if (expChoice === 'custom_msk') {
+          payload.durationHours = 0;
+          payload.expiresConfig = { mode: 'msk_schedule', day: expireDay, time: expireTime };
+        } else {
+          payload.durationHours = Number(expChoice) || 0;
+          payload.expiresConfig = null;
+        }
+      }
+      const res = await onSave(payload);
+      if (!res?.success) {
+        setErrorMsg(res?.error || t('clan_vote_edit_err', 'Не удалось сохранить изменения голосования'));
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || t('clan_vote_edit_err', 'Не удалось сохранить изменения голосования'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const wipeUnix = computeNextMskTimestamp(day, time);
+  const endUnix = expChoice === 'custom_msk' ? computeNextMskTimestamp(expireDay, expireTime) : null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/80 p-4"
+      {...backdropHandlers}
+    >
+      <div
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 shadow-2xl space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+          <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Pencil className="w-4 h-4 text-blue-500" />
+            <span>{t('clan_vote_edit_title', 'Редактировать опубликованное голосование')}</span>
+          </h4>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                {t('clan_vote_title_label', 'Заголовок *')}
+              </label>
+              <input
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/30"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                {t('clan_auto_54', 'День вайпа')}
+              </label>
+              <select
+                value={day}
+                onChange={(e) => setDay(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/30 cursor-pointer"
+              >
+                <option value="Понедельник">{t('clan_monday', 'Понедельник')}</option>
+                <option value="Вторник">{t('clan_tuesday', 'Вторник')}</option>
+                <option value="Среда">{t('clan_wednesday', 'Среда')}</option>
+                <option value="Четверг">{t('clan_thursday', 'Четверг')}</option>
+                <option value="Пятница">{t('clan_friday', 'Пятница')}</option>
+                <option value="Суббота">{t('clan_saturday', 'Суббота')}</option>
+                <option value="Воскресенье">{t('clan_sunday', 'Воскресенье')}</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                {t('clan_auto_62', 'Время (МСК)')}
+              </label>
+              <input
+                type="text"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                placeholder="18:00"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/30"
+              />
+              {wipeUnix && (
+                <p className="text-[10px] text-slate-400 mt-1">
+                  {t('clan_vote_wipe_time_preview', 'В Discord: {{time}}, {{rel}}', {
+                    time: formatDiscordTimestamp(wipeUnix, 't'),
+                    rel: formatDiscordTimestamp(wipeUnix, 'R')
+                  })}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                {t('clan_server_ip_label_opt', 'IP (connect ...) (опционально)')}
+              </label>
+              <input
+                type="text"
+                value={ip}
+                onChange={(e) => setIp(e.target.value)}
+                placeholder="connect 127.0.0.1:28015"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/30 font-mono"
+              />
+            </div>
+
+            <div className="md:col-span-2 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  {t('clan_banner_img_label', 'Баннер голосования (изображение)')}
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={handleFileSelect}
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingBanner}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 cursor-pointer disabled:opacity-50"
+                  >
+                    {uploadingBanner ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                    <span>{t('clan_banner_upload_btn', 'Загрузить с ПК')}</span>
+                  </button>
+                  {banner && (
+                    <button
+                      type="button"
+                      onClick={() => setBanner('')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{t('clan_ads_banner_clear_btn', 'Убрать баннер')}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+              <input
+                type="text"
+                value={banner}
+                onChange={(e) => setBanner(e.target.value)}
+                placeholder="https://..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/30 font-mono"
+              />
+              {presetBanners.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                  {presetBanners.map((preset) => {
+                    const isSelected = banner === preset.fullUrl || (preset.fileName && banner?.includes(preset.fileName));
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setBanner(isSelected ? '' : preset.fullUrl)}
+                        className={`relative rounded-lg overflow-hidden border-2 cursor-pointer ${
+                          isSelected ? 'border-blue-500' : 'border-slate-200 dark:border-slate-700 opacity-75 hover:opacity-100'
+                        }`}
+                      >
+                        <img src={preset.fullUrl} alt={preset.name} className="w-full h-12 object-cover" loading="lazy" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                {t('clan_vote_desc_label', 'Описание голосования')}
+              </label>
+              <textarea
+                rows="3"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/30 resize-none"
+              />
+              <p className="text-[10px] text-slate-400 mt-1">
+                {t('clan_vote_md_link_hint', 'Ссылки: [Текст](https://...) — в Discord отобразится только синий текст.')}
+              </p>
+            </div>
+
+            {vote.active && (
+              <div className="md:col-span-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-blue-500" />
+                    <span>{t('clan_vote_duration_label', 'Срок действия при публикации:')}</span>
+                  </label>
+                  <select
+                    value={expChoice}
+                    onChange={(e) => setExpChoice(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer outline-none"
+                  >
+                    <option value="keep">{t('clan_vote_edit_keep_exp', 'Оставить текущий срок')}</option>
+                    <option value="0">{t('clan_vote_dur_unlimited', 'Бессрочно (до ручного закрытия)')}</option>
+                    <option value="2">{t('clan_vote_dur_2h', '2 часа')}</option>
+                    <option value="6">{t('clan_vote_dur_6h', '6 часов')}</option>
+                    <option value="12">{t('clan_vote_dur_12h', '12 часов')}</option>
+                    <option value="24">{t('clan_vote_dur_24h', '24 часа (1 день)')}</option>
+                    <option value="48">{t('clan_vote_dur_48h', '48 часов (2 дня)')}</option>
+                    <option value="72">{t('clan_vote_dur_72h', '3 дня (72 ч)')}</option>
+                    <option value="168">{t('clan_vote_dur_168h', '7 дней (1 неделя)')}</option>
+                    <option value="custom_msk">{t('clan_vote_dur_custom_msk', 'Указать день и время (МСК)')}</option>
+                  </select>
+                </div>
+
+                {expChoice === 'custom_msk' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                        {t('clan_vote_end_day_label', 'День окончания')}
+                      </label>
+                      <select
+                        value={expireDay}
+                        onChange={(e) => setExpireDay(e.target.value)}
+                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer"
+                      >
+                        <option value="Понедельник">{t('clan_monday', 'Понедельник')}</option>
+                        <option value="Вторник">{t('clan_tuesday', 'Вторник')}</option>
+                        <option value="Среда">{t('clan_wednesday', 'Среда')}</option>
+                        <option value="Четверг">{t('clan_thursday', 'Четверг')}</option>
+                        <option value="Пятница">{t('clan_friday', 'Пятница')}</option>
+                        <option value="Суббота">{t('clan_saturday', 'Суббота')}</option>
+                        <option value="Воскресенье">{t('clan_sunday', 'Воскресенье')}</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                        {t('clan_vote_end_time_label', 'Время окончания (МСК)')}
+                      </label>
+                      <input
+                        type="text"
+                        value={expireTime}
+                        onChange={(e) => setExpireTime(e.target.value)}
+                        placeholder="18:00"
+                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                    {endUnix && (
+                      <div className="sm:col-span-2 text-[11px] text-blue-600 dark:text-blue-400">
+                        {t('clan_vote_end_preview', 'Закроется: {{date}} ({{rel}})', {
+                          date: formatDiscordTimestamp(endUnix, 'f'),
+                          rel: formatDiscordTimestamp(endUnix, 'R')
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="md:col-span-2 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div>
+                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  {t('clan_vote_anonymous_title', 'Анонимное голосование')}
+                </label>
+                <p className="text-[11px] text-slate-400">
+                  {t('clan_vote_anonymous_desc', 'Скрывает список проголосовавших, показывая только количество голосов.')}
+                </p>
+              </div>
+              <ToggleSwitch
+                checked={isAnonymous}
+                onChange={() => setIsAnonymous(prev => !prev)}
+              />
+            </div>
+          </div>
+
+          {errorMsg && (
+            <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs">
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+            >
+              {t('common_cancel', 'Отмена')}
+            </button>
+            <button
+              type="submit"
+              disabled={saving || isReadOnly}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white cursor-pointer disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              <span>{t('clan_vote_edit_save', 'Сохранить изменения')}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function VotesTab() {
   const {
     t,
@@ -687,12 +1075,15 @@ export default function VotesTab() {
   // Sub-navigation: 'templates' | 'history' | 'schedule' | 'compare'
   const [activeSubTab, setActiveSubTab] = useState('templates');
   const [selectedPreviewIndex, setSelectedPreviewIndex] = useState(0);
-  const [publishDuration, setPublishDuration] = useState(24); // default 24h
+  const [publishDuration, setPublishDuration] = useState('24'); // '0' | '2'..'168' | 'custom_msk'
+  const [publishEndDay, setPublishEndDay] = useState('Четверг');
+  const [publishEndTime, setPublishEndTime] = useState('18:00');
 
   // History state
   const [voteHistory, setVoteHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [actionInProgressVoteId, setActionInProgressVoteId] = useState(null);
+  const [editingVote, setEditingVote] = useState(null);
 
   // Parse wipeTemplatesJson
   const wTemplates = useMemo(() => {
@@ -811,10 +1202,14 @@ export default function VotesTab() {
       return { success: false, error: t('clan_vote_err_no_template', 'Шаблон не выбран или список пуст') };
     }
 
+    const isCustomMsk = publishDuration === 'custom_msk';
     const res = await sendProxyAction('create_vote', {
       channelId: targetChannelId,
       voteData: currentTemplate,
-      durationHours: Number(publishDuration) || 0,
+      durationHours: isCustomMsk ? 0 : (Number(publishDuration) || 0),
+      expiresConfig: isCustomMsk
+        ? { mode: 'msk_schedule', day: publishEndDay, time: publishEndTime }
+        : null,
       templateIndex: selectedPreviewIndex
     });
 
@@ -838,7 +1233,20 @@ export default function VotesTab() {
       return { success: true };
     }
     return { success: false, error: res?.error || t('clan_vote_err_publish', 'Ошибка публикации голосования') };
-  }, [sendProxyAction, wTemplates, selectedPreviewIndex, publishDuration, vConfig, cConfig, config, queueAutoSave, fetchVoteHistory, t]);
+  }, [sendProxyAction, wTemplates, selectedPreviewIndex, publishDuration, publishEndDay, publishEndTime, vConfig, cConfig, config, queueAutoSave, fetchVoteHistory, t]);
+
+  const handleSaveEditedVote = useCallback(async (payload) => {
+    if (typeof sendProxyAction !== 'function') {
+      return { success: false, error: 'Proxy action not available' };
+    }
+    const res = await sendProxyAction('edit_vote', payload);
+    if (res?.success) {
+      setEditingVote(null);
+      fetchVoteHistory();
+      return { success: true };
+    }
+    return { success: false, error: res?.error || t('clan_vote_edit_err', 'Не удалось сохранить изменения голосования') };
+  }, [sendProxyAction, fetchVoteHistory, t]);
 
   // Early close vote handler
   const handleCloseVote = useCallback(async (voteId) => {
@@ -866,9 +1274,12 @@ export default function VotesTab() {
   }, [sendProxyAction, fetchVoteHistory, t]);
 
   // Auto-schedule management
-  const updateScheduleRule = useCallback((ruleIdx, field, val) => {
+  const updateScheduleRule = useCallback((ruleIdx, fieldOrPatch, val) => {
     const newRules = [...autoScheduleRules];
-    newRules[ruleIdx] = { ...newRules[ruleIdx], [field]: val };
+    const patch = typeof fieldOrPatch === 'object' && fieldOrPatch !== null
+      ? fieldOrPatch
+      : { [fieldOrPatch]: val };
+    newRules[ruleIdx] = { ...newRules[ruleIdx], ...patch };
     const newVConfig = { ...vConfig, autoSchedule: newRules };
     const updated = { ...config, votingConfigJson: JSON.stringify(newVConfig) };
     queueAutoSave(updated, true);
@@ -921,32 +1332,84 @@ export default function VotesTab() {
           accentColor="blue"
         />
 
-        {/* Duration selector directly under channel bar */}
-        <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-blue-500 shrink-0" />
-            <span className="font-semibold text-slate-700 dark:text-slate-300">
-              {t('clan_vote_duration_label', 'Срок действия при публикации:')}
-            </span>
+        {/* Duration selector directly under channel bar (settings panel only, hidden from Discord embed) */}
+        <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-blue-500 shrink-0" />
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                {t('clan_vote_duration_label', 'Срок действия при публикации:')}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={publishDuration}
+                onChange={e => setPublishDuration(e.target.value)}
+                disabled={isReadOnly}
+                className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-semibold cursor-pointer outline-none focus:ring-2 focus:ring-blue-500/30 text-xs shadow-2xs"
+              >
+                <option value="0">{t('clan_vote_dur_unlimited', 'Бессрочно (до ручного закрытия)')}</option>
+                <option value="2">{t('clan_vote_dur_2h', '2 часа')}</option>
+                <option value="6">{t('clan_vote_dur_6h', '6 часов')}</option>
+                <option value="12">{t('clan_vote_dur_12h', '12 часов')}</option>
+                <option value="24">{t('clan_vote_dur_24h', '24 часа (1 день)')}</option>
+                <option value="48">{t('clan_vote_dur_48h', '48 часов (2 дня)')}</option>
+                <option value="72">{t('clan_vote_dur_72h', '3 дня (72 ч)')}</option>
+                <option value="168">{t('clan_vote_dur_168h', '7 дней (1 неделя)')}</option>
+                <option value="custom_msk">{t('clan_vote_dur_custom_msk', 'Указать день и время (МСК)')}</option>
+              </select>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <select
-              value={publishDuration}
-              onChange={e => setPublishDuration(Number(e.target.value))}
-              disabled={isReadOnly}
-              className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-semibold cursor-pointer outline-none focus:ring-2 focus:ring-blue-500/30 text-xs shadow-2xs"
-            >
-              <option value={0}>{t('clan_vote_dur_unlimited', 'Бессрочно (до ручного закрытия)')}</option>
-              <option value={2}>{t('clan_vote_dur_2h', '2 часа')}</option>
-              <option value={6}>{t('clan_vote_dur_6h', '6 часов')}</option>
-              <option value={12}>{t('clan_vote_dur_12h', '12 часов')}</option>
-              <option value={24}>{t('clan_vote_dur_24h', '24 часа (1 день)')}</option>
-              <option value={48}>{t('clan_vote_dur_48h', '48 часов (2 дня)')}</option>
-              <option value={72}>{t('clan_vote_dur_72h', '3 дня (72 ч)')}</option>
-              <option value={168}>{t('clan_vote_dur_168h', '7 дней (1 неделя)')}</option>
-            </select>
-          </div>
+          {publishDuration === 'custom_msk' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  {t('clan_vote_end_day_label', 'День окончания')}
+                </label>
+                <select
+                  value={publishEndDay}
+                  onChange={e => setPublishEndDay(e.target.value)}
+                  disabled={isReadOnly}
+                  className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium cursor-pointer outline-none focus:ring-2 focus:ring-blue-500/30 text-xs"
+                >
+                  <option value="Понедельник">{t('clan_monday', 'Понедельник')}</option>
+                  <option value="Вторник">{t('clan_tuesday', 'Вторник')}</option>
+                  <option value="Среда">{t('clan_wednesday', 'Среда')}</option>
+                  <option value="Четверг">{t('clan_thursday', 'Четверг')}</option>
+                  <option value="Пятница">{t('clan_friday', 'Пятница')}</option>
+                  <option value="Суббота">{t('clan_saturday', 'Суббота')}</option>
+                  <option value="Воскресенье">{t('clan_sunday', 'Воскресенье')}</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                  {t('clan_vote_end_time_label', 'Время окончания (МСК)')}
+                </label>
+                <input
+                  type="text"
+                  disabled={isReadOnly}
+                  value={publishEndTime}
+                  onChange={e => setPublishEndTime(e.target.value)}
+                  placeholder="18:00"
+                  className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium outline-none focus:ring-2 focus:ring-blue-500/30 text-xs"
+                />
+              </div>
+              {(() => {
+                const endUnix = computeNextMskTimestamp(publishEndDay, publishEndTime);
+                if (!endUnix) return null;
+                return (
+                  <div className="sm:col-span-2 text-[11px] text-blue-600 dark:text-blue-400 font-medium">
+                    {t('clan_vote_end_preview', 'Закроется: {{date}} ({{rel}})', {
+                      date: formatDiscordTimestamp(endUnix, 'f'),
+                      rel: formatDiscordTimestamp(endUnix, 'R')
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
         </div>
       </div>
 
@@ -1104,7 +1567,6 @@ export default function VotesTab() {
                         template={activePreviewTemplate}
                         clanName={config?.clanName}
                         t={t}
-                        durationHours={publishDuration}
                         onToggleAnonymous={() => !isReadOnly && updateTemplate(selectedPreviewIndex, 'isAnonymous', activePreviewTemplate.isAnonymous !== true, true)}
                       />
                     </div>
@@ -1203,9 +1665,29 @@ export default function VotesTab() {
                             #{channel.name}
                           </span>
                         )}
+                        {vote.active && vote.expiresAt && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/40">
+                            <Clock className="w-3 h-3" />
+                            {t('clan_vote_history_closes_at', 'Закроется: {{date}}', {
+                              date: new Date(vote.expiresAt).toLocaleString()
+                            })}
+                          </span>
+                        )}
                       </div>
 
-                      <div className="flex items-center gap-2 self-start sm:self-auto">
+                      <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+                        {vote.messageId && (
+                          <button
+                            type="button"
+                            disabled={isReadOnly}
+                            onClick={() => setEditingVote(vote)}
+                            className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/40 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>{t('clan_vote_edit_btn', 'Изменить')}</span>
+                          </button>
+                        )}
+
                         {vote.active && (
                           <button
                             type="button"
@@ -1487,20 +1969,68 @@ export default function VotesTab() {
                         </label>
                         <select
                           disabled={isReadOnly}
-                          value={rule.durationHours !== undefined ? rule.durationHours : 24}
-                          onChange={e => updateScheduleRule(rIdx, 'durationHours', Number(e.target.value))}
+                          value={rule.expireMode === 'msk_schedule' ? 'custom_msk' : String(rule.durationHours !== undefined ? rule.durationHours : 24)}
+                          onChange={e => {
+                            const v = e.target.value;
+                            if (v === 'custom_msk') {
+                              updateScheduleRule(rIdx, {
+                                expireMode: 'msk_schedule',
+                                expireDay: rule.expireDay || 'Четверг',
+                                expireTime: rule.expireTime || '18:00'
+                              });
+                            } else {
+                              updateScheduleRule(rIdx, {
+                                expireMode: null,
+                                durationHours: Number(v)
+                              });
+                            }
+                          }}
                           className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-medium cursor-pointer outline-none focus:ring-2 focus:ring-purple-500/30"
                         >
-                          <option value={0}>{t('clan_vote_dur_unlimited', 'Бессрочно (до ручного закрытия)')}</option>
-                          <option value={2}>{t('clan_vote_dur_2h', '2 часа')}</option>
-                          <option value={6}>{t('clan_vote_dur_6h', '6 часов')}</option>
-                          <option value={12}>{t('clan_vote_dur_12h', '12 часов')}</option>
-                          <option value={24}>{t('clan_vote_dur_24h', '24 часа (1 день)')}</option>
-                          <option value={48}>{t('clan_vote_dur_48h', '48 часов (2 дня)')}</option>
-                          <option value={72}>{t('clan_vote_dur_72h_short', '3 дня')}</option>
-                          <option value={168}>{t('clan_vote_dur_168h_short', '7 дней')}</option>
+                          <option value="0">{t('clan_vote_dur_unlimited', 'Бессрочно (до ручного закрытия)')}</option>
+                          <option value="2">{t('clan_vote_dur_2h', '2 часа')}</option>
+                          <option value="6">{t('clan_vote_dur_6h', '6 часов')}</option>
+                          <option value="12">{t('clan_vote_dur_12h', '12 часов')}</option>
+                          <option value="24">{t('clan_vote_dur_24h', '24 часа (1 день)')}</option>
+                          <option value="48">{t('clan_vote_dur_48h', '48 часов (2 дня)')}</option>
+                          <option value="72">{t('clan_vote_dur_72h_short', '3 дня')}</option>
+                          <option value="168">{t('clan_vote_dur_168h_short', '7 дней')}</option>
+                          <option value="custom_msk">{t('clan_vote_dur_custom_msk', 'Указать день и время (МСК)')}</option>
                         </select>
                       </div>
+
+                      {rule.expireMode === 'msk_schedule' && (
+                        <>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                              {t('clan_vote_end_day_label', 'День окончания')}
+                            </label>
+                            <select
+                              disabled={isReadOnly}
+                              value={rule.expireDay || 'Четверг'}
+                              onChange={e => updateScheduleRule(rIdx, 'expireDay', e.target.value)}
+                              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-medium cursor-pointer outline-none focus:ring-2 focus:ring-purple-500/30"
+                            >
+                              {daysOfWeek.map(d => (
+                                <option key={d} value={d}>{translateDay(d, t)}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                              {t('clan_vote_end_time_label', 'Время окончания (МСК)')}
+                            </label>
+                            <input
+                              type="text"
+                              disabled={isReadOnly}
+                              value={rule.expireTime || '18:00'}
+                              onChange={e => updateScheduleRule(rIdx, 'expireTime', e.target.value)}
+                              placeholder="18:00"
+                              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-medium outline-none focus:ring-2 focus:ring-purple-500/30"
+                            />
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -1513,6 +2043,18 @@ export default function VotesTab() {
       {/* 6. SUB-TAB: COMPARE */}
       {activeSubTab === 'compare' && wTemplates.length > 1 && (
         <TemplateComparator templates={wTemplates} t={t} />
+      )}
+
+      {editingVote && (
+        <EditPublishedVoteModal
+          vote={editingVote}
+          t={t}
+          onClose={() => setEditingVote(null)}
+          onSave={handleSaveEditedVote}
+          effectiveGuildId={effectiveGuildId}
+          sendProxyAction={sendProxyAction}
+          isReadOnly={isReadOnly}
+        />
       )}
     </form>
   );
