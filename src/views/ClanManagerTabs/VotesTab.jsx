@@ -1,4 +1,5 @@
 import React, { useContext, useMemo, useState, useCallback, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { ClanManagerContext } from '../ClanManagerContext';
 import {
   Vote, Eye, EyeOff, Trash2, Plus, ArrowLeftRight,
@@ -679,7 +680,9 @@ function EditPublishedVoteModal({
   isReadOnly
 }) {
   const fileInputRef = useRef(null);
-  const backdropHandlers = useBackdropClose(onClose);
+  const backdropHandlers = useBackdropClose(() => {
+    if (!saving) onClose();
+  });
   const [title, setTitle] = useState(vote.title || '');
   const [description, setDescription] = useState(vote.rawDescription || '');
   const [day, setDay] = useState(vote.day || 'Четверг');
@@ -734,13 +737,26 @@ function EditPublishedVoteModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    e.stopPropagation();
     if (isReadOnly || saving) return;
+
+    const cleanTitle = title.trim();
+    if (!cleanTitle) {
+      setErrorMsg(t('clan_vote_edit_err_title', 'Укажите заголовок голосования.'));
+      return;
+    }
+
+    if (expChoice === 'custom_msk' && !computeNextMskTimestamp(expireDay, expireTime)) {
+      setErrorMsg(t('clan_vote_edit_err_time', 'Укажите корректное время окончания по МСК (например, 18:00).'));
+      return;
+    }
+
     setSaving(true);
     setErrorMsg('');
     try {
       const payload = {
         voteId: vote.id,
-        title: title.trim() || vote.title || 'Голосование',
+        title: cleanTitle,
         description: description.trim(),
         day,
         time: time.trim(),
@@ -772,7 +788,7 @@ function EditPublishedVoteModal({
   const wipeUnix = computeNextMskTimestamp(day, time);
   const endUnix = expChoice === 'custom_msk' ? computeNextMskTimestamp(expireDay, expireTime) : null;
 
-  return (
+  const modalContent = (
     <div
       className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/80 p-4"
       {...backdropHandlers}
@@ -788,14 +804,15 @@ function EditPublishedVoteModal({
           </h4>
           <button
             type="button"
-            onClick={onClose}
-            className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+            disabled={saving}
+            onClick={() => { if (!saving) onClose(); }}
+            className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer disabled:opacity-50"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <div>
               <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
@@ -1035,8 +1052,9 @@ function EditPublishedVoteModal({
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+              disabled={saving}
+              onClick={() => { if (!saving) onClose(); }}
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
             >
               {t('common_cancel', 'Отмена')}
             </button>
@@ -1046,13 +1064,15 @@ function EditPublishedVoteModal({
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white cursor-pointer disabled:opacity-50"
             >
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-              <span>{t('clan_vote_edit_save', 'Сохранить изменения')}</span>
+              <span>{saving ? t('common_saving', 'Сохранение...') : t('clan_vote_edit_save', 'Сохранить изменения')}</span>
             </button>
           </div>
         </form>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
 
 export default function VotesTab() {
@@ -1084,6 +1104,7 @@ export default function VotesTab() {
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [actionInProgressVoteId, setActionInProgressVoteId] = useState(null);
   const [editingVote, setEditingVote] = useState(null);
+  const [historyNotice, setHistoryNotice] = useState(null);
 
   // Parse wipeTemplatesJson
   const wTemplates = useMemo(() => {
@@ -1242,7 +1263,18 @@ export default function VotesTab() {
     const res = await sendProxyAction('edit_vote', payload);
     if (res?.success) {
       setEditingVote(null);
-      fetchVoteHistory();
+      if (res.discordUpdated !== false) {
+        setHistoryNotice({
+          type: 'success',
+          text: t('clan_vote_edit_saved_ok', 'Изменения голосования сохранены и обновлены в Discord.')
+        });
+      } else {
+        setHistoryNotice({
+          type: 'warn',
+          text: t('clan_vote_edit_saved_no_msg', 'Изменения сохранены в базе, но сообщение в Discord не найдено (возможно, оно было удалено).')
+        });
+      }
+      await fetchVoteHistory();
       return { success: true };
     }
     return { success: false, error: res?.error || t('clan_vote_edit_err', 'Не удалось сохранить изменения голосования') };
@@ -1317,7 +1349,8 @@ export default function VotesTab() {
   const daysOfWeek = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
 
   return (
-    <form onSubmit={saveConfig} noValidate className="w-full space-y-6 animate-main-fade-in">
+    <>
+      <form onSubmit={saveConfig} noValidate className="w-full space-y-6 animate-main-fade-in">
       {/* 1. Discord Panel Channel Status & Manager */}
       <div className="space-y-3">
         <DiscordPanelChannelBar
@@ -1601,6 +1634,26 @@ export default function VotesTab() {
               <span>{t('common_refresh', 'Обновить')}</span>
             </button>
           </div>
+
+          {historyNotice && (
+            <div className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+              historyNotice.type === 'warn'
+                ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200'
+                : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
+            }`}>
+              <div className="flex items-center gap-2">
+                {historyNotice.type === 'warn' ? <AlertTriangle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
+                <span>{historyNotice.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryNotice(null)}
+                className="p-0.5 opacity-70 hover:opacity-100 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
           {loadingHistory && voteHistory.length === 0 ? (
             <div className="space-y-3 py-2">
@@ -2044,6 +2097,7 @@ export default function VotesTab() {
       {activeSubTab === 'compare' && wTemplates.length > 1 && (
         <TemplateComparator templates={wTemplates} t={t} />
       )}
+      </form>
 
       {editingVote && (
         <EditPublishedVoteModal
@@ -2056,6 +2110,6 @@ export default function VotesTab() {
           isReadOnly={isReadOnly}
         />
       )}
-    </form>
+    </>
   );
 }
