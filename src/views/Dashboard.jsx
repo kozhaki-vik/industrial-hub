@@ -3,6 +3,7 @@ import { LayoutDashboard, Monitor, MonitorPlay, Keyboard, Users, Zap, HardDrive,
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import Card from '../components/Card';
+import FramePacingBanner from '../components/FramePacingBanner';
 import UaFlag from '../components/UaFlag';
 import { getConfigKey, subscribeConfig } from '../services/store';
 
@@ -36,6 +37,8 @@ export default function Dashboard() {
     <div className="mb-8">
       <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-2">{t('overview_title')}</h2>
       <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed mb-8">{t('overview_desc')}</p>
+
+      <FramePacingBanner />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <Card 

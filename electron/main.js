@@ -18,6 +18,7 @@ import { SeasonalOverlayManager } from './seasonalOverlay.js';
 import { AccountManager } from './accountManager.js';
 import {
   isAnySteamGameRunning,
+  getSteamLibraries,
   scanStorage,
   cleanRustMaps,
   cleanRustWorkshop,
@@ -26,6 +27,11 @@ import {
   validateSteamGamePath,
   validateSteamAppId
 } from './cleaner.js';
+import {
+  analyzeFramePacing,
+  parseClientCfgFrameSettings,
+  patchClientCfgFpsLimit
+} from './framePacing.js';
 
 // Allow Web Audio API playback in non-focusable seasonal overlay without user gesture
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -65,6 +71,7 @@ const SECRET_STORE_KEYS = new Set([
 ]);
 const PROTECTED_STORE_SET_KEYS = new Set([
   'rustPath',
+  'framePacingState',
   'dev_encrypted_key',
   'device_token_encrypted',
   'clan_secret_encrypted'
@@ -2642,6 +2649,194 @@ instanceLockPromise.then(() => {
     } catch (e) {
       console.error('Failed to create directory:', e);
       return false;
+    }
+  });
+
+  async function buildFramePacingStatus(options = {}) {
+    let rustPath = resolveTrustedRustDir();
+    if (!rustPath) {
+      const detected = autoDetectRustPathInternal();
+      if (detected) {
+        store.set('rustPath', detected);
+        rustPath = detected;
+      }
+    }
+    if (!rustPath) {
+      return { rustFound: false, bannerMode: 'none' };
+    }
+
+    const allDisplays = screen.getAllDisplays();
+    const primaryDisplay = screen.getPrimaryDisplay();
+    const { steamPath } = await getSteamLibraries(rustPath).catch(() => ({ steamPath: null }));
+    const savedState = store.get('framePacingState', {}) || {};
+
+    return analyzeFramePacing({
+      rustPath,
+      displays: allDisplays,
+      primaryDisplayId: primaryDisplay?.id ?? null,
+      savedState,
+      selectedDisplayId: options?.selectedDisplayId ?? null,
+      steamPath
+    });
+  }
+
+  handleSecureIpc('framePacing:getStatus', async (_event, options = {}) => {
+    try {
+      return await buildFramePacingStatus(options);
+    } catch (err) {
+      logger.error('[FramePacing] Failed to analyze frame pacing:', err?.message || err);
+      return { rustFound: false, bannerMode: 'none', error: 'analysis_failed' };
+    }
+  });
+
+  handleSecureIpc('framePacing:apply', async (_event, payload = {}) => {
+    try {
+      let rustPath = resolveTrustedRustDir();
+      if (!rustPath) {
+        const detected = autoDetectRustPathInternal();
+        if (detected) {
+          store.set('rustPath', detected);
+          rustPath = detected;
+        }
+      }
+      if (!rustPath) {
+        return { success: false, error: 'rust_not_found' };
+      }
+
+      const gameStatus = await isAnySteamGameRunning(rustPath);
+      if (gameStatus?.rustRunning) {
+        return { success: false, error: 'rust_running' };
+      }
+
+      const status = await buildFramePacingStatus({ selectedDisplayId: payload?.displayId });
+      let targetFps;
+      if (payload?.targetFps != null && payload?.targetFps !== '') {
+        const parsed = Number(payload.targetFps);
+        if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < 30 || parsed > 500) {
+          return { success: false, error: 'invalid_limit' };
+        }
+        targetFps = parsed;
+      } else {
+        targetFps = status.recommendedFpsLimit;
+        if (!Number.isFinite(targetFps) || targetFps < 30 || targetFps > 500) {
+          return { success: false, error: 'invalid_limit' };
+        }
+      }
+
+      const target = resolveTrustedCfgTarget('client.cfg', { createParents: true });
+      if (!target || !target.targetPath) {
+        return { success: false, error: 'cfg_blocked' };
+      }
+
+      const currentContent = target.exists ? fs.readFileSync(target.targetPath, 'utf8') : '';
+      const currentCfg = parseClientCfgFrameSettings(currentContent);
+      const prevState = store.get('framePacingState', {}) || {};
+      const previousFpsLimit = prevState.enabled === true
+        ? (Object.prototype.hasOwnProperty.call(prevState, 'previousFpsLimit') ? prevState.previousFpsLimit : null)
+        : currentCfg.fpsLimit;
+
+      const patchedContent = patchClientCfgFpsLimit(currentContent, targetFps);
+      fs.writeFileSync(target.targetPath, patchedContent, 'utf8');
+
+      const activeDisplayId = status.activeDisplay?.id ?? prevState.displayId ?? null;
+      store.set('framePacingState', {
+        enabled: true,
+        appliedFpsLimit: targetFps,
+        previousFpsLimit,
+        displayId: activeDisplayId,
+        isCustom: Boolean(payload?.isCustom),
+        dismissed: false,
+        revertDismissed: false,
+        appliedAt: Date.now()
+      });
+
+      const nextStatus = await buildFramePacingStatus({ selectedDisplayId: activeDisplayId });
+      return { success: true, appliedFpsLimit: targetFps, status: nextStatus };
+    } catch (err) {
+      logger.error('[FramePacing] Failed to apply FPS limit:', err?.message || err);
+      return { success: false, error: err?.code === 'EPERM' || err?.code === 'EACCES' ? 'permission_denied' : 'write_failed' };
+    }
+  });
+
+  handleSecureIpc('framePacing:revert', async () => {
+    try {
+      let rustPath = resolveTrustedRustDir();
+      if (!rustPath) {
+        const detected = autoDetectRustPathInternal();
+        if (detected) {
+          store.set('rustPath', detected);
+          rustPath = detected;
+        }
+      }
+      if (!rustPath) {
+        return { success: false, error: 'rust_not_found' };
+      }
+
+      const gameStatus = await isAnySteamGameRunning(rustPath);
+      if (gameStatus?.rustRunning) {
+        return { success: false, error: 'rust_running' };
+      }
+
+      const prevState = store.get('framePacingState', {}) || {};
+      const target = resolveTrustedCfgTarget('client.cfg', { createParents: true });
+      if (!target || !target.targetPath) {
+        return { success: false, error: 'cfg_blocked' };
+      }
+
+      const currentContent = target.exists ? fs.readFileSync(target.targetPath, 'utf8') : '';
+      const rawPrevious = Object.prototype.hasOwnProperty.call(prevState, 'previousFpsLimit')
+        ? prevState.previousFpsLimit
+        : null;
+      const restoreLimit = Number.isFinite(rawPrevious) && rawPrevious >= 0 ? Math.round(rawPrevious) : null;
+      const patchedContent = patchClientCfgFpsLimit(currentContent, restoreLimit);
+      fs.writeFileSync(target.targetPath, patchedContent, 'utf8');
+
+      const displayId = prevState.displayId ?? null;
+      store.set('framePacingState', {
+        enabled: false,
+        appliedFpsLimit: null,
+        previousFpsLimit: null,
+        isCustom: false,
+        dismissed: Boolean(prevState.dismissed),
+        revertDismissed: false,
+        displayId
+      });
+
+      const nextStatus = await buildFramePacingStatus({ selectedDisplayId: displayId });
+      return { success: true, restoredFpsLimit: restoreLimit, status: nextStatus };
+    } catch (err) {
+      logger.error('[FramePacing] Failed to revert FPS limit:', err?.message || err);
+      return { success: false, error: err?.code === 'EPERM' || err?.code === 'EACCES' ? 'permission_denied' : 'write_failed' };
+    }
+  });
+
+  handleSecureIpc('framePacing:setDismissed', async (_event, payload = {}) => {
+    try {
+      const mode = payload?.mode === 'revert' ? 'revert' : 'optimize';
+      const dismissed = payload?.dismissed !== false;
+      const prevState = store.get('framePacingState', {}) || {};
+      const nextState = mode === 'revert'
+        ? { ...prevState, revertDismissed: dismissed }
+        : { ...prevState, dismissed };
+      store.set('framePacingState', nextState);
+      return { success: true, status: await buildFramePacingStatus() };
+    } catch (err) {
+      logger.error('[FramePacing] Failed to update dismissed state:', err?.message || err);
+      return { success: false, error: 'store_failed' };
+    }
+  });
+
+  handleSecureIpc('framePacing:setDisplay', async (_event, displayId) => {
+    try {
+      const prevState = store.get('framePacingState', {}) || {};
+      const nextDisplayId = displayId != null && String(displayId).trim().length > 0
+        ? String(displayId).trim()
+        : null;
+      store.set('framePacingState', { ...prevState, displayId: nextDisplayId });
+      return { success: true, status: await buildFramePacingStatus({ selectedDisplayId: nextDisplayId }) };
+    } catch (err) {
+      logger.error('[FramePacing] Failed to save selected display:', err?.message || err);
+      return { success: false, error: 'store_failed' };
     }
   });
 

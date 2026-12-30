@@ -9,6 +9,7 @@ import SupportTicketModal from '../components/SupportTicketModal';
 import { showConfirm } from '../components/ConfirmModal';
 import { useNotification } from '../contexts/NotificationContext';
 import InfoTooltip from '../components/InfoTooltip';
+import FramePacingPanel from '../components/FramePacingPanel';
 import { ConfigSectionSkeleton } from '../components/SkeletonLoader';
 
 export default function Graphics() {
@@ -21,6 +22,7 @@ export default function Graphics() {
   const [backups, setBackups] = React.useState([]);
   const [isTicketModalOpen, setIsTicketModalOpen] = React.useState(false);
   const [isLoadingConfig, setIsLoadingConfig] = React.useState(Boolean(getConfigKey('rustPath')));
+  const [configRefreshTick, setConfigRefreshTick] = React.useState(0);
 
   const loadBackups = React.useCallback(async () => {
     if (rustPath) {
@@ -75,6 +77,7 @@ export default function Graphics() {
       loadBackups();
       setActivePreset(preset);
       setConfigKey('activeGraphicsPreset', preset);
+      setConfigRefreshTick((n) => n + 1);
       addNotification(t('graphics_preset_applied', 'Пресет успешно применен'), 'success');
     } else if (result.error === 'rust_running') {
       addNotification(t('rust_running_error'), 'error');
@@ -106,6 +109,7 @@ export default function Graphics() {
         loadBackups();
         setActivePreset('Custom');
         setConfigKey('activeGraphicsPreset', 'Custom');
+        setConfigRefreshTick((n) => n + 1);
         addNotification(t('graphics_backup_restored'), 'success');
       } else if (result.error === 'rust_running') {
         addNotification(t('rust_running_error'), 'error');
@@ -126,6 +130,7 @@ export default function Graphics() {
 
       return (
         <>
+        <FramePacingPanel refreshTrigger={configRefreshTick} onBackupsChanged={loadBackups} />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-2">
           {presetsList.map((preset) => (
             <div 

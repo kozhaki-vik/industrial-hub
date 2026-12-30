@@ -44,6 +44,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     copyFile: (src, dest) => ipcRenderer.invoke('config:copyFile', src, dest),
     ensureDir: (dirPath) => ipcRenderer.invoke('config:ensureDir', dirPath)
   },
+  framePacing: {
+    getStatus: (options) => ipcRenderer.invoke('framePacing:getStatus', options),
+    apply: (payload) => ipcRenderer.invoke('framePacing:apply', payload),
+    revert: () => ipcRenderer.invoke('framePacing:revert'),
+    setDismissed: (payload) => ipcRenderer.invoke('framePacing:setDismissed', payload),
+    setDisplay: (displayId) => ipcRenderer.invoke('framePacing:setDisplay', displayId)
+  },
   gamma: {
     getDisplays: () => ipcRenderer.invoke('gamma:getDisplays'),
     setDisplayGamma: (brightness, deviceName) => ipcRenderer.invoke('gamma:setDisplayGamma', brightness, deviceName),
@@ -158,6 +165,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
             'network:get-hwid', 'network:get-device-id', 'network:get-device-token', 'network:save-device-token',
             'network:apply-exe-update', 'network:apply-deferred-update',
             'rustPath:setValidated',
+            'framePacing:getStatus', 'framePacing:apply', 'framePacing:revert',
+            'framePacing:setDismissed', 'framePacing:setDisplay',
             'gamma:registerShortcut', 'gamma:unregisterShortcut',
             'diagnostics:getAppVersionInfo', 'diagnostics:getHardwareInfo',
             'diagnostics:getAppPath', 'diagnostics:getAppDataPath',
