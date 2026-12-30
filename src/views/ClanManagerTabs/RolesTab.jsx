@@ -1,9 +1,11 @@
-import React, { useContext, useMemo, useState } from 'react';
+import React, { useContext, useMemo, useState, lazy, Suspense } from 'react';
 import { ClanManagerContext } from '../ClanManagerContext';
-import PermissionsTab from './PermissionsTab';
+import StaticTabFallback from '../clanManager/components/StaticTabFallback';
 import {
   Users, RotateCcw, RefreshCw, ArrowUp, Plus, Check, Trash2, Shield, Hash
 } from 'lucide-react';
+
+const PermissionsTab = lazy(() => import('./PermissionsTab'));
 
 // Memoized Standard Role Row
 const StandardRoleRow = React.memo(function StandardRoleRow({
@@ -316,9 +318,13 @@ export default function RolesTab() {
       </div>
 
       {activeSubTab === 'role_perms' ? (
-        <PermissionsTab initialMode="roles" hideModeSwitcher={true} />
+        <Suspense fallback={<StaticTabFallback />}>
+          <PermissionsTab initialMode="roles" hideModeSwitcher={true} />
+        </Suspense>
       ) : activeSubTab === 'channel_perms' ? (
-        <PermissionsTab initialMode="channels" hideModeSwitcher={true} />
+        <Suspense fallback={<StaticTabFallback />}>
+          <PermissionsTab initialMode="channels" hideModeSwitcher={true} />
+        </Suspense>
       ) : (
         <>
           {/* Roles Header */}

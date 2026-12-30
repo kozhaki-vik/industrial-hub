@@ -1,14 +1,17 @@
-import React, { useContext, useMemo, useState, useCallback, useRef, useEffect } from 'react';
+import React, { useContext, useMemo, useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
 import { ClanManagerContext } from '../ClanManagerContext';
+import StaticTabFallback from '../clanManager/components/StaticTabFallback';
 import {
   UserCheck, Volume2, RefreshCw, Search, X, Archive,
   AlertTriangle, Check, Shield, Crown, Target, Users,
   SlidersHorizontal, ChevronUp, ChevronDown,
-  RotateCcw, Calendar, Vote, History, MoreHorizontal, Clock, Trash2
+  RotateCcw, Calendar, Vote, History, MoreHorizontal, Clock, Trash2, UserPlus
 } from 'lucide-react';
 import { RosterSkeleton } from '../../components/Skeleton';
 import { showConfirm } from '../../components/ConfirmModal';
 import DiscordPanelChannelBar from '../../components/DiscordPanelChannelBar';
+
+const UnregisteredMembersSection = lazy(() => import('./roster/UnregisteredMembersSection'));
 
 const ROLE_KEYS = [
   'leaderRoleId', 'deputyLeaderRoleId', 'callerRoleId', 'recruiterRoleId',
@@ -481,7 +484,8 @@ export default function RosterTab() {
     }
   }, [sendProxyAction, config, setConfig, autoSaveConfig]);
 
-  const [rosterViewMode, setRosterViewMode] = useState('active'); // 'active' | 'archive'
+  const [rosterViewMode, setRosterViewMode] = useState('active'); // 'active' | 'archive' | 'invite'
+  const [inviteRefreshKey, setInviteRefreshKey] = useState(0);
   const [archiveFilter, setArchiveFilter] = useState('ALL'); // 'ALL' | 'LEFT' | 'KICKED' | 'BLACKLISTED' | 'ACTIVE'
   const [isResettingVoice, setIsResettingVoice] = useState(false);
   const [voiceResetDone, setVoiceResetDone] = useState(false);
@@ -907,6 +911,18 @@ export default function RosterTab() {
               {archiveCounts.ALL}
             </span>
           </button>
+          <button
+            type="button"
+            onClick={() => setRosterViewMode('invite')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+              rosterViewMode === 'invite'
+                ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-2xs font-semibold'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>{t('clan_roster_mode_invite', 'Пригласить / Без ролей')}</span>
+          </button>
         </div>
 
         {/* Action Group: 1 Main Primary Action + Context Menu (⋯) */}
@@ -917,6 +933,8 @@ export default function RosterTab() {
             onClick={() => {
               if (rosterViewMode === 'active') {
                 setRosterData(null);
+              } else if (rosterViewMode === 'invite') {
+                setInviteRefreshKey(k => k + 1);
               } else {
                 if (typeof fetchDossiers === 'function') fetchDossiers();
               }
@@ -991,6 +1009,19 @@ export default function RosterTab() {
         </div>
       </div>
 
+      {/* Invite / Unregistered Members Section */}
+      {rosterViewMode === 'invite' ? (
+        <Suspense fallback={<StaticTabFallback />}>
+          <UnregisteredMembersSection
+            refreshKey={inviteRefreshKey}
+            onMemberAssigned={() => {
+              setRosterData(null);
+              if (typeof fetchDossiers === 'function') fetchDossiers();
+            }}
+          />
+        </Suspense>
+      ) : (
+        <>
       {/* Three Compact Statistics Cards */}
       {rosterViewMode === 'active' ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1341,6 +1372,8 @@ export default function RosterTab() {
             </tbody>
           </table>
         </div>
+      )}
+        </>
       )}
     </div>
   );

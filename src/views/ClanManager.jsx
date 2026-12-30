@@ -42,7 +42,7 @@ import { useClanRolesActions } from './clanManager/hooks/useClanRolesActions';
 import { useClanModerationActions } from './clanManager/hooks/useClanModerationActions';
 import { useClanWsHandler } from './clanManager/hooks/useClanWsHandler';
 
-// Lazy-loaded tabs (19 separate JS chunks)
+// Lazy-loaded tabs (20 separate JS chunks)
 const GeneralTab = lazy(() => import('./ClanManagerTabs/GeneralTab'));
 const RolesTab = lazy(() => import('./ClanManagerTabs/RolesTab'));
 const MemberRolesTab = lazy(() => import('./ClanManagerTabs/MemberRolesTab'));
@@ -788,6 +788,7 @@ export default function ClanManager() {
     voice: t('clan_voice_header_desc', 'Автоматическое создание и управление временными войс-комнатами'),
     panels: t('clan_panels_header_desc', 'Конструктор сообщений со ссылками на соцсети, кнопками и картинкой'),
     giveaways: t('clan_giveaways_header_desc', 'Розыгрыши с условиями по ролям, активному войсу, билетам и таймеру'),
+    stream_alerts: t('clan_stream_alerts_header_desc', 'Автоматические уведомления о новых видео, Shorts и стримах в Discord'),
     economy: t('clan_economy_header_desc', 'Уровни, Rust Scrap (анти-АФК и анти-спам), лидеры и магазин скинов/DLC'),
     support: t('clan_support_header_desc', 'Связь с разработчиками, предложения новых функций и поддержка')
   };
@@ -1115,7 +1116,7 @@ export default function ClanManager() {
               userVotes={selectedUserVotes}
               userWarnings={selectedUserWarnings}
               onViewTranscript={modActions.handleViewTranscript}
-              canEdit={true}
+              canEdit={!controllerState.isReadOnly}
             />
           )}
 

@@ -227,7 +227,7 @@ export default function StreamAlertsTab() {
       title: t('sa_delete_confirm_title', 'Удалить подписку?'),
       message: t('sa_delete_confirm_msg', 'Удалить уведомления для «{{name}}» ({{platform}})?', { name: sub.displayName, platform: sub.platform }),
       confirmText: t('common_delete', 'Удалить'),
-      variant: 'danger'
+      danger: true
     });
     if (!confirmed) return;
     try {

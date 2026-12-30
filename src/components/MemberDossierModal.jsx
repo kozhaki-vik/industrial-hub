@@ -10,6 +10,7 @@ import {
 import { DossierModalGlobalSkeleton } from './Skeleton';
 
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
+import { normalizeTelegramPhone } from '../utils/phoneUtils';
 
 const isValidHttpUrl = (string) => {
   if (!string || typeof string !== 'string') return false;
@@ -216,9 +217,9 @@ function MemberDossierModal({
       }
     }
 
-    const cleanedPhone = telegramPhone.replace(/[\s\-().\u00A0]+/g, '').trim();
-    if (cleanedPhone && !/^\+?\d{7,15}$/.test(cleanedPhone)) {
-      setSaveError(t('dossier_tg_phone_invalid', 'Некорректный номер телефона Telegram (используйте международный формат, например +380991234567).'));
+    const phoneResult = normalizeTelegramPhone(telegramPhone, telegramPhoneCountry);
+    if (!phoneResult.valid) {
+      setSaveError(phoneResult.error || t('dossier_tg_phone_invalid', 'Некорректный номер телефона Telegram (используйте международный формат, например +380991234567).'));
       return;
     }
 
@@ -249,8 +250,8 @@ function MemberDossierModal({
         overallRating,
         realName: realName.trim() || null,
         telegramUsername: telegramUsername.trim() ? telegramUsername.trim().replace(/^@/, '') : null,
-        telegramPhone: cleanedPhone ? (cleanedPhone.startsWith('+') ? cleanedPhone : `+${cleanedPhone}`) : null,
-        telegramPhoneCountry: cleanedPhone ? telegramPhoneCountry : null,
+        telegramPhone: phoneResult.value,
+        telegramPhoneCountry: phoneResult.value ? telegramPhoneCountry : null,
         ignorePrefixChecks
       };
 

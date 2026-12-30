@@ -531,7 +531,25 @@ export function createBotSearchIndex(t) {
       keywords: ['черный список', 'чс', 'банлист', 'предатели', 'blacklist']
     },
 
+    {
+      id: 'roster_invite_unregistered',
+      tabId: 'roster',
+      tabName: t('clan_auto_259', 'Состав'),
+      tabIcon: UserPlus,
+      title: t('sidx_roster_invite_title', 'Пригласить и назначить участников без ролей'),
+      desc: t('sidx_roster_invite_desc', 'Список участников Discord без клан-ролей и анкеты: быстрое назначение профиля и роли или отправка приглашения'),
+      keywords: ['пригласить', 'без ролей', 'назначить', 'анкета', 'быстрое вступление', 'fast join', 'invite', 'unregistered']
+    },
     // Stats
+    {
+      id: 'stats_rust_wipe_farm',
+      tabId: 'stats',
+      tabName: t('clan_auto_261', 'Статистика'),
+      tabIcon: BarChart3,
+      title: t('sidx_rust_stats_title', 'Статистика фарма, PvP и рейдов Rust'),
+      desc: t('sidx_rust_stats_desc', 'Сера, металл, камень, дерево, скрап, киллы, K/D, ракеты и C4 с официальных серверов (Reddit, Rusticated, Rustoria)'),
+      keywords: ['статистика фарма rust', 'фарм', 'сера', 'pvp', 'пвп', 'рейды', 'ракеты', 'c4', 'скрап', 'лидерборд', 'reddit', 'rusticated', 'rustoria', 'farm', 'sulfur', 'leaderboard']
+    },
     {
       id: 'stats_voice_time',
       tabId: 'stats',
