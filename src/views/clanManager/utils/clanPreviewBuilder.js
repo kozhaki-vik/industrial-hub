@@ -298,7 +298,7 @@ export function buildLivePreviewData({
       label: 'Скачать Industrial Hub',
       emoji: '<:download:1571506463476678858>',
       style: 'link',
-      url: 'https://github.com/kozhaki-vik/industrial-hub-releases'
+      url: 'https://github.com/kozhaki-vik/industrial-hub-releases/releases/latest'
     });
     adButtons.push({
       id: 'contact_dev',

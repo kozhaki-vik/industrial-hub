@@ -3101,7 +3101,7 @@
   "clan_ads_dev_buttons_badge": "Автореклама",
   "clan_ads_dev_buttons_desc": "Ці дві кнопки завжди публікуються другим рядом на панелі реклами. Вони налаштовуються розробником у коді й не можуть бути вимкнені через панель керування кланом. Будь-яка публікація сторонньої реклами автоматично рекламує Industrial Hub і пряме звернення до розробника. Рекрутери клану не мають доступу до листування з розробником.",
   "clan_ads_dev_btn_download_title": "Завантажити Industrial Hub",
-  "clan_ads_dev_btn_download_desc": "Пряме посилання на GitHub Releases",
+  "clan_ads_dev_btn_download_desc": "Пряме завантаження останнього стабільного релізу (GitHub)",
   "clan_ads_dev_btn_active": "Активна",
   "clan_ads_dev_btn_contact_title": "Зв'язатися з розробником",
   "clan_ads_dev_btn_contact_desc": "Приватний тікет розробнику",

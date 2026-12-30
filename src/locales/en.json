@@ -3101,7 +3101,7 @@
   "clan_ads_dev_buttons_badge": "Auto-promo",
   "clan_ads_dev_buttons_desc": "These two buttons are always published in the second row of the ad panel. They are configured in the bot code and cannot be disabled from Clan Manager. Every third-party ad panel automatically promotes Industrial Hub and direct developer contact. Clan recruiters do not have access to developer conversations.",
   "clan_ads_dev_btn_download_title": "Download Industrial Hub",
-  "clan_ads_dev_btn_download_desc": "Direct link to GitHub Releases",
+  "clan_ads_dev_btn_download_desc": "Direct download of the latest stable release (GitHub)",
   "clan_ads_dev_btn_active": "Active",
   "clan_ads_dev_btn_contact_title": "Contact Developer",
   "clan_ads_dev_btn_contact_desc": "Private ticket to developer",

@@ -725,7 +725,7 @@ export default function AdsTab() {
                         {t('clan_ads_dev_btn_download_title', 'Скачать Industrial Hub')}
                       </span>
                       <span className="text-[10px] text-slate-400 block truncate">
-                        {t('clan_ads_dev_btn_download_desc', 'Прямая ссылка на GitHub Releases')}
+                        {t('clan_ads_dev_btn_download_desc', 'Прямое скачивание последнего стабильного релиза (GitHub)')}
                       </span>
                     </div>
                   </div>
