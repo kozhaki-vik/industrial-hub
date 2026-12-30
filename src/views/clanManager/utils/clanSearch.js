@@ -1,6 +1,6 @@
 import {
   Settings, Users, Hash, ShieldCheck, ScrollText, Inbox, UserPlus,
-  UserCheck, Archive, BarChart3, ShieldAlert, Volume2, Megaphone, Vote
+  UserCheck, Archive, BarChart3, ShieldAlert, Volume2, Megaphone, Vote, Radio
 } from 'lucide-react';
 
 // --- Typo-tolerant Fuzzy Search Engine (Levenshtein distance) ---
@@ -707,6 +707,15 @@ export function createBotSearchIndex(t) {
       title: t('clan_auto_167', 'Клановые голосования и опросы'),
       desc: t('clan_auto_221', 'Создание голосований с таймерами и автоматическим подведением итогов'),
       keywords: ['голосование', 'опрос', 'выборы', 'votes', 'poll']
+    },
+    {
+      id: 'stream_alerts_module',
+      tabId: 'stream_alerts',
+      tabName: t('clan_tab_stream_alerts', 'Стримы и видео'),
+      tabIcon: Radio,
+      title: t('sidx_stream_alerts_title', 'Уведомления о стримах и видео'),
+      desc: t('sidx_stream_alerts_desc', 'Автоматические анонсы YouTube, Twitch, Kick, TikTok, Trovo и RSS с @here и кнопками перехода'),
+      keywords: ['стрим', 'стримы', 'видео', 'youtube', 'ютуб', 'shorts', 'twitch', 'твич', 'kick', 'кик', 'tiktok', 'тикток', 'trovo', 'rss', 'оповещения', 'уведомления', 'here', 'stream', 'alerts']
     }
   ];
 }

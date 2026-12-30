@@ -61,6 +61,7 @@ const AdTicketsTab = lazy(() => import('./ClanManagerTabs/AdTicketsTab'));
 const SupportTab = lazy(() => import('./ClanManagerTabs/SupportTab'));
 const PanelsTab = lazy(() => import('./ClanManagerTabs/PanelsTab'));
 const GiveawaysTab = lazy(() => import('./ClanManagerTabs/GiveawaysTab'));
+const StreamAlertsTab = lazy(() => import('./ClanManagerTabs/StreamAlertsTab'));
 const EconomyShopTab = lazy(() => import('./ClanManagerTabs/EconomyShopTab'));
 
 // Lazy-loaded modals & companion preview panel
@@ -500,7 +501,7 @@ export default function ClanManager() {
       if (!discordInfo) configSync.fetchDiscordInfo();
       modActions.fetchClanWarnings();
     } else if (
-      ['roles', 'member_roles', 'channels', 'permissions', 'logs', 'recruitment', 'applications', 'votes', 'ads', 'panels', 'giveaways', 'economy'].includes(activeTab) &&
+      ['roles', 'member_roles', 'channels', 'permissions', 'logs', 'recruitment', 'applications', 'votes', 'ads', 'panels', 'giveaways', 'stream_alerts', 'economy'].includes(activeTab) &&
       !discordInfo
     ) {
       configSync.fetchDiscordInfo();
@@ -966,6 +967,7 @@ export default function ClanManager() {
                     {activeTab === 'moderation' && <ModerationTab />}
                     {activeTab === 'panels' && <PanelsTab />}
                     {activeTab === 'giveaways' && <GiveawaysTab />}
+                    {activeTab === 'stream_alerts' && <StreamAlertsTab />}
                     {activeTab === 'economy' && <EconomyShopTab />}
                     {activeTab === 'support' && <SupportTab />}
                   </Suspense>

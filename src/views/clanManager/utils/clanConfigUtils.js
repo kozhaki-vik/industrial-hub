@@ -3,14 +3,14 @@ import {
   Users, Hash, ShieldCheck, Sliders, Volume2, UserCheck, Vote, BarChart3,
   ScrollText, Inbox, UserPlus, Megaphone, Settings, ShieldAlert, LayoutGrid,
   Gift, Coins, LifeBuoy, Ban, AlertTriangle, ShoppingBag, Handshake,
-  DollarSign, HelpCircle
+  DollarSign, HelpCircle, Radio
 } from 'lucide-react';
 
 export const BOT_INVITE_URL = 'https://discord.com/oauth2/authorize?client_id=1545095227440631808&permissions=8&scope=bot%20applications.commands';
 
 export const BOT_CONFIG_TAB_IDS = [
   'general', 'roles', 'member_roles', 'channels', 'permissions',
-  'moderation', 'logs', 'voice', 'panels', 'giveaways', 'economy'
+  'moderation', 'logs', 'voice', 'panels', 'giveaways', 'stream_alerts', 'economy'
 ];
 
 export const DiscordIcon = ({ className = 'w-5 h-5' }) => React.createElement(
@@ -215,6 +215,7 @@ export const getBotConfigGroups = (t) => [
       { id: 'voice', label: t('clan_tab_voice') || 'Динамические войсы', icon: Volume2 },
       { id: 'panels', label: t('clan_tab_panels', 'Конструктор панелей'), icon: LayoutGrid },
       { id: 'giveaways', label: t('clan_tab_giveaways', 'Розыгрыши'), icon: Gift },
+      { id: 'stream_alerts', label: t('clan_tab_stream_alerts', 'Стримы и видео'), icon: Radio },
       { id: 'economy', label: t('clan_tab_economy', 'Уровни и Скрап'), icon: Coins },
     ]
   }
