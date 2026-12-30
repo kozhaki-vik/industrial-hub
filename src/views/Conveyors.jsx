@@ -17,6 +17,7 @@ import { getRustCategoryLabel, mapSidebarCategoryToRustKey } from '../data/rustC
 import { submitConveyorTemplateTelemetry, submitPersonalConveyorsBatch } from '../utils/conveyorTelemetry';
 import { stripDeveloperPreinstalledTemplates } from '../utils/conveyorSync';
 import RustCategoryIcon from '../components/RustCategoryIcon';
+import { useBackdropClose } from '../utils/useBackdropClose';
 
 const defaultCatKeys = {
   auto_craft: 'convCatAutoCraft',
@@ -268,6 +269,10 @@ export default function Conveyors() {
     }
     return getLocalizedCategoryLabel(cat, lang);
   }, [t, lang]);
+
+  const catManagerBackdropHandlers = useBackdropClose(() => setIsCatManagerOpen(false));
+  const shareModalBackdropHandlers = useBackdropClose(() => setIsShareModalOpen(false));
+  const importModalBackdropHandlers = useBackdropClose(() => setIsImportModalOpen(false));
 
   const getConveyorTitle = useCallback((tpl) => {
     if (!tpl) return '';
@@ -1404,7 +1409,7 @@ export default function Conveyors() {
 
       {/* Category Manager Modal */}
       {isCatManagerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/75 animate-in fade-in duration-200" onClick={() => setIsCatManagerOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/75 animate-in fade-in duration-200" {...catManagerBackdropHandlers}>
           <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50">
               <div className="flex items-center gap-2">
@@ -1546,7 +1551,7 @@ export default function Conveyors() {
 
       {/* Share Modal */}
       {isShareModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 animate-in fade-in duration-200" onClick={() => setIsShareModalOpen(false)}>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 animate-in fade-in duration-200" {...shareModalBackdropHandlers}>
           <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-bold text-slate-900 dark:text-white text-lg mb-2">{t('convShareTitle', 'Ваш код для обмена')}</h3>
             <p className="text-slate-500 dark:text-slate-400 text-sm mb-4">
@@ -1578,7 +1583,7 @@ export default function Conveyors() {
 
       {/* Import Modal */}
       {isImportModalOpen && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 animate-in fade-in duration-200" onClick={() => setIsImportModalOpen(false)}>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/75 animate-in fade-in duration-200" {...importModalBackdropHandlers}>
           <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800 p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-bold text-slate-900 dark:text-white text-lg mb-2">{t('convImportTitle', 'Импорт шаблонов')}</h3>
             <p className="text-slate-500 dark:text-slate-400 text-sm mb-4">

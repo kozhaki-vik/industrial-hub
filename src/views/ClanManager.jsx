@@ -54,6 +54,7 @@ const VotesTab = lazy(() => import('./ClanManagerTabs/VotesTab'));
 const AdsTab = lazy(() => import('./ClanManagerTabs/AdsTab'));
 const RosterTab = lazy(() => import('./ClanManagerTabs/RosterTab'));
 const StatsTab = lazy(() => import('./ClanManagerTabs/StatsTab'));
+const RustStatsTab = lazy(() => import('./ClanManagerTabs/RustStatsTab'));
 const LogsTab = lazy(() => import('./ClanManagerTabs/LogsTab'));
 const ModerationTab = lazy(() => import('./ClanManagerTabs/ModerationTab'));
 const ApplicationsTab = lazy(() => import('./ClanManagerTabs/ApplicationsTab'));
@@ -501,7 +502,7 @@ export default function ClanManager() {
       if (!discordInfo) configSync.fetchDiscordInfo();
       modActions.fetchClanWarnings();
     } else if (
-      ['roles', 'member_roles', 'channels', 'permissions', 'logs', 'recruitment', 'applications', 'votes', 'ads', 'panels', 'giveaways', 'stream_alerts', 'economy'].includes(activeTab) &&
+      ['roles', 'member_roles', 'channels', 'permissions', 'logs', 'recruitment', 'applications', 'votes', 'ads', 'panels', 'giveaways', 'stream_alerts', 'economy', 'rust_stats'].includes(activeTab) &&
       !discordInfo
     ) {
       configSync.fetchDiscordInfo();
@@ -774,6 +775,7 @@ export default function ClanManager() {
     roster: t('clan_roster_header_desc', 'Управление активным составом клана, онлайн и голосовая активность'),
     votes: t('clan_votes_header_desc', 'Внутриклановые опросы, выбор сервера и голосования за вайпы'),
     stats: t('clan_stats_header_desc', 'Аналитика активности бойцов, голосовые сессии и рейтинг вайпов'),
+    rust_stats: t('clan_rust_stats_header_desc', 'Фарм, PvP, рейды на официальных серверах Rust, подключение сессий Steam QR и панель для Discord'),
     applications: t('clan_apps_header_desc', 'Входящие заявки от кандидатов на вступление в клан'),
     recruitment: t('clan_rec_header_desc', 'Интерактивная панель набора, опросник и тикеты в Discord'),
     ads: t('clan_ads_header_desc', 'Панель платной рекламы, партнерские тикеты и спонсоры'),
@@ -964,6 +966,7 @@ export default function ClanManager() {
                     {activeTab === 'ad_tickets' && <AdTicketsTab />}
                     {activeTab === 'roster' && <RosterTab />}
                     {activeTab === 'stats' && <StatsTab />}
+                    {activeTab === 'rust_stats' && <RustStatsTab />}
                     {activeTab === 'logs' && <LogsTab />}
                     {activeTab === 'moderation' && <ModerationTab />}
                     {activeTab === 'panels' && <PanelsTab />}

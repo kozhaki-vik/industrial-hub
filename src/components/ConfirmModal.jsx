@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AlertTriangle, HelpCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useBackdropClose } from '../utils/useBackdropClose';
 
 let confirmHandler = null;
 
@@ -53,18 +54,21 @@ export default function ConfirmModal() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [modalState]);
 
-  if (!modalState) return null;
+  const handleClose = useCallback((confirmed) => {
+    setModalState(prev => {
+      if (prev?.resolve) prev.resolve(confirmed);
+      return null;
+    });
+  }, []);
 
-  const handleClose = (confirmed) => {
-    const res = modalState.resolve;
-    setModalState(null);
-    if (res) res(confirmed);
-  };
+  const backdropHandlers = useBackdropClose(() => handleClose(false));
+
+  if (!modalState) return null;
 
   return (
     <div 
       className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 animate-fade-in"
-      onClick={() => handleClose(false)}
+      {...backdropHandlers}
     >
       <div 
         className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5 animate-scale-in"

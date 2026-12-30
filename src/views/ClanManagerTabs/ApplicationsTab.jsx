@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { ApplicationsTableSkeleton } from '../../components/Skeleton';
 import { showConfirm } from '../../components/ConfirmModal';
+import { useBackdropClose } from '../../utils/useBackdropClose';
 
 // --- Memoized clan application row ---
 const ApplicationRow = React.memo(function ApplicationRow({
@@ -245,6 +246,8 @@ export default function ApplicationsTab() {
       handleUpdateAppStatus(targetId, 'REJECTED', trimmedReason || undefined);
     }
   }, [rejectModalApp, rejectReasonInput, closeRejectModal, handleUpdateAppStatus]);
+
+  const rejectBackdropHandlers = useBackdropClose(closeRejectModal);
 
   useEffect(() => {
     if (!rejectModalApp) return;
@@ -558,7 +561,7 @@ export default function ApplicationsTab() {
       {rejectModalApp && createPortal(
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 animate-main-fade-in"
-          onClick={closeRejectModal}
+          {...rejectBackdropHandlers}
         >
           <form
             onSubmit={handleConfirmReject}

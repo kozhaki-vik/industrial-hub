@@ -3827,6 +3827,192 @@ instanceLockPromise.then(() => {
     return accountManager ? await accountManager.openWebCabinet() : { success: false, error: 'AccountManager not initialized' };
   });
 
+  // Ephemeral Steam QR / OAuth login window for per-guild Rust stats providers (Rustoria / Rusticated)
+  let activeRustStatsAuthWin = null;
+  let activeRustStatsAuthCleanup = null;
+
+  handleSecureIpc('rustStats:cancelAuth', async () => {
+    try {
+      if (typeof activeRustStatsAuthCleanup === 'function') {
+        await activeRustStatsAuthCleanup({ success: false, cancelled: true });
+      }
+    } catch {}
+    return { success: true };
+  });
+
+  handleSecureIpc('rustStats:authLogin', async (_event, rawProvider) => {
+    const provider = String(rawProvider || '').trim().toLowerCase();
+    if (provider !== 'rustoria' && provider !== 'rusticated') {
+      return { success: false, error: 'Неподдерживаемый провайдер авторизации.' };
+    }
+
+    if (activeRustStatsAuthWin && !activeRustStatsAuthWin.isDestroyed()) {
+      activeRustStatsAuthWin.focus();
+      return { success: false, error: 'Окно авторизации уже открыто.' };
+    }
+
+    const startUrl = provider === 'rustoria'
+      ? 'https://rustoria.co/leaderboards'
+      : 'https://rusticated.com/leaderboards';
+    const allowHosts = provider === 'rustoria'
+      ? ['rustoria.co', 'steamcommunity.com', 'steampowered.com']
+      : ['rusticated.com', 'steamcommunity.com', 'steampowered.com'];
+    const targetDomain = provider === 'rustoria' ? 'rustoria.co' : 'rusticated.com';
+
+    const isAllowedUrl = (candidate) => {
+      try {
+        const parsed = new URL(candidate);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+        const h = parsed.hostname.toLowerCase();
+        return allowHosts.some((d) => h === d || h.endsWith(`.${d}`));
+      } catch {
+        return false;
+      }
+    };
+
+    const { session: electronSession } = require('electron');
+    const partitionName = `rust-stats-auth-${provider}-${Date.now()}`;
+    const authSession = electronSession.fromPartition(partitionName);
+
+    const win = new BrowserWindow({
+      width: 980,
+      height: 760,
+      parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+      modal: false,
+      autoHideMenuBar: true,
+      title: provider === 'rustoria'
+        ? 'Подключение Rustoria — войдите через Steam (QR)'
+        : 'Подключение Rusticated — войдите через Steam (QR)',
+      backgroundColor: '#0f172a',
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        webviewTag: false,
+        partition: partitionName
+      }
+    });
+    win.setMenu(null);
+    activeRustStatsAuthWin = win;
+
+    return await new Promise((resolve) => {
+      let settled = false;
+      let visitedSteam = false;
+      let timeoutTimer = null;
+      const cfDropRe = /^(cf_|__cf|_ga|_gid|_gat|_fbp|cookieconsent|intercom)/i;
+
+      const finish = async (result) => {
+        if (settled) return;
+        settled = true;
+        if (timeoutTimer) {
+          clearTimeout(timeoutTimer);
+          timeoutTimer = null;
+        }
+        try {
+          authSession.cookies.removeListener('changed', onCookieChanged);
+        } catch {}
+        activeRustStatsAuthCleanup = null;
+        if (activeRustStatsAuthWin === win) {
+          activeRustStatsAuthWin = null;
+        }
+        try {
+          await authSession.clearStorageData();
+          await authSession.clearCache();
+        } catch {}
+        try {
+          if (!win.isDestroyed()) win.destroy();
+        } catch {}
+        resolve(result);
+      };
+
+      activeRustStatsAuthCleanup = finish;
+
+      const tryCaptureCookies = async () => {
+        if (settled || win.isDestroyed()) return;
+        try {
+          if (provider === 'rustoria') {
+            const cookies = await authSession.cookies.get({ domain: 'rustoria.co', name: 'access_token' });
+            const hit = cookies.find((c) => c && c.name === 'access_token' && typeof c.value === 'string' && c.value.length >= 20);
+            if (hit) {
+              await finish({ success: true, provider, cookie: `access_token=${hit.value}` });
+            }
+          } else {
+            const currentUrl = win.webContents.getURL() || '';
+            let host = '';
+            try { host = new URL(currentUrl).hostname.toLowerCase(); } catch {}
+            if (!visitedSteam || (host !== 'rusticated.com' && !host.endsWith('.rusticated.com'))) return;
+            const cookies = await authSession.cookies.get({ domain: 'rusticated.com' });
+            const validPairs = cookies.filter((c) => c && c.name && typeof c.value === 'string' && c.value.length >= 16 && !cfDropRe.test(c.name));
+            if (validPairs.length > 0) {
+              const serialized = validPairs.map((c) => `${c.name}=${c.value}`).join('; ');
+              await finish({ success: true, provider, cookie: serialized });
+            }
+          }
+        } catch {}
+      };
+
+      const onCookieChanged = (_evt, cookie, _cause, removed) => {
+        if (removed || settled) return;
+        const dom = String(cookie?.domain || '').toLowerCase();
+        if (dom.includes(targetDomain)) {
+          tryCaptureCookies();
+        }
+      };
+
+      authSession.cookies.on('changed', onCookieChanged);
+
+      win.webContents.setWindowOpenHandler(({ url }) => {
+        if (isAllowedUrl(url)) {
+          try {
+            const h = new URL(url).hostname.toLowerCase();
+            if (h.includes('steamcommunity.com') || h.includes('steampowered.com')) visitedSteam = true;
+          } catch {}
+          win.loadURL(url).catch(() => {});
+        }
+        return { action: 'deny' };
+      });
+
+      win.webContents.on('will-navigate', (navEvt, navUrl) => {
+        if (!isAllowedUrl(navUrl)) {
+          navEvt.preventDefault();
+          return;
+        }
+        try {
+          const h = new URL(navUrl).hostname.toLowerCase();
+          if (h.includes('steamcommunity.com') || h.includes('steampowered.com')) visitedSteam = true;
+        } catch {}
+      });
+
+      win.webContents.on('did-navigate', (_evt, navUrl) => {
+        try {
+          const h = new URL(navUrl).hostname.toLowerCase();
+          if (h.includes('steamcommunity.com') || h.includes('steampowered.com')) visitedSteam = true;
+        } catch {}
+        setTimeout(() => tryCaptureCookies(), 400);
+      });
+
+      win.webContents.on('did-finish-load', () => {
+        setTimeout(() => tryCaptureCookies(), 600);
+      });
+
+      win.webContents.on('will-attach-webview', (e) => {
+        e.preventDefault();
+      });
+
+      win.on('closed', () => {
+        finish({ success: false, cancelled: true });
+      });
+
+      timeoutTimer = setTimeout(() => {
+        finish({ success: false, error: 'Время ожидания авторизации истекло (5 мин).' });
+      }, 5 * 60 * 1000);
+
+      win.loadURL(startUrl).catch((err) => {
+        finish({ success: false, error: `Не удалось открыть страницу входа: ${err.message}` });
+      });
+    });
+  });
+
   createWindow();
 
   app.on('activate', function () {

@@ -3,7 +3,7 @@ import {
   Users, Hash, ShieldCheck, Sliders, Volume2, UserCheck, Vote, BarChart3,
   ScrollText, Inbox, UserPlus, Megaphone, Settings, ShieldAlert, LayoutGrid,
   Gift, Coins, LifeBuoy, Ban, AlertTriangle, ShoppingBag, Handshake,
-  DollarSign, HelpCircle, Radio
+  DollarSign, HelpCircle, Radio, Pickaxe
 } from 'lucide-react';
 
 export const BOT_INVITE_URL = 'https://discord.com/oauth2/authorize?client_id=1545095227440631808&permissions=8&scope=bot%20applications.commands';
@@ -181,6 +181,7 @@ export const getClanTabs = (t, { pendingAppsCount, openAdTicketsCount, activeTab
   { id: 'roster', label: t('clan_tab_roster', 'Состав'), icon: UserCheck },
   { id: 'votes', label: t('clan_tab_votes', 'Голосования'), icon: Vote },
   { id: 'stats', label: t('clan_tab_stats', 'Статистика'), icon: BarChart3 },
+  { id: 'rust_stats', label: t('clan_tab_rust_stats', 'Статистика Rust'), icon: Pickaxe },
   ...(pendingAppsCount > 0 || activeTab === 'applications' ? [
     { id: 'applications', label: t('clan_tab_applications', 'Заявки в клан'), icon: ScrollText }
   ] : []),

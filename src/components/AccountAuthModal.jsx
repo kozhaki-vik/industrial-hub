@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Eye, EyeOff, Loader2, Cloud, AlertCircle, ExternalLink } from 'lucide-react';
 import { useAccount } from '../contexts/AccountContext';
+import { useBackdropClose } from '../utils/useBackdropClose';
 
 const GoogleIcon = ({ className }) => (
   <svg viewBox="0 0 24 24" className={className} xmlns="http://www.w3.org/2000/svg">
@@ -53,6 +54,8 @@ export default function AccountAuthModal() {
     }
   }, [authModalOpen, authModalTab]);
 
+  const backdropHandlers = useBackdropClose(closeAuthModal);
+
   if (!authModalOpen) return null;
 
   const googleEnabled = Boolean(providers?.google?.enabled);
@@ -98,7 +101,7 @@ export default function AccountAuthModal() {
   return (
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/75 animate-main-fade-in"
-      onClick={closeAuthModal}
+      {...backdropHandlers}
     >
       <div
         className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"

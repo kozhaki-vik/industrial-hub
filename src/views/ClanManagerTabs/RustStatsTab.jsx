@@ -2,10 +2,13 @@ import React, { useContext, useState, useEffect, useCallback, useMemo } from 're
 import {
   Pickaxe, Crosshair, Flame, RefreshCw, Plus, Search, X,
   ExternalLink, AlertTriangle, Check, ChevronDown, ChevronUp,
-  Users, Server, Clock, ShieldAlert, Loader2, ArrowRight
+  Users, Server, Clock, ShieldAlert, Loader2, ArrowRight,
+  KeyRound, LogOut, QrCode, Pin
 } from 'lucide-react';
-import { ClanManagerContext } from '../../ClanManagerContext';
-import { lockBodyScroll, unlockBodyScroll } from '../../../utils/scrollLock';
+import { ClanManagerContext } from '../ClanManagerContext';
+import DiscordPanelChannelBar from '../../components/DiscordPanelChannelBar';
+import { lockBodyScroll, unlockBodyScroll } from '../../utils/scrollLock';
+import { useBackdropClose } from '../../utils/useBackdropClose';
 
 function formatNumber(val) {
   const num = Math.round(Number(val) || 0);
@@ -20,6 +23,21 @@ function formatPlaytime(seconds) {
   const m = Math.floor((sec % 3600) / 60);
   if (h > 0) return `${h}ч ${m}м`;
   return `${m}м`;
+}
+
+function formatShortDate(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleString('ru-RU', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch {
+    return '';
+  }
 }
 
 function availabilityLabel(availability, t) {
@@ -63,9 +81,12 @@ function defaultSortKey(category) {
   return 'sulfur';
 }
 
-export default function RustWipeStatsView() {
+export default function RustStatsTab() {
   const {
     t,
+    config,
+    setConfig,
+    discordInfo,
     sendProxyAction,
     openExternalUrl,
     isReadOnly,
@@ -75,6 +96,10 @@ export default function RustWipeStatsView() {
   } = useContext(ClanManagerContext);
 
   const [providers, setProviders] = useState([]);
+  const [sessionAuth, setSessionAuth] = useState({
+    rustoria: { connected: false, source: null },
+    rusticated: { connected: false, source: null }
+  });
   const [providerId, setProviderId] = useState('reddit');
   const [serverId, setServerId] = useState('');
   const [wipeId, setWipeId] = useState('');
@@ -82,7 +107,11 @@ export default function RustWipeStatsView() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [noticeBanner, setNoticeBanner] = useState(null);
   const [cooldownSec, setCooldownSec] = useState(0);
+
+  const [authBusyProvider, setAuthBusyProvider] = useState(null);
+  const [savingDefault, setSavingDefault] = useState(false);
 
   const [category, setCategory] = useState('farm'); // 'farm' | 'pvp' | 'raids'
   const [sortKey, setSortKey] = useState('sulfur');
@@ -99,6 +128,23 @@ export default function RustWipeStatsView() {
   const [suggestError, setSuggestError] = useState(null);
   const [suggestSuccess, setSuggestSuccess] = useState(null);
 
+  const suggestBackdropHandlers = useBackdropClose(() => setSuggestOpen(false));
+
+  const rustStatsCfg = useMemo(() => {
+    const defaults = { defaultProvider: 'reddit', defaultServerId: null, panelChannelId: null, panelMessageId: null };
+    if (!config?.rustStatsConfigJson) return defaults;
+    try {
+      const parsed = typeof config.rustStatsConfigJson === 'string'
+        ? JSON.parse(config.rustStatsConfigJson)
+        : config.rustStatsConfigJson;
+      return parsed && typeof parsed === 'object' ? { ...defaults, ...parsed } : defaults;
+    } catch {
+      return defaults;
+    }
+  }, [config?.rustStatsConfigJson]);
+
+  const isCurrentDefault = rustStatsCfg.defaultProvider === providerId && (rustStatsCfg.defaultServerId || '') === (serverId || '');
+
   useEffect(() => {
     if (cooldownSec <= 0) return;
     const timer = setInterval(() => {
@@ -112,6 +158,14 @@ export default function RustWipeStatsView() {
     lockBodyScroll();
     return () => unlockBodyScroll();
   }, [suggestOpen]);
+
+  const fetchCatalog = useCallback(async () => {
+    const cat = await sendProxyAction('get_rust_stats_catalog');
+    if (Array.isArray(cat?.providers)) setProviders(cat.providers);
+    if (cat?.sessionAuth) setSessionAuth(cat.sessionAuth);
+    if (Number(cat?.refreshCooldownSec) > 0) setCooldownSec(Number(cat.refreshCooldownSec));
+    return cat;
+  }, [sendProxyAction]);
 
   const fetchReport = useCallback(async ({
     nextProviderId,
@@ -151,15 +205,10 @@ export default function RustWipeStatsView() {
     (async () => {
       setLoading(true);
       try {
-        const cat = await sendProxyAction('get_rust_stats_catalog');
+        const cat = await fetchCatalog();
         if (cancelled) return;
-        const provList = Array.isArray(cat?.providers) ? cat.providers : [];
-        setProviders(provList);
         const defProvider = cat?.config?.defaultProvider || 'reddit';
         const defServer = cat?.config?.defaultServerId || null;
-        if (Number(cat?.refreshCooldownSec) > 0) {
-          setCooldownSec(Number(cat.refreshCooldownSec));
-        }
         setProviderId(defProvider);
         await fetchReport({ nextProviderId: defProvider, nextServerId: defServer });
       } catch (err) {
@@ -172,7 +221,142 @@ export default function RustWipeStatsView() {
     return () => {
       cancelled = true;
     };
-  }, [sendProxyAction, fetchReport, t]);
+  }, [fetchCatalog, fetchReport, t]);
+
+  const handlePublishPanel = useCallback(async (targetChannelId) => {
+    const res = await sendProxyAction('publish_or_move_panel', {
+      panelType: 'rust_stats',
+      targetChannelId,
+      options: {
+        defaultProvider: providerId || 'reddit',
+        defaultServerId: serverId || null
+      }
+    });
+    if (res?.success) {
+      if (res.config && typeof setConfig === 'function') setConfig(res.config);
+      return { success: true };
+    }
+    return { success: false, error: res?.error };
+  }, [sendProxyAction, providerId, serverId, setConfig]);
+
+  const handleSyncPanel = useCallback(async () => {
+    await sendProxyAction('sync_panel', { panelType: 'rust_stats' });
+  }, [sendProxyAction]);
+
+  const handleDeletePanel = useCallback(async () => {
+    const res = await sendProxyAction('delete_panel', { panelType: 'rust_stats' });
+    if (res?.success && res.config && typeof setConfig === 'function') {
+      setConfig(res.config);
+    }
+  }, [sendProxyAction, setConfig]);
+
+  const handleSaveDefaultServer = async () => {
+    if (isReadOnly || savingDefault || !providerId) return;
+    setSavingDefault(true);
+    setNoticeBanner(null);
+    try {
+      const res = await sendProxyAction('save_rust_stats_defaults', {
+        defaultProvider: providerId,
+        defaultServerId: serverId || null
+      });
+      if (res?.success) {
+        if (res.config && typeof setConfig === 'function') setConfig(res.config);
+        setNoticeBanner({
+          type: 'success',
+          text: t('rust_stats_default_saved', 'Выбранный сервер сохранён как основной для панели и команд в Discord.')
+        });
+      } else {
+        setNoticeBanner({
+          type: 'error',
+          text: res?.error || t('rust_stats_default_save_err', 'Не удалось сохранить сервер по умолчанию.')
+        });
+      }
+    } catch (err) {
+      setNoticeBanner({ type: 'error', text: err?.message || t('rust_stats_default_save_err', 'Ошибка сохранения.') });
+    } finally {
+      setSavingDefault(false);
+    }
+  };
+
+  const handleConnectSession = async (targetProvider) => {
+    if (isReadOnly || authBusyProvider) return;
+    if (!window.electronAPI?.rustStats?.authLogin) {
+      setNoticeBanner({
+        type: 'error',
+        text: t('rust_stats_auth_desktop_only', 'Подключение через окно Steam QR доступно только в настольной версии Industrial Hub.')
+      });
+      return;
+    }
+
+    setAuthBusyProvider(targetProvider);
+    setNoticeBanner(null);
+    try {
+      const authRes = await window.electronAPI.rustStats.authLogin(targetProvider);
+      if (!authRes?.success) {
+        if (!authRes?.cancelled && authRes?.error) {
+          setNoticeBanner({ type: 'error', text: authRes.error });
+        }
+        return;
+      }
+
+      const saveRes = await sendProxyAction('save_rust_stats_session', {
+        provider: targetProvider,
+        cookie: authRes.cookie
+      });
+      if (!saveRes?.success) {
+        setNoticeBanner({
+          type: 'error',
+          text: saveRes?.error || t('rust_stats_auth_save_err', 'Не удалось сохранить сессию в боте.')
+        });
+        return;
+      }
+
+      if (saveRes.sessionAuth) setSessionAuth(saveRes.sessionAuth);
+      if (Array.isArray(saveRes.providers)) setProviders(saveRes.providers);
+      setNoticeBanner({
+        type: 'success',
+        text: t('rust_stats_auth_connected', 'Сессия {{provider}} успешно подключена и сохранена в зашифрованном виде.', {
+          provider: targetProvider === 'rustoria' ? 'Rustoria' : 'Rusticated'
+        })
+      });
+
+      if (providerId === targetProvider) {
+        await fetchReport({ nextProviderId: providerId, nextServerId: serverId || null, nextWipeId: wipeId || null, forceRefresh: true });
+      }
+    } catch (err) {
+      setNoticeBanner({ type: 'error', text: err?.message || t('rust_stats_auth_save_err', 'Ошибка подключения сессии.') });
+    } finally {
+      setAuthBusyProvider(null);
+    }
+  };
+
+  const handleDisconnectSession = async (targetProvider) => {
+    if (isReadOnly || authBusyProvider) return;
+    setAuthBusyProvider(targetProvider);
+    setNoticeBanner(null);
+    try {
+      const res = await sendProxyAction('clear_rust_stats_session', { provider: targetProvider });
+      if (res?.success) {
+        if (res.sessionAuth) setSessionAuth(res.sessionAuth);
+        if (Array.isArray(res.providers)) setProviders(res.providers);
+        setNoticeBanner({
+          type: 'success',
+          text: t('rust_stats_auth_disconnected', 'Сессия {{provider}} отключена.', {
+            provider: targetProvider === 'rustoria' ? 'Rustoria' : 'Rusticated'
+          })
+        });
+        if (providerId === targetProvider) {
+          await fetchReport({ nextProviderId: providerId, nextServerId: serverId || null, nextWipeId: wipeId || null });
+        }
+      } else {
+        setNoticeBanner({ type: 'error', text: res?.error || t('rust_stats_auth_disconnect_err', 'Ошибка отключения сессии.') });
+      }
+    } catch (err) {
+      setNoticeBanner({ type: 'error', text: err?.message || t('rust_stats_auth_disconnect_err', 'Ошибка отключения сессии.') });
+    } finally {
+      setAuthBusyProvider(null);
+    }
+  };
 
   const handleCategoryChange = (nextCat) => {
     setCategory(nextCat);
@@ -260,8 +444,178 @@ export default function RustWipeStatsView() {
     });
   }, [report?.rows, searchQuery, sortKey, sortOrder]);
 
+  const rustoriaAuth = sessionAuth?.rustoria || {};
+  const rusticatedAuth = sessionAuth?.rusticated || {};
+
   return (
-    <div className="space-y-5">
+    <div className="w-full space-y-5 animate-main-fade-in">
+      {/* Card 1: Discord Channel Panel */}
+      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2.5">
+        <div>
+          <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Pickaxe className="w-4 h-4 text-orange-500" />
+            <span>{t('rust_stats_panel_card_title', 'Панель статистики Rust в Discord')}</span>
+          </h4>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {t('rust_stats_panel_card_desc', 'Опубликуйте панель в отдельном канале: участники смогут нажать «Моя статистика» (скрытое сообщение с PvP, фармом и рейдами) или «Статистика клана».')}
+          </p>
+        </div>
+
+        <DiscordPanelChannelBar
+          title={t('rust_stats_panel_bar_title', 'Панель «Моя статистика / Клан»')}
+          channelId={rustStatsCfg.panelChannelId}
+          discordChannels={discordInfo?.channels || []}
+          onPublishOrMove={handlePublishPanel}
+          onSync={handleSyncPanel}
+          onDelete={handleDeletePanel}
+          activeDesc={t('rust_stats_panel_active_desc', 'Панель активна в канале. Участники видят кнопки «Моя статистика» и «Статистика клана».')}
+          promptText={t('rust_stats_panel_prompt', 'Выберите канал Discord для публикации панели статистики Rust.')}
+          deleteConfirmDesc={t('rust_stats_panel_delete_confirm', 'Удалить панель статистики Rust из канала Discord?')}
+          icon={Pickaxe}
+          accentColor="orange"
+        />
+      </div>
+
+      {/* Card 2: Per-guild Steam QR Session Connections */}
+      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-blue-500" />
+              <span>{t('rust_stats_auth_card_title', 'Подключение сессий (Rustoria / Rusticated)')}</span>
+            </h4>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              {t('rust_stats_auth_card_hint', 'Откроется окно входа через Steam (QR-код). Рекомендуется запасной Steam-аккаунт: данные Steam не сохраняются, хранится только зашифрованный токен сервиса для вашего клана.')}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {/* Rustoria */}
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-3 flex-wrap">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-900 dark:text-white">Rustoria</span>
+                {rustoriaAuth.connected ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                    {t('rust_stats_auth_status_ok', 'Подключено')}
+                  </span>
+                ) : rustoriaAuth.isExpired ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+                    {t('rust_stats_auth_status_expired', 'Истекла')}
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                    {t('rust_stats_auth_status_off', 'Не подключено')}
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                {rustoriaAuth.connected ? (
+                  <>
+                    {rustoriaAuth.accountName ? `${rustoriaAuth.accountName} • ` : ''}
+                    {rustoriaAuth.source === 'env'
+                      ? t('rust_stats_auth_source_env', 'из .env бота')
+                      : rustoriaAuth.expiresAt
+                        ? `${t('rust_stats_auth_until', 'до')} ${formatShortDate(rustoriaAuth.expiresAt)}`
+                        : t('rust_stats_auth_source_guild', 'сессия клана')}
+                  </>
+                ) : (
+                  t('rust_stats_auth_rustoria_desc', 'Требуется для лидербордов Rustoria')
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={isReadOnly || authBusyProvider !== null}
+                onClick={() => handleConnectSession('rustoria')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {authBusyProvider === 'rustoria' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <QrCode className="w-3.5 h-3.5" />}
+                <span>{t('rust_stats_auth_login_btn', 'Войти через Steam (QR)')}</span>
+              </button>
+              {rustoriaAuth.source === 'guild' && (
+                <button
+                  type="button"
+                  disabled={isReadOnly || authBusyProvider !== null}
+                  onClick={() => handleDisconnectSession('rustoria')}
+                  title={t('rust_stats_auth_disconnect_btn', 'Отключить')}
+                  className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 hover:text-rose-500 hover:border-rose-400 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Rusticated */}
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-3 flex-wrap">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-900 dark:text-white">Rusticated</span>
+                {rusticatedAuth.connected ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                    {t('rust_stats_auth_full_mode', 'Полный режим')}
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                    {t('rust_stats_avail_partial', 'Топ-45 PvP')}
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                {rusticatedAuth.connected
+                  ? (rusticatedAuth.source === 'env'
+                      ? t('rust_stats_auth_source_env', 'из .env бота')
+                      : t('rust_stats_auth_rusticated_full_desc', 'Фарм, рейды, прошлые вайпы доступны'))
+                  : t('rust_stats_auth_rusticated_desc', 'Без входа — только Топ-45 PvP текущего вайпа')}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={isReadOnly || authBusyProvider !== null}
+                onClick={() => handleConnectSession('rusticated')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {authBusyProvider === 'rusticated' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <QrCode className="w-3.5 h-3.5" />}
+                <span>{t('rust_stats_auth_login_btn', 'Войти через Steam (QR)')}</span>
+              </button>
+              {rusticatedAuth.source === 'guild' && (
+                <button
+                  type="button"
+                  disabled={isReadOnly || authBusyProvider !== null}
+                  onClick={() => handleDisconnectSession('rusticated')}
+                  title={t('rust_stats_auth_disconnect_btn', 'Отключить')}
+                  className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 hover:text-rose-500 hover:border-rose-400 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {noticeBanner && (
+          <div className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+            noticeBanner.type === 'error'
+              ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300'
+              : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
+          }`}>
+            <div className="flex items-center gap-2">
+              {noticeBanner.type === 'error' ? <AlertTriangle className="w-4 h-4 shrink-0" /> : <Check className="w-4 h-4 shrink-0" />}
+              <span>{noticeBanner.text}</span>
+            </div>
+            <button type="button" onClick={() => setNoticeBanner(null)} className="cursor-pointer opacity-70 hover:opacity-100">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Filters Bar */}
       <div className="p-4 rounded-2xl bg-white dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -392,6 +746,19 @@ export default function RustWipeStatsView() {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
+              disabled={isReadOnly || savingDefault || isCurrentDefault || !providerId}
+              onClick={handleSaveDefaultServer}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {savingDefault ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : isCurrentDefault ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Pin className="w-3.5 h-3.5 text-blue-500" />}
+              <span>
+                {isCurrentDefault
+                  ? t('rust_stats_default_active', 'Основной для Discord')
+                  : t('rust_stats_set_default_btn', 'Сделать основным для Discord')}
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setSuggestError(null);
                 setSuggestSuccess(null);
@@ -429,15 +796,29 @@ export default function RustWipeStatsView() {
       )}
 
       {report?.notice && (
-        <div className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
+        <div className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-3 flex-wrap ${
           report.status === 'ERROR'
             ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300'
             : report.status === 'AUTH_REQUIRED' || report.status === 'PARTIAL_PUBLIC_ONLY'
               ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200'
               : 'bg-slate-100 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
         }`}>
-          <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{String(report.notice).replace(/\*\*/g, '')}</span>
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{String(report.notice).replace(/\*\*/g, '')}</span>
+          </div>
+          {(report.status === 'AUTH_REQUIRED' || report.status === 'PARTIAL_PUBLIC_ONLY') &&
+            (providerId === 'rustoria' || providerId === 'rusticated') && (
+              <button
+                type="button"
+                disabled={isReadOnly || authBusyProvider !== null}
+                onClick={() => handleConnectSession(providerId)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-600 hover:bg-amber-500 text-white cursor-pointer shrink-0 disabled:opacity-50"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>{t('rust_stats_auth_login_btn', 'Войти через Steam (QR)')}</span>
+              </button>
+            )}
         </div>
       )}
 
@@ -681,7 +1062,7 @@ export default function RustWipeStatsView() {
       {suggestOpen && (
         <div
           className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/80 p-4"
-          onClick={() => setSuggestOpen(false)}
+          {...suggestBackdropHandlers}
         >
           <div
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4"

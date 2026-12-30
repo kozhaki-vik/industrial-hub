@@ -65,7 +65,8 @@ export default function ChannelsTab() {
     discordInfo,
     fetchDiscordInfo,
     fetchDynamicVoice,
-    sendProxyAction
+    sendProxyAction,
+    isReadOnly
   } = useContext(ClanManagerContext);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -154,6 +155,7 @@ export default function ChannelsTab() {
         discordInfo={discordInfo}
         queueAutoSave={queueAutoSave}
         sendProxyAction={sendProxyAction}
+        isReadOnly={isReadOnly}
       />
 
       <div className="space-y-3">

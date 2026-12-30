@@ -148,6 +148,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
       return () => ipcRenderer.removeListener('account:sessionExpired', wrapped);
     }
   },
+  rustStats: {
+    authLogin: (provider) => ipcRenderer.invoke('rustStats:authLogin', provider),
+    cancelAuth: () => ipcRenderer.invoke('rustStats:cancelAuth')
+  },
   ipcRenderer: {
     invoke: (channel, ...args) => {
         const ALLOWED_CHANNELS = [
@@ -178,7 +182,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
             'seasonal:testFireworks', 'seasonal:stopFireworks', 'seasonal:startPreview', 'seasonal:stopPreview',
             'account:getSession', 'account:getProviders', 'account:login', 'account:register',
             'account:startOAuth', 'account:cancelOAuth', 'account:logout',
-            'account:getCloudConveyors', 'account:saveCloudConveyors', 'account:openWebCabinet'
+            'account:getCloudConveyors', 'account:saveCloudConveyors', 'account:openWebCabinet',
+            'rustStats:authLogin', 'rustStats:cancelAuth'
         ];
         if (!ALLOWED_CHANNELS.includes(channel)) {
             console.error(`Blocked IPC invoke to unauthorized channel: ${channel}`);

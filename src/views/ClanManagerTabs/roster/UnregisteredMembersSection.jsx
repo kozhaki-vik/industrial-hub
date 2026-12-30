@@ -7,6 +7,7 @@ import { ClanManagerContext } from '../../ClanManagerContext';
 import FastJoinPanelCard from '../../clanManager/components/FastJoinPanelCard';
 import { TELEGRAM_COUNTRIES, normalizeTelegramPhone } from '../../../utils/phoneUtils';
 import { lockBodyScroll, unlockBodyScroll } from '../../../utils/scrollLock';
+import { useBackdropClose } from '../../../utils/useBackdropClose';
 
 const COUNTRY_KEYS = Object.keys(TELEGRAM_COUNTRIES);
 
@@ -238,6 +239,8 @@ export default function UnregisteredMembersSection({ refreshKey = 0, onMemberAss
     }
   };
 
+  const assignBackdropHandlers = useBackdropClose(() => setAssignTarget(null));
+
   return (
     <div className="space-y-4">
       {/* Embedded Fast Join Panel Card (same component as ChannelsTab) */}
@@ -248,6 +251,7 @@ export default function UnregisteredMembersSection({ refreshKey = 0, onMemberAss
         discordInfo={discordInfo}
         queueAutoSave={queueAutoSave}
         sendProxyAction={sendProxyAction}
+        isReadOnly={isReadOnly}
       />
 
       {/* Feedback Banner */}
@@ -482,7 +486,7 @@ export default function UnregisteredMembersSection({ refreshKey = 0, onMemberAss
       {assignTarget && (
         <div
           className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/80 p-4"
-          onClick={() => setAssignTarget(null)}
+          {...assignBackdropHandlers}
         >
           <div
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto scrollbar-thin"

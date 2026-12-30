@@ -3,14 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { Cloud, GitMerge, Download, Upload, Loader2, X } from 'lucide-react';
 import { useAccount } from '../contexts/AccountContext';
 import { countCustomTemplates } from '../utils/conveyorSync';
+import { useBackdropClose } from '../utils/useBackdropClose';
 
 export default function ConveyorSyncModal() {
   const { t } = useTranslation();
   const { pendingMerge, syncStatus, resolveMerge, cancelMerge } = useAccount();
 
+  const isBusy = syncStatus === 'syncing';
+  const backdropHandlers = useBackdropClose(cancelMerge, isBusy);
+
   if (!pendingMerge) return null;
 
-  const isBusy = syncStatus === 'syncing';
   const localTotal = pendingMerge.localTemplates?.length || 0;
   const localCustom = countCustomTemplates(pendingMerge.localTemplates);
   const cloudTotal = pendingMerge.cloudTemplates?.length || 0;
@@ -19,7 +22,7 @@ export default function ConveyorSyncModal() {
   return (
     <div
       className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-900/75 animate-main-fade-in"
-      onClick={!isBusy ? cancelMerge : undefined}
+      {...backdropHandlers}
     >
       <div
         className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"

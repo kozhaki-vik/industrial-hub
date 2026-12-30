@@ -1,6 +1,6 @@
 import {
   Settings, Users, Hash, ShieldCheck, ScrollText, Inbox, UserPlus,
-  UserCheck, Archive, BarChart3, ShieldAlert, Volume2, Megaphone, Vote, Radio
+  UserCheck, Archive, BarChart3, ShieldAlert, Volume2, Megaphone, Vote, Radio, Pickaxe
 } from 'lucide-react';
 
 // --- Typo-tolerant Fuzzy Search Engine (Levenshtein distance) ---
@@ -734,6 +734,24 @@ export function createBotSearchIndex(t) {
       title: t('sidx_stream_alerts_title', 'Уведомления о стримах и видео'),
       desc: t('sidx_stream_alerts_desc', 'Автоматические анонсы YouTube, Twitch, Kick, TikTok и RSS с @here и кнопками перехода'),
       keywords: ['стрим', 'стримы', 'видео', 'youtube', 'ютуб', 'shorts', 'twitch', 'твич', 'kick', 'кик', 'tiktok', 'тикток', 'rss', 'оповещения', 'уведомления', 'here', 'stream', 'alerts']
+    },
+    {
+      id: 'rust_stats_module',
+      tabId: 'rust_stats',
+      tabName: t('clan_tab_rust_stats', 'Статистика Rust'),
+      tabIcon: Pickaxe,
+      title: t('sidx_rust_stats_title', 'Статистика Rust (Фарм, PvP, Рейды)'),
+      desc: t('sidx_rust_stats_desc', 'Официальные серверы Rust, сессии Rustoria/Rusticated через Steam QR и панель «Моя статистика» в Discord'),
+      keywords: ['статистика', 'rust', 'раст', 'фарм', 'сера', 'пвп', 'pvp', 'рейды', 'вайп', 'rustoria', 'rusticated', 'reddit', 'qr', 'моя статистика']
+    },
+    {
+      id: 'fast_join_panel_module',
+      tabId: 'channels',
+      tabName: t('clan_tab_channels', 'Каналы'),
+      tabIcon: UserPlus,
+      title: t('sidx_fast_join_title', 'Панель быстрого вступления (таймер, лимит, отзыв)'),
+      desc: t('sidx_fast_join_desc', 'Срок действия, лимит срабатываний и кнопка отзыва для панели быстрого вступления в закрытом канале'),
+      keywords: ['быстрое вступление', 'панель', 'таймер', 'срок', 'лимит', 'отозвать', 'отзыв', 'fast join', 'revoke', 'limit', 'timer']
     }
   ];
 }
