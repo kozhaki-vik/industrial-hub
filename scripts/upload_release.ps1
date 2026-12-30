@@ -6,6 +6,7 @@ param (
     [switch]$IsPreRelease,
     [string]$Body = "",
     [string]$BodyFile = "",
+    [switch]$SkipSetupZip,
     [string]$Token = $env:GITHUB_TOKEN
 )
 
@@ -102,6 +103,40 @@ foreach ($f in $allFiles) {
     }
 }
 
+# 1b. For stable releases ONLY (X.Y.0, not prerelease), package signed Setup.exe into an unencrypted .zip
+# Keeps both .exe assets intact so SmartPatcher portable auto-updates continue working without changes.
+if ((-not $effectivePreRelease) -and (-not $SkipSetupZip)) {
+    $setupExe = $allFiles | Where-Object { $_ -match 'Setup.*\.exe$' } | Select-Object -First 1
+    $alreadyHasZip = [bool]($allFiles | Where-Object { $_ -match '\.zip$' })
+    if ($setupExe -and (-not $alreadyHasZip)) {
+        $resolvedSetup = (Resolve-Path $setupExe).Path
+        $zipName = "Industrial.Hub.Setup.$Version.zip"
+        $zipPath = Join-Path (Split-Path -Parent $resolvedSetup) $zipName
+        if (Test-Path -LiteralPath $zipPath) {
+            Remove-Item -LiteralPath $zipPath -Force
+        }
+        Write-Host "Packaging stable installer $setupExe -> $zipName (no password)..."
+        Add-Type -AssemblyName System.IO.Compression
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zipArchive = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            $entryName = [System.IO.Path]::GetFileName($resolvedSetup)
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $zipArchive,
+                $resolvedSetup,
+                $entryName,
+                [System.IO.Compression.CompressionLevel]::Optimal
+            ) | Out-Null
+        } finally {
+            $zipArchive.Dispose()
+        }
+        $allFiles += $zipPath
+        Write-Host "Created stable ZIP package: $zipPath"
+    }
+} else {
+    Write-Host "Skipping Setup ZIP packaging (prerelease=$effectivePreRelease, skipSetupZip=$SkipSetupZip)."
+}
+
 # 2. Check if release already exists on $Repo
 Write-Host "Checking for existing release $tagName on $Repo..."
 $existingRelease = $null
@@ -143,14 +178,18 @@ try {
 
 foreach ($f in $allFiles) {
     $fileName = [System.IO.Path]::GetFileName($f)
-    $matchAsset = $currentAssets | Where-Object { $_.name -eq $fileName }
+    $dotFileName = $fileName -replace ' ', '.'
+    $matchAsset = $currentAssets | Where-Object { $_.name -eq $fileName -or $_.name -eq $dotFileName }
     if ($matchAsset) {
-        Write-Host "Asset $fileName already exists in release. Deleting old asset (ID $($matchAsset.id))..."
-        Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/assets/$($matchAsset.id)" -Method Delete -Headers $headers
-        Start-Sleep -Seconds 1
+        foreach ($oldAsset in @($matchAsset)) {
+            Write-Host "Asset $($oldAsset.name) already exists in release. Deleting old asset (ID $($oldAsset.id))..."
+            Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/assets/$($oldAsset.id)" -Method Delete -Headers $headers
+            Start-Sleep -Seconds 1
+        }
     }
 
-    $uploadUrl = "$uploadBaseUrl`?name=$fileName"
+    $encodedFileName = [uri]::EscapeDataString($fileName)
+    $uploadUrl = "$uploadBaseUrl`?name=$encodedFileName"
     Write-Host "Uploading asset $fileName to $Repo (this may take a minute)..."
 
     $uploadHeaders = @{

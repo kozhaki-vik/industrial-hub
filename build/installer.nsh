@@ -1,3 +1,48 @@
+!macro customHeader
+  !ifndef BUILD_UNINSTALLER
+    !include "StrContains.nsh"
+  !endif
+!macroend
+
+!macro customInit
+  IfSilent done_zip_check
+
+  ; Detect if Setup.exe is launched directly from Windows Explorer ZIP preview or archive temp folders
+  StrLen $0 "$TEMP\"
+  StrCpy $1 "$EXEDIR\" $0
+  StrCmp $1 "$TEMP\" launched_from_zip
+
+  ${StrContains} $0 ".zip" "$EXEDIR"
+  StrCmp $0 "" +2
+  Goto launched_from_zip
+
+  ${StrContains} $0 "Rar$$" "$EXEDIR"
+  StrCmp $0 "" +2
+  Goto launched_from_zip
+
+  ${StrContains} $0 "\7zO" "$EXEDIR"
+  StrCmp $0 "" +2
+  Goto launched_from_zip
+
+  ${StrContains} $0 "\7zE" "$EXEDIR"
+  StrCmp $0 "" +2
+  Goto launched_from_zip
+
+  ${StrContains} $0 "peazip-tmp" "$EXEDIR"
+  StrCmp $0 "" +2
+  Goto launched_from_zip
+
+  ${StrContains} $0 "Bandizip" "$EXEDIR"
+  StrCmp $0 "" done_zip_check
+  Goto launched_from_zip
+
+  launched_from_zip:
+    MessageBox MB_OK|MB_ICONEXCLAMATION|MB_TOPMOST "Установка напрямую из ZIP-архива невозможна!$\r$\n$\r$\nСначала распакуйте архив, чтобы запустить установщик Industrial Hub.$\r$\n$\r$\nКак распаковать:$\r$\n1. Закройте это окно.$\r$\n2. Перетащите файл установщика из ZIP-папки на Рабочий стол или в папку «Загрузки» (либо нажмите «Извлечь все...»).$\r$\n3. Запустите уже распакованный файл."
+    Quit
+
+  done_zip_check:
+!macroend
+
 !macro customInstall
   SetOutPath "$INSTDIR"
 

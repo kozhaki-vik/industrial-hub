@@ -483,6 +483,30 @@ function getRealAppPath() {
   return process.cwd();
 }
 
+function isLaunchedFromArchiveOrTempDir() {
+  if (!app.isPackaged || process.platform !== 'win32') return false;
+  const realDir = getRealAppPath();
+  if (!realDir || typeof realDir !== 'string') return false;
+
+  const resolvedLower = path.resolve(realDir).toLowerCase();
+  const tempCandidates = [
+    os.tmpdir(),
+    process.env.TEMP,
+    process.env.TMP,
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Temp') : null
+  ]
+    .filter(Boolean)
+    .map(p => path.resolve(String(p)).toLowerCase().replace(/[\\\/]+$/, ''));
+
+  for (const tmpDir of tempCandidates) {
+    if (resolvedLower === tmpDir || resolvedLower.startsWith(tmpDir + path.sep)) {
+      return true;
+    }
+  }
+
+  return /(?:\.zip(?:\\|$)|\\rar\$|\\7z[oe]|\\temp\d+_|\\peazip-tmp|\\bandizip)/i.test(resolvedLower);
+}
+
 function getAppRootDir() {
   const appPath = getRealAppPath();
   return path.basename(appPath).startsWith('app-')
@@ -1611,6 +1635,19 @@ instanceLockPromise.then(() => {
 
   app.whenReady().then(async () => {
   logger.init();
+
+  if (isLaunchedFromArchiveOrTempDir()) {
+    logger.warn(`[Startup] Blocked launch directly from archive/temp directory: ${getRealAppPath()}`);
+    dialog.showMessageBoxSync({
+      type: 'warning',
+      title: 'Industrial Hub — Распакуйте архив',
+      message: 'Запуск напрямую из ZIP-архива не поддерживается',
+      detail: 'Сначала распакуйте архив, чтобы запустить Industrial Hub.\n\nДля распаковки просто перетащите файл из ZIP-папки на Рабочий стол или в папку «Загрузки» (либо нажмите «Извлечь все...»), а затем запустите его оттуда.',
+      buttons: ['Понятно']
+    });
+    app.exit(0);
+    return;
+  }
 
   // Item icons cache directory: ALWAYS unified in app.getPath('userData')/items
   const itemsDir = path.join(app.getPath('userData'), 'items');
