@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, globalShortcut, shell, protocol, screen, safeStorage, Tray, Menu, nativeImage } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, globalShortcut, shell, protocol, screen, safeStorage, Tray, Menu, nativeImage, session } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import child_process from 'child_process';
@@ -3870,9 +3870,8 @@ instanceLockPromise.then(() => {
       }
     };
 
-    const { session: electronSession } = require('electron');
     const partitionName = `rust-stats-auth-${provider}-${Date.now()}`;
-    const authSession = electronSession.fromPartition(partitionName);
+    const authSession = session.fromPartition(partitionName);
 
     const win = new BrowserWindow({
       width: 980,
@@ -3927,12 +3926,17 @@ instanceLockPromise.then(() => {
 
       activeRustStatsAuthCleanup = finish;
 
+      const isDomainMatch = (cookieDomain, baseDomain) => {
+        const d = String(cookieDomain || '').toLowerCase().replace(/^\./, '');
+        return d === baseDomain || d.endsWith(`.${baseDomain}`);
+      };
+
       const tryCaptureCookies = async () => {
         if (settled || win.isDestroyed()) return;
         try {
           if (provider === 'rustoria') {
-            const cookies = await authSession.cookies.get({ domain: 'rustoria.co', name: 'access_token' });
-            const hit = cookies.find((c) => c && c.name === 'access_token' && typeof c.value === 'string' && c.value.length >= 20);
+            const cookies = await authSession.cookies.get({ name: 'access_token' });
+            const hit = cookies.find((c) => c && isDomainMatch(c.domain, 'rustoria.co') && typeof c.value === 'string' && c.value.length >= 20);
             if (hit) {
               await finish({ success: true, provider, cookie: `access_token=${hit.value}` });
             }
@@ -3941,8 +3945,8 @@ instanceLockPromise.then(() => {
             let host = '';
             try { host = new URL(currentUrl).hostname.toLowerCase(); } catch {}
             if (!visitedSteam || (host !== 'rusticated.com' && !host.endsWith('.rusticated.com'))) return;
-            const cookies = await authSession.cookies.get({ domain: 'rusticated.com' });
-            const validPairs = cookies.filter((c) => c && c.name && typeof c.value === 'string' && c.value.length >= 16 && !cfDropRe.test(c.name));
+            const cookies = await authSession.cookies.get({});
+            const validPairs = cookies.filter((c) => c && isDomainMatch(c.domain, 'rusticated.com') && c.name && typeof c.value === 'string' && c.value.length >= 16 && !cfDropRe.test(c.name));
             if (validPairs.length > 0) {
               const serialized = validPairs.map((c) => `${c.name}=${c.value}`).join('; ');
               await finish({ success: true, provider, cookie: serialized });
