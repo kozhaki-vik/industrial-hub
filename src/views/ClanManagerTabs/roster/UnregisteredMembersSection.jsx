@@ -14,7 +14,7 @@ const COUNTRY_KEYS = Object.keys(TELEGRAM_COUNTRIES);
 function createEmptyAssignForm(member) {
   return {
     userId: member?.userId || '',
-    realName: member?.realName || member?.displayName || '',
+    realName: member?.realName || '',
     steamInput: member?.steamId ? `https://steamcommunity.com/profiles/${member.steamId}` : '',
     age: member?.age ? String(member.age) : '',
     claimedHours: member?.claimedHours ? String(member.claimedHours) : '',
@@ -132,10 +132,6 @@ export default function UnregisteredMembersSection({ refreshKey = 0, onMemberAss
     e.preventDefault();
     if (isReadOnly || assignSaving || !assignTarget) return;
 
-    if (!assignForm.realName.trim()) {
-      setAssignError(t('unreg_err_name', 'Укажите имя участника.'));
-      return;
-    }
     if (!assignForm.steamInput.trim()) {
       setAssignError(t('unreg_err_steam', 'Укажите ссылку на Steam или SteamID64.'));
       return;
@@ -152,7 +148,7 @@ export default function UnregisteredMembersSection({ refreshKey = 0, onMemberAss
     try {
       const res = await sendProxyAction('assign_clan_member', {
         userId: assignTarget.userId,
-        realName: assignForm.realName.trim(),
+        realName: assignForm.realName.trim() || null,
         steamInput: assignForm.steamInput.trim(),
         age: assignForm.age.trim() || null,
         claimedHours: assignForm.claimedHours.trim() || null,
@@ -514,14 +510,28 @@ export default function UnregisteredMembersSection({ refreshKey = 0, onMemberAss
             </div>
 
             <form onSubmit={handleAssignSubmit} className="space-y-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {t('unreg_field_steam', 'Ссылка на Steam или SteamID64')} *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={150}
+                  value={assignForm.steamInput}
+                  onChange={(e) => setAssignForm(prev => ({ ...prev, steamInput: e.target.value }))}
+                  placeholder="https://steamcommunity.com/profiles/... или 7656119..."
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    {t('unreg_field_name', 'Имя')} *
+                    {t('unreg_field_name', 'Имя')}
                   </label>
                   <input
                     type="text"
-                    required
                     maxLength={32}
                     value={assignForm.realName}
                     onChange={(e) => setAssignForm(prev => ({ ...prev, realName: e.target.value }))}
@@ -543,21 +553,6 @@ export default function UnregisteredMembersSection({ refreshKey = 0, onMemberAss
                     className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                   />
                 </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {t('unreg_field_steam', 'Ссылка на Steam или SteamID64')} *
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={150}
-                  value={assignForm.steamInput}
-                  onChange={(e) => setAssignForm(prev => ({ ...prev, steamInput: e.target.value }))}
-                  placeholder="https://steamcommunity.com/profiles/... или 7656119..."
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
-                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
