@@ -3,7 +3,7 @@ import {
   ArrowLeft,
   Snowflake,
   Leaf,
-  Sparkles,
+  Flame,
   Calendar,
   PowerOff,
   Volume2,
@@ -379,10 +379,10 @@ export default function SeasonalEffects() {
 
       {/* Active Fireworks Banner */}
       {status.fireworksActive && (
-        <div className="p-4 rounded-2xl bg-gradient-to-r from-fuchsia-500/15 via-violet-500/15 to-amber-500/15 border border-fuchsia-300/60 dark:border-fuchsia-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/25 border border-amber-300/70 dark:border-amber-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-fuchsia-500/20 text-fuchsia-600 dark:text-fuchsia-300 flex items-center justify-center">
-              <Sparkles className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25 flex items-center justify-center">
+              <Flame className="w-5 h-5" />
             </div>
             <div>
               <div className="text-sm font-bold text-slate-900 dark:text-white">
@@ -581,8 +581,8 @@ export default function SeasonalEffects() {
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-5 shadow-xs">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-fuchsia-500/10 border border-fuchsia-500/20 text-fuchsia-600 dark:text-fuchsia-400 flex items-center justify-center shrink-0">
-              <Sparkles className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0">
+              <Flame className="w-5 h-5" />
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -598,7 +598,7 @@ export default function SeasonalEffects() {
             disabled={!hasElectronSeasonal}
             onClick={() => updateSettings({ fireworksEnabled: !settings.fireworksEnabled })}
             className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-50 ${
-              settings.fireworksEnabled ? 'bg-fuchsia-500' : 'bg-slate-300 dark:bg-slate-700'
+              settings.fireworksEnabled ? 'bg-orange-500' : 'bg-slate-300 dark:bg-slate-700'
             }`}
             aria-pressed={settings.fireworksEnabled}
           >
@@ -616,10 +616,10 @@ export default function SeasonalEffects() {
             type="button"
             disabled={!hasElectronSeasonal}
             onClick={() => updateSettings({ fireworksVolume: settings.fireworksVolume > 0 ? 0 : 70 })}
-            className="inline-flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-fuchsia-600 dark:hover:text-fuchsia-400 transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-orange-600 dark:hover:text-orange-400 transition-colors cursor-pointer shrink-0"
           >
             {settings.fireworksVolume > 0 ? (
-              <Volume2 className="w-4 h-4 text-fuchsia-500" />
+              <Volume2 className="w-4 h-4 text-orange-500" />
             ) : (
               <VolumeX className="w-4 h-4 text-slate-400" />
             )}
@@ -633,9 +633,9 @@ export default function SeasonalEffects() {
             value={settings.fireworksVolume}
             disabled={!hasElectronSeasonal}
             onChange={(e) => updateSettingsDebounced({ fireworksVolume: Number(e.target.value) })}
-            className="flex-1 accent-fuchsia-500 cursor-pointer"
+            className="flex-1 accent-orange-500 cursor-pointer"
           />
-          <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-fuchsia-600 dark:text-fuchsia-400 w-14 text-center">
+          <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-orange-600 dark:text-orange-400 w-14 text-center">
             {settings.fireworksVolume}%
           </span>
         </div>
@@ -643,10 +643,10 @@ export default function SeasonalEffects() {
 
       {/* Developer Mode Testing Section */}
       {isDevAdminActive && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-indigo-200 dark:border-indigo-500/35 p-6 space-y-4 shadow-xs">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-6 space-y-4 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+              <div className="p-2 rounded-xl bg-orange-500/10 text-orange-600 dark:text-orange-400">
                 <Wrench className="w-5 h-5" />
               </div>
               <div>
@@ -658,7 +658,7 @@ export default function SeasonalEffects() {
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 self-start sm:self-auto">
+            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
               DEV MODE
             </span>
           </div>
@@ -670,8 +670,8 @@ export default function SeasonalEffects() {
               onClick={handleToggleFireworksTest}
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
                 status.fireworksActive
-                  ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm shadow-rose-600/20'
-                  : 'bg-gradient-to-r from-fuchsia-600 to-indigo-600 hover:from-fuchsia-500 hover:to-indigo-500 text-white shadow-sm shadow-fuchsia-600/25'
+                  ? 'bg-red-600 hover:bg-red-700 text-white'
+                  : 'bg-orange-500 hover:bg-orange-600 text-white'
               }`}
             >
               {status.fireworksActive ? (
@@ -683,7 +683,7 @@ export default function SeasonalEffects() {
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4" />
+                  <Play className="w-4 h-4" />
                   <span>{t('seasonal_dev_test_fireworks', 'Проверить новогодний фейерверк (тест)')}</span>
                 </>
               )}

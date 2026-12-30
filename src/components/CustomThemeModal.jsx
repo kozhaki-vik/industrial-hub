@@ -10,7 +10,6 @@ import {
   Check, 
   ArrowLeft, 
   X, 
-  Sparkles,
   Layout,
   SlidersHorizontal,
   AlertTriangle
@@ -212,7 +211,7 @@ export default function CustomThemeModal({ isOpen, onClose }) {
           <div>
             <div className="flex items-center justify-between mb-2.5">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                <Sparkles className="w-3.5 h-3.5 text-orange-500" />
+                <Palette className="w-3.5 h-3.5 text-orange-500" />
                 {t('custom_theme_templates', 'Быстрые шаблоны')}
               </div>
               <span className="text-[11px] text-slate-400">

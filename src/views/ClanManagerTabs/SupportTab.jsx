@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Bot, Image as ImageIcon, Smile, Palette, Bug,
+  Terminal, Image as ImageIcon, Smile, Palette, Bug,
   Send, Upload, Trash2, CheckCircle2, AlertCircle, Loader2,
-  Sparkles, Info
+  LifeBuoy, Info
 } from 'lucide-react';
 import { useNetwork } from '../../contexts/NetworkContext';
 import { getAppVersionInfo } from '../../services/diagnostics';
@@ -46,7 +46,7 @@ export default function SupportTab() {
       id: 'bot',
       title: t('clan_support_cat_bot_title', 'Предложения по боту'),
       shortDesc: t('clan_support_cat_bot_desc', 'Команды, интеграции, роли, авто-настройка'),
-      icon: Bot,
+      icon: Terminal,
       color: 'blue',
       placeholder: t('clan_support_cat_bot_ph', 'Опишите, какую команду или функцию Discord-бота вы хотите видеть...'),
       badge: t('clan_support_cat_bot_badge', 'Discord Bot')
@@ -194,11 +194,11 @@ export default function SupportTab() {
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-12 animate-in fade-in duration-200">
       {/* Header Banner */}
-      <div className="p-6 sm:p-7 rounded-3xl bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 border border-slate-800 text-white shadow-xl relative overflow-hidden">
+      <div className="p-6 sm:p-7 rounded-2xl bg-slate-900 border border-slate-800 text-white relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/10 text-xs font-semibold text-blue-300">
-              <Sparkles className="w-3.5 h-3.5 text-blue-400" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300">
+              <LifeBuoy className="w-3.5 h-3.5 text-orange-400" />
               <span>{t('clan_support_badge', 'Центр поддержки & Предложений сообщества')}</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">

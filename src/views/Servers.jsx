@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '../contexts/NotificationContext';
-import { ArrowLeft, Clock, Sparkles, Wrench, Target, MessageSquare } from 'lucide-react';
+import { ArrowLeft, Clock, Radio, Wrench, Target, MessageSquare } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 const electron = window.electronAPI ? window.electronAPI : null;
@@ -75,10 +75,10 @@ export default function Servers() {
       </div>
 
       {/* Announcement Banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-amber-500/20 bg-gradient-to-r from-amber-500/10 via-orange-500/5 to-transparent p-4 sm:p-5 dark:border-amber-500/30">
+      <div className="relative overflow-hidden rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 sm:p-5 dark:border-amber-500/30">
         <div className="flex items-start gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 shadow-sm">
-            <Sparkles className="w-5 h-5" />
+          <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25 flex items-center justify-center shrink-0">
+            <Radio className="w-5 h-5" />
           </div>
           <div>
             <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">

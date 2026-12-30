@@ -3,7 +3,7 @@ import { ClanManagerContext } from '../ClanManagerContext';
 import {
   UserCheck, Volume2, RefreshCw, Search, X, Archive,
   AlertTriangle, Check, Shield, Crown, Target, Users,
-  SlidersHorizontal, ChevronUp, ChevronDown, Sparkles,
+  SlidersHorizontal, ChevronUp, ChevronDown,
   RotateCcw, Calendar, Vote, History, MoreHorizontal, Clock, Trash2
 } from 'lucide-react';
 import { RosterSkeleton } from '../../components/Skeleton';
@@ -122,13 +122,15 @@ const RosterTableRow = React.memo(function RosterTableRow({
       {/* 3. Роль (Отдельная колонка после ника) */}
       <td className="px-4 py-3.5 whitespace-nowrap">
         {topRole ? (
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold shadow-2xs border"
+          <div
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold shadow-2xs border ${
+              !roleColorHex ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200/60 dark:border-blue-900/40' : ''
+            }`}
             style={{
               backgroundColor: roleColorHex ? `${roleColorHex}18` : undefined,
               borderColor: roleColorHex ? `${roleColorHex}40` : undefined,
               color: roleColorHex || undefined
             }}
-            className={!roleColorHex ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200/60 dark:border-blue-900/40' : ''}
           >
             <span>{roleEmoji}</span>
             <span className="truncate max-w-[140px]">{topRole.name}</span>

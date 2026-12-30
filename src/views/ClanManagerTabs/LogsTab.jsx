@@ -191,7 +191,7 @@ export default function LogsTab() {
 
       <div className={`space-y-6 transition-opacity duration-200 ${!isMasterEnabled ? 'opacity-50 pointer-events-none' : ''}`}>
         {/* Default Channel Card */}
-        <div className="p-3.5 rounded-xl bg-gradient-to-r from-blue-50/70 to-indigo-50/70 dark:from-slate-800/60 dark:to-slate-800/40 border border-blue-100 dark:border-slate-700/80 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
+        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-2 shrink-0">
             <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
               {t('clan_logs_default_channel')}:
@@ -241,7 +241,7 @@ export default function LogsTab() {
         </div>
 
         {/* Bulk Actions Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-gradient-to-r from-slate-50 via-amber-50/20 to-slate-50 dark:from-slate-800/60 dark:via-slate-800/30 dark:to-slate-800/60 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200/90 dark:border-slate-700/80">
           <div className="flex items-center gap-2">
             <div className="p-1 rounded-lg bg-amber-500/10 dark:bg-amber-500/20 text-amber-500">
               <Zap className="w-4 h-4 fill-amber-500/30 text-amber-500" />

@@ -195,7 +195,7 @@ export default function WindTurbineTab() {
         </div>
 
         {/* Recommended Height + Power Breakdown */}
-        <div className="bg-gradient-to-br from-sky-50 to-slate-50 dark:from-sky-950/30 dark:to-slate-900 rounded-2xl border border-sky-200/80 dark:border-sky-500/25 p-5 space-y-4">
+        <div className="bg-sky-50/60 dark:bg-slate-900 rounded-2xl border border-sky-200/80 dark:border-sky-500/25 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 flex items-center gap-1.5">

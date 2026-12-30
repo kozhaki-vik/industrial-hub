@@ -2,7 +2,7 @@ import React, { useContext, useMemo, useState, useCallback, useEffect, useRef } 
 import { ClanManagerContext } from '../ClanManagerContext';
 import {
   Vote, Eye, EyeOff, Trash2, Plus, ArrowLeftRight,
-  Copy, ExternalLink, Check, Layers, Sparkles, Clock,
+  Copy, ExternalLink, Check, Layers, Clock,
   Calendar, Server, Image as ImageIcon, Upload, Loader2,
   AlertCircle, AlertTriangle, CheckCircle2, HardDrive,
   RefreshCw, History, Send, X, Users, Lock, ChevronDown

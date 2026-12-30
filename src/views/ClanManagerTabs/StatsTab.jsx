@@ -4,7 +4,7 @@ import {
   BarChart3, RefreshCw, AlertTriangle, Check, Search, X,
   ChevronLeft, ChevronRight, MessageSquare, Volume2, Users,
   Clock, TrendingUp, TrendingDown, UserPlus, UserMinus,
-  Calendar, Layers, Filter, Activity, Sparkles, ArrowUpRight, ArrowDownRight
+  Calendar, Layers, Filter, Activity, ArrowUpRight, ArrowDownRight
 } from 'lucide-react';
 import { StatsTableSkeleton } from '../../components/Skeleton';
 
@@ -88,7 +88,7 @@ const StatRow = React.memo(function StatRow({ stat, t, onOpenWarns, getCachedMem
             />
           ) : null}
           <div
-            className={`w-8 h-8 rounded-full bg-linear-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs ring-2 ring-slate-300/40 dark:ring-slate-700/40 shadow-xs ${hasAvatar ? 'hidden' : 'flex'}`}
+            className={`w-8 h-8 rounded-full bg-slate-700 text-white flex items-center justify-center font-bold text-xs border border-slate-600 ${hasAvatar ? 'hidden' : 'flex'}`}
           >
             {initials}
           </div>

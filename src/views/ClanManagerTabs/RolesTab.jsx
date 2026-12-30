@@ -363,10 +363,10 @@ export default function RolesTab() {
             type="button"
             onClick={handleMoveRolesUp}
             disabled={movingRoles}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-sm hover:shadow transition-[background-color,box-shadow] cursor-pointer disabled:opacity-50"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
             title={t('clan_auto_97', 'Переместить созданные и клановые роли вверх в иерархии Discord (под роль бота)')}
           >
-            <ArrowUp className={`w-3.5 h-3.5 ${movingRoles ? 'animate-bounce' : ''}`} />
+            <ArrowUp className="w-3.5 h-3.5" />
             <span>{movingRoles ? t('clan_auto_v2_1024', 'Перемещение...') : t('clan_auto_v2_1025', 'Переместить роли вверх')}</span>
           </button>
 

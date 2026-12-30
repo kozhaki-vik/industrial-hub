@@ -223,7 +223,7 @@ function DayTimelineCard({
           {isToday && (
             <div
               style={{ left: `${nowPercent}%` }}
-              className="absolute top-0 bottom-0 w-0.5 bg-slate-900 dark:bg-white shadow-[0_0_8px_rgba(255,255,255,0.85)] pointer-events-none z-10"
+              className="absolute top-0 bottom-0 w-0.5 bg-slate-900 dark:bg-white pointer-events-none z-10"
               title={t('power_outages_now_marker', 'Сейчас (Киев)')}
             >
               <div className="w-2.5 h-2.5 rounded-full bg-orange-500 border-2 border-white dark:border-slate-900 -translate-x-[4px] -translate-y-[4px]" />

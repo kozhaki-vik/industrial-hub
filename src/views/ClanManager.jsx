@@ -16,6 +16,9 @@ import ModerationTab from './ClanManagerTabs/ModerationTab';
 import ApplicationsTab from './ClanManagerTabs/ApplicationsTab';
 import AdTicketsTab from './ClanManagerTabs/AdTicketsTab';
 import SupportTab from './ClanManagerTabs/SupportTab';
+import PanelsTab from './ClanManagerTabs/PanelsTab';
+import GiveawaysTab from './ClanManagerTabs/GiveawaysTab';
+import EconomyShopTab from './ClanManagerTabs/EconomyShopTab';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useNetwork } from '../contexts/NetworkContext';
@@ -29,11 +32,11 @@ import ChannelSelect from '../components/ChannelSelect';
 import MemberDossierModal from '../components/MemberDossierModal';
 import TicketTranscriptModal from '../components/TicketTranscriptModal';
 import { 
-  Sparkles, Unlink, Volume2, Mic, MicOff, VolumeX, Trash2, UserX, RefreshCw, Sliders, Radio,
+  Unlink, Volume2, Mic, MicOff, VolumeX, Trash2, UserX, RefreshCw, Sliders, Radio,
   Settings, Users, Hash, ShieldCheck, UserPlus, Vote, Megaphone, UserCheck, BarChart3, Plus, Check,
-  RotateCcw, AlertTriangle, ScrollText, ShieldAlert, Zap, CheckCheck, Ban, X, Bot, Clock, Filter,
+  RotateCcw, AlertTriangle, ScrollText, ShieldAlert, Zap, CheckCheck, Ban, X, Server, Clock, Filter,
   BookOpen, Star, Search, ExternalLink, Archive, ArrowUp, ArrowLeft, Eye, EyeOff, Copy, ChevronDown, ChevronRight,
-  Inbox, MessageSquare, Layers, LifeBuoy, ShoppingBag, Handshake, DollarSign, HelpCircle, Lock, ArrowRightLeft
+  Inbox, MessageSquare, Layers, LifeBuoy, ShoppingBag, Handshake, DollarSign, HelpCircle, Lock, ArrowRightLeft, Link2, LayoutGrid, Gift, Coins
 } from 'lucide-react';
 import { getConfigKey, setConfigKey } from '../services/store';
 import DiscordMessagePreview from '../components/DiscordMessagePreview';
@@ -656,7 +659,7 @@ export default function ClanManager() {
       const timeout = setTimeout(() => {
         cleanup();
         resolve({ success: false, error: t('msg_timeout_bot', 'Таймаут ожидания ответа бота') });
-      }, 15000);
+      }, 25000);
 
       const onMsg = (event) => {
         try {
@@ -2792,7 +2795,7 @@ export default function ClanManager() {
     } else if (activeTab === 'moderation') {
       if (!discordInfo) fetchDiscordInfo();
       fetchClanWarnings();
-    } else if ((activeTab === 'roles' || activeTab === 'channels' || activeTab === 'permissions' || activeTab === 'logs' || activeTab === 'recruitment' || activeTab === 'applications' || activeTab === 'votes' || activeTab === 'ads') && !discordInfo) {
+    } else if ((activeTab === 'roles' || activeTab === 'channels' || activeTab === 'permissions' || activeTab === 'logs' || activeTab === 'recruitment' || activeTab === 'applications' || activeTab === 'votes' || activeTab === 'ads' || activeTab === 'panels' || activeTab === 'giveaways' || activeTab === 'economy') && !discordInfo) {
       fetchDiscordInfo();
     }
   }, [activeTab, ws, wsStatus, status, rosterData, statsData, discordInfo, dynamicVoiceData, config?.discordLink]);
@@ -2901,14 +2904,14 @@ export default function ClanManager() {
         {isDevAdminActive ? (
           <div className="space-y-6">
             {/* Developer Mode Header Banner */}
-            <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-6 md:p-8 border border-indigo-500/30 shadow-2xl relative overflow-hidden">
+            <div className="bg-slate-900 rounded-2xl p-6 md:p-8 border border-slate-800 relative overflow-hidden">
               <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-2.5 max-w-2xl">
                   <div className="flex items-center gap-2.5 flex-wrap">
-                    <div className="w-9 h-9 rounded-xl bg-indigo-600/20 text-indigo-400 flex items-center justify-center border border-indigo-500/30 shadow-xs">
+                    <div className="w-9 h-9 rounded-xl bg-orange-500/15 text-orange-400 flex items-center justify-center border border-orange-500/25">
                       <ShieldCheck className="w-5 h-5" />
                     </div>
-                    <span className="px-2.5 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 font-bold text-xs uppercase tracking-wider border border-indigo-500/30">
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-bold text-xs uppercase tracking-wider border border-slate-700">
                       Developer Admin Mode
                     </span>
                     {isDevAuthenticated ? (
@@ -2949,7 +2952,7 @@ export default function ClanManager() {
                     type="button"
                     onClick={handleRefreshDevGuilds}
                     disabled={loadingDevGuilds}
-                    className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 active:scale-98 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-600/20 transition-[background-color,transform] cursor-pointer"
+                    className="flex items-center gap-2 px-4 py-2.5 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
                   >
                     <RefreshCw className={`w-4 h-4 ${loadingDevGuilds ? 'animate-spin' : ''}`} />
                     <span>{loadingDevGuilds ? t('loading', 'Загрузка...') : t('dev_refresh_list', 'Обновить список')}</span>
@@ -3042,8 +3045,8 @@ export default function ClanManager() {
                 </div>
               ) : devGuilds.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 rounded-3xl p-10 border border-slate-200 dark:border-slate-800 text-center shadow-xs space-y-4">
-                  <div className="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 mx-auto flex items-center justify-center border border-indigo-100 dark:border-indigo-900/50">
-                    <Bot className="w-7 h-7" />
+                  <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 text-orange-500 mx-auto flex items-center justify-center border border-slate-200 dark:border-slate-700">
+                    <Server className="w-7 h-7" />
                   </div>
                   <div className="space-y-1.5 max-w-md mx-auto">
                     <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -3097,7 +3100,7 @@ export default function ClanManager() {
                                   className="w-12 h-12 rounded-2xl object-cover shrink-0 border border-slate-200 dark:border-slate-700 shadow-2xs"
                                 />
                               ) : (
-                                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center text-lg font-extrabold shrink-0 shadow-2xs">
+                                <div className="w-12 h-12 rounded-2xl bg-slate-800 text-white flex items-center justify-center text-lg font-extrabold shrink-0 border border-slate-700">
                                   {g.name ? g.name.charAt(0).toUpperCase() : '#'}
                                 </div>
                               )}
@@ -3140,8 +3143,8 @@ export default function ClanManager() {
                           onClick={() => handleSelectDevGuild(g)}
                           className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer ${
                             isSelected
-                              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20 hover:bg-indigo-500'
-                              : 'bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-800 dark:text-slate-200'
+                              ? 'bg-orange-500 text-white hover:bg-orange-600'
+                              : 'bg-slate-100 dark:bg-slate-800 hover:bg-orange-500 hover:text-white text-slate-800 dark:text-slate-200'
                           }`}
                         >
                           <span>{t('dev_guild_manage_btn', 'Управлять сервером')}</span>
@@ -3296,9 +3299,9 @@ export default function ClanManager() {
                         {error && !error.includes('clan_secret') && !error.includes('Unauthorized') && <div className="text-red-500 text-xs font-medium text-center">{error}</div>}
                         <button 
                           type="submit" 
-                          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl focus:ring-4 focus:ring-blue-500/20 transition-colors shadow-md shadow-blue-500/20 cursor-pointer flex items-center justify-center gap-2"
+                          className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-3 rounded-xl focus:ring-4 focus:ring-orange-500/20 transition-colors cursor-pointer flex items-center justify-center gap-2"
                         >
-                          <Sparkles className="w-4 h-4 text-blue-200" />
+                          <Link2 className="w-4 h-4" />
                           <span>{t('clan_setup_btn', 'Привязать сервер')}</span>
                         </button>
                       </form>
@@ -3497,9 +3500,9 @@ export default function ClanManager() {
                     {error && !error.includes('clan_secret') && !error.includes('Unauthorized') && <div className="text-red-500 text-xs font-medium text-center">{error}</div>}
                     <button 
                       type="submit" 
-                      className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl focus:ring-4 focus:ring-blue-500/20 transition-colors shadow-md shadow-blue-500/20 cursor-pointer flex items-center justify-center gap-2"
+                      className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-3 rounded-xl focus:ring-4 focus:ring-orange-500/20 transition-colors cursor-pointer flex items-center justify-center gap-2"
                     >
-                      <Sparkles className="w-4 h-4 text-blue-200" />
+                      <Link2 className="w-4 h-4" />
                       <span>{t('clan_setup_btn', 'Привязать сервер')}</span>
                     </button>
                   </form>
@@ -3549,6 +3552,9 @@ export default function ClanManager() {
       title: t('clan_cfg_group_automation', 'Автоматизация'),
       tabs: [
         { id: 'voice', label: t('clan_tab_voice') || 'Динамические войсы', icon: Volume2 },
+        { id: 'panels', label: t('clan_tab_panels', 'Конструктор панелей'), icon: LayoutGrid },
+        { id: 'giveaways', label: t('clan_tab_giveaways', 'Розыгрыши'), icon: Gift },
+        { id: 'economy', label: t('clan_tab_economy', 'Уровни и Скрап'), icon: Coins },
       ]
     }
   ];
@@ -3569,7 +3575,7 @@ export default function ClanManager() {
   const recruitmentSubTabs = [
     { id: 'message', label: t('clan_rec_sub_message', 'Панель набора'), icon: MessageSquare },
     { id: 'form', label: t('clan_rec_sub_form', 'Форма заявки'), icon: Layers },
-    { id: 'ticket', label: t('clan_rec_sub_ticket', 'Отправленный тикет'), icon: Bot }
+    { id: 'ticket', label: t('clan_rec_sub_ticket', 'Отправленный тикет'), icon: ScrollText }
   ];
 
   const botSearchIndex = [
@@ -4227,7 +4233,7 @@ export default function ClanManager() {
       } catch (e) { console.error('[Auto-caught Error]', e); }
 
       if (config?.name) {
-        if (!rConfig.title || rConfig.title === t('clan_rec_base', 'Набор в клан') || rConfig.title.includes('GODS')) {
+        if (!rConfig.title || rConfig.title === t('clan_rec_base', 'Набор в клан')) {
           rConfig.title = `${t('clan_recruit_title_prefix', 'Набор в клан')} ${config.name}`;
         } else if (rConfig.title.includes('GODS')) {
           rConfig.title = rConfig.title.replace(/\bGODS\b/g, config.name);
@@ -4902,15 +4908,15 @@ const contextValue = {
           <div className="clan-manager-sidebar w-full md:w-56 xl:w-64 shrink-0 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-2.5 bg-slate-50/70 dark:bg-slate-950/40 flex flex-col justify-between overflow-y-auto scrollbar-thin h-full">
             {/* Dev Admin Mode Server Selector */}
             {isDevAdminActive && (
-              <div className="mb-2 shrink-0 p-2 rounded-xl bg-gradient-to-r from-indigo-950/40 via-purple-950/30 to-slate-900/50 border border-indigo-500/30">
+              <div className="mb-2 shrink-0 p-2 rounded-xl bg-slate-900 border border-slate-700">
                 <div className="flex items-center justify-between gap-1.5 mb-1.5">
                   <div className="flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-indigo-400" />
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">
+                    <ShieldCheck className="w-3.5 h-3.5 text-orange-400" />
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-orange-400">
                       Admin Mode
                     </span>
                   </div>
-                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 font-mono">
+                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 font-mono">
                     {devGuilds.length} серв.
                   </span>
                 </div>
@@ -5306,13 +5312,13 @@ const contextValue = {
             )}
 
             {controllerState.activeController && !controllerState.isController && (
-              <div className="mb-4 p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-orange-500/5 to-transparent border border-amber-500/30 dark:border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+              <div className="mb-4 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 dark:border-amber-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   {controllerState.activeController.managerAvatar ? (
                     <img src={controllerState.activeController.managerAvatar} alt="" className="w-7 h-7 rounded-full shrink-0 border border-amber-500/40" />
                   ) : (
                     <div className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-xs shrink-0">
-                      👤
+                      <Users className="w-3.5 h-3.5" />
                     </div>
                   )}
                   <div className="min-w-0">
@@ -5366,6 +5372,9 @@ const contextValue = {
                     moderation: t('clan_mod_header_desc', 'Автомодерация, фильтр спама, система предупреждений и варнов'),
                     logs: t('clan_logs_header_desc', 'Журнал аудита действий администрации и событий Discord'),
                     voice: t('clan_voice_header_desc', 'Автоматическое создание и управление временными войс-комнатами'),
+                    panels: t('clan_panels_header_desc', 'Конструктор сообщений со ссылками на соцсети, кнопками и картинкой'),
+                    giveaways: t('clan_giveaways_header_desc', 'Розыгрыши с условиями по ролям, активному войсу, билетам и таймеру'),
+                    economy: t('clan_economy_header_desc', 'Уровни, Rust Scrap (анти-АФК и анти-спам), лидеры и магазин скинов/DLC'),
                     support: t('clan_support_header_desc', 'Связь с разработчиками, предложения новых функций и поддержка')
                   };
                   const desc = tabDescMap[activeTab] || (activeTab === 'search' ? t('clan_search_sub', 'Быстрый переход к разделам и параметрам бота') : null);
@@ -5556,6 +5565,12 @@ const contextValue = {
             {activeTab === 'logs' && <LogsTab />}
 
             {activeTab === 'moderation' && <ModerationTab />}
+
+            {activeTab === 'panels' && <PanelsTab />}
+
+            {activeTab === 'giveaways' && <GiveawaysTab />}
+
+            {activeTab === 'economy' && <EconomyShopTab />}
 
             {activeTab === 'support' && <SupportTab />}
             
@@ -5785,8 +5800,8 @@ const contextValue = {
               {autoSetupModalData.status === 'loading' && (
                 <div className="relative w-16 h-16 mx-auto mb-3.5 flex items-center justify-center">
                   <div className="absolute inset-0 rounded-full border-2 border-orange-500/20 border-t-orange-500 animate-spin"></div>
-                  <div className="w-12 h-12 rounded-2xl bg-orange-50 dark:bg-orange-950/40 border border-orange-200/80 dark:border-orange-500/30 flex items-center justify-center shadow-inner">
-                    <Sparkles className="w-6 h-6 text-orange-500" />
+                  <div className="w-12 h-12 rounded-2xl bg-orange-50 dark:bg-orange-950/40 border border-orange-200/80 dark:border-orange-500/30 flex items-center justify-center">
+                    <Sliders className="w-6 h-6 text-orange-500" />
                   </div>
                 </div>
               )}

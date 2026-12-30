@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Globe, Palette, Check, ArrowRight, ArrowLeft, Sparkles, Power, Minimize2, Bell, Activity } from 'lucide-react';
+import { Globe, Palette, Check, ArrowRight, ArrowLeft, Wrench, Power, Minimize2, Bell, Activity } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import { setConfigKey } from '../services/store';
 import ThemeSelector from './ThemeSelector';
@@ -113,8 +113,8 @@ export default function InitialSetupModal({ isOpen, onComplete }) {
         
         {/* Header */}
         <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-500 shrink-0 shadow-inner">
-            <Sparkles className="w-6 h-6" />
+          <div className="w-12 h-12 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-500 shrink-0">
+            <Wrench className="w-6 h-6" />
           </div>
           <div>
             <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FolderSearch, FolderOpen, CheckCircle, AlertCircle, Sparkles } from 'lucide-react';
+import { FolderSearch, FolderOpen, CheckCircle, AlertCircle, Search } from 'lucide-react';
 import { autoDetectRustPath, browseForRustPath, setValidatedRustPath } from '../services/rustPath';
 import { setConfigKey, getConfigKey } from '../services/store';
 import { scrollToAndHighlight } from '../utils/formValidation';
@@ -146,20 +146,20 @@ export default function RustPathModal({ isOpen, onClose }) {
           <button
             onClick={handleAutoDetect}
             disabled={isDetecting}
-            className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-medium text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+            className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-medium text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
           >
-            <Sparkles className="w-4 h-4 text-orange-500" />
+            <Search className="w-4 h-4 text-orange-500" />
             <span>{t('rust_path_auto', 'Автоопределение')}</span>
           </button>
 
           <div className="sm:ml-auto flex gap-2 w-full sm:w-auto">
             <button
               onClick={onClose}
-              className="flex-1 sm:flex-none px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 rounded-xl font-medium text-xs transition-colors"
+              className="flex-1 sm:flex-none px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 rounded-xl font-medium text-xs transition-colors cursor-pointer"
             >{t('rust_path_skip', 'Пропустить')}</button>
             <button
               onClick={handleSave}
-              className="flex-1 sm:flex-none px-5 py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold text-xs shadow-md shadow-orange-500/20 transition-[background-color,transform] hover:scale-105"
+              className="flex-1 sm:flex-none px-5 py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold text-xs transition-colors cursor-pointer"
             >{t('rust_path_save', 'Сохранить')}</button>
           </div>
         </div>

@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { 
   X, ScrollText, Download, ExternalLink, RefreshCw, AlertCircle, 
-  Copy, Check, Clock, CheckCircle2, XCircle, Bot
+  Copy, Check, Clock, CheckCircle2, XCircle, ShieldAlert
 } from 'lucide-react';
 
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
@@ -128,8 +128,8 @@ export default function TicketTranscriptModal({
                     <XCircle className="w-3 h-3 mr-1" />{t('status_rejected', 'Отклонена')}</span>
                 )}
                 {app?.status === 'AUTO_REJECTED' && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-400">
-                    <Bot className="w-3 h-3 mr-1" />{t('status_auto_reject', 'Авто-отказ')}</span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400">
+                    <ShieldAlert className="w-3 h-3 mr-1" />{t('status_auto_reject', 'Авто-отказ')}</span>
                 )}
                 {app?.status === 'PENDING' && (
                   <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400">

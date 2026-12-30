@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, memo } from 'react';
-import { ExternalLink, Hash, Sparkles, X, AlertCircle } from 'lucide-react';
+import { ExternalLink, Hash, X, AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { normalizeImageUrl } from '../utils/urlHelper';
 import { resolveDiscordEmoji } from '../utils/discordEmojis';
@@ -319,7 +319,6 @@ function DiscordMessagePreview({
             {/* Embed Footer */}
             {embed.footer && (
               <div className="mt-3 pt-2.5 border-t border-[#35373c]/40 text-xs text-[#949ba4] flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#5865f2] shrink-0" />
                 <span>{embed.footer}</span>
                 <span className="w-1 h-1 rounded-full bg-[#4e5058]" />
                 <span>{timeString}</span>

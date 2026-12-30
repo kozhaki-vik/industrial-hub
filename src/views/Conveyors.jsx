@@ -1195,8 +1195,9 @@ export default function Conveyors() {
                         <div className="flex flex-col sm:w-36 flex-shrink-0 gap-2 border-t sm:border-t-0 sm:border-l border-slate-100 dark:border-slate-800 pt-3 sm:pt-0 sm:pl-3">
                           <div className="flex items-center justify-between gap-3 sm:mb-auto">
                             {copyCount > 0 && (
-                              <div className="px-2 py-0.5 rounded-full text-xs font-bold text-orange-600 bg-orange-100 dark:text-orange-500 dark:bg-orange-500/10 border border-orange-200 dark:border-orange-500/20 flex-shrink-0">
-                                🔥 {copyCount}
+                              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold text-orange-600 bg-orange-100 dark:text-orange-500 dark:bg-orange-500/10 border border-orange-200 dark:border-orange-500/20 flex-shrink-0">
+                                <Copy className="w-3 h-3" />
+                                {copyCount}
                               </div>
                             )}
                             <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
@@ -1209,8 +1210,8 @@ export default function Conveyors() {
                               type="button"
                               className={`w-full flex justify-center items-center gap-2 py-2 px-3 rounded-lg font-medium transition-colors text-sm cursor-pointer ${
                                 copiedId === tpl.id
-                                  ? 'bg-green-500 text-white shadow-md shadow-green-500/20'
-                                  : 'bg-orange-500 text-white hover:bg-orange-600 shadow-md shadow-orange-500/20'
+                                  ? 'bg-emerald-500 text-white'
+                                  : 'bg-orange-500 text-white hover:bg-orange-600'
                               }`}
                               onClick={() => handleCopyShared(tpl)}
                             >
@@ -1333,8 +1334,9 @@ export default function Conveyors() {
                               <div className="flex flex-col sm:w-36 flex-shrink-0 gap-2 border-t sm:border-t-0 sm:border-l border-slate-100 dark:border-slate-800 pt-3 sm:pt-0 sm:pl-3">
                                 <div className="flex items-center justify-between gap-3 sm:mb-auto">
                                   {tpl.copyCount > 0 && (
-                                    <div className="px-2 py-0.5 rounded-full text-xs font-bold text-orange-600 bg-orange-100 dark:text-orange-500 dark:bg-orange-500/10 border border-orange-200 dark:border-orange-500/20 flex-shrink-0">
-                                      🔥 {tpl.copyCount}
+                                    <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold text-orange-600 bg-orange-100 dark:text-orange-500 dark:bg-orange-500/10 border border-orange-200 dark:border-orange-500/20 flex-shrink-0">
+                                      <Copy className="w-3 h-3" />
+                                      {tpl.copyCount}
                                     </div>
                                   )}
                                   <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
@@ -1347,8 +1349,8 @@ export default function Conveyors() {
                                     type="button"
                                     className={`w-full flex justify-center items-center gap-2 py-2 px-3 rounded-lg font-medium transition-colors text-sm cursor-pointer ${
                                       copiedId === tpl.id
-                                        ? 'bg-green-500 text-white shadow-md shadow-green-500/20'
-                                        : 'bg-orange-500 text-white hover:bg-orange-600 shadow-md shadow-orange-500/20'
+                                        ? 'bg-emerald-500 text-white'
+                                        : 'bg-orange-500 text-white hover:bg-orange-600'
                                     }`}
                                     onClick={() => handleCopyPersonal(tpl)}
                                   >

@@ -2,7 +2,7 @@ import React, { useContext, useMemo, useCallback } from 'react';
 import { ClanManagerContext } from '../ClanManagerContext';
 import {
   Volume2, MicOff, VolumeX, Trash2, UserX, RefreshCw, Sliders, Radio,
-  Sparkles
+  Wrench
 } from 'lucide-react';
 import ChannelSelect from '../../components/ChannelSelect';
 import { ToggleSwitch } from '../ClanManager';
@@ -278,9 +278,9 @@ export default function VoiceTab() {
           </form>
 
           {/* Section 2: Banner with Auto-setup & Title with ? tooltip */}
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-4 rounded-2xl bg-gradient-to-r from-orange-500/10 via-amber-500/10 to-transparent border border-orange-200 dark:border-orange-900/30">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-orange-500 text-white rounded-xl shadow-md shadow-orange-500/20 shrink-0">
+              <div className="p-2.5 bg-orange-500 text-white rounded-xl shrink-0">
                 <Volume2 className="w-5 h-5" />
               </div>
               <div className="flex items-center gap-2">
@@ -304,7 +304,7 @@ export default function VoiceTab() {
               disabled={voiceActionLoading}
               className="flex items-center gap-2 px-3.5 py-2 bg-white dark:bg-slate-800 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-800/80 hover:bg-orange-50 dark:hover:bg-orange-950/40 hover:border-orange-300 dark:hover:border-orange-700 rounded-xl text-xs font-semibold shadow-sm hover:shadow transition-[background-color,border-color,box-shadow] duration-200 shrink-0 cursor-pointer disabled:opacity-50"
             >
-              <Sparkles className="w-4 h-4 text-orange-500 shrink-0" />
+              <Wrench className="w-4 h-4 text-orange-500 shrink-0" />
               <span>{voiceActionLoading ? 'Создание...' : t('clan_voice_auto_setup_btn')}</span>
             </button>
           </div>

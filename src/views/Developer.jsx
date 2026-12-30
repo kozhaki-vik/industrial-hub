@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, Cpu, HardDrive, Wifi, ShieldCheck, PlayCircle, BarChart3, Clock, AlertTriangle, ArrowLeft, RefreshCw, FolderOpen, Flame, Check, Copy, Key, Eye, EyeOff, Server, Lock, Trash2, DownloadCloud, Wrench, Terminal, ChevronDown, ChevronUp, ExternalLink, Sparkles, Snowflake, Leaf, Square } from 'lucide-react';
+import { Activity, Cpu, HardDrive, Wifi, ShieldCheck, PlayCircle, BarChart3, Clock, AlertTriangle, ArrowLeft, RefreshCw, FolderOpen, Flame, Check, Copy, Key, Eye, EyeOff, Server, Lock, Trash2, DownloadCloud, Wrench, Terminal, ChevronDown, ChevronUp, ExternalLink, Snowflake, Leaf, Square } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { pingUrl, getHardwareInfo, checkAppIntegrity, getAppPath, getAppVersionInfo, checkRustIntegrity, getAppDataPath, openLogFolder, getRecentLogs } from '../services/diagnostics';
 import { getButtonStats } from '../services/analytics';
@@ -673,10 +673,10 @@ export default function Developer() {
                   setIsForceDownloading(false);
                 }
               }} 
-              className="flex items-center justify-center gap-2 py-2 px-3 bg-orange-500 hover:bg-orange-600 active:scale-95 disabled:opacity-50 disabled:hover:bg-orange-500 text-white rounded-xl text-xs font-bold shadow-sm shadow-orange-500/20 transition-[background-color,transform] cursor-pointer"
+              className="flex items-center justify-center gap-2 py-2 px-3 bg-orange-500 hover:bg-orange-600 active:scale-95 disabled:opacity-50 disabled:hover:bg-orange-500 text-white rounded-xl text-xs font-bold transition-[background-color,transform] cursor-pointer"
               title={t('dev_force_download_update_tooltip', 'Принудительно скачать и переустановить последний релиз из выбранной ветки')}
             >
-              <DownloadCloud className={`w-3.5 h-3.5 ${isForceDownloading || updateProgress?.status === 'downloading' ? 'animate-bounce' : ''}`} /> 
+              <DownloadCloud className="w-3.5 h-3.5" /> 
               <span>
                 {isForceDownloading || updateProgress?.status === 'downloading'
                   ? t('dev_force_downloading_progress', 'Скачивание...')
@@ -741,11 +741,11 @@ export default function Developer() {
               onClick={handleCopyLogs} 
               className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 logCopied 
-                  ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/20' 
+                  ? 'bg-emerald-500 text-white' 
                   : 'bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300'
               }`}
             >
-              {logCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4 text-indigo-500" />}
+              {logCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4 text-slate-500 dark:text-slate-400" />}
               <span>{logCopied ? t('dev_copy_log_success', 'Лог скопирован!') : t('dev_copy_log_btn', 'Скопировать логи')}</span>
             </button>
 
@@ -754,7 +754,7 @@ export default function Developer() {
               onClick={handleResetFlames}
               className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 flamesResetSuccess 
-                  ? 'bg-green-500 text-white shadow-md shadow-green-500/20' 
+                  ? 'bg-green-500 text-white' 
                   : 'bg-orange-50 dark:bg-orange-950/30 hover:bg-orange-100 dark:hover:bg-orange-900/40 text-orange-600 dark:text-orange-400 border border-orange-200/80 dark:border-orange-500/20'
               }`}
             >
@@ -782,7 +782,7 @@ export default function Developer() {
                 });
                 if (confirmed) factoryReset(); 
               }} 
-              className="flex items-center justify-center gap-2 py-2.5 px-3 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition-colors shadow-sm shadow-red-600/20 cursor-pointer"
+              className="flex items-center justify-center gap-2 py-2.5 px-3 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" />
               <span>{t('dev_factory_reset_btn', 'Сброс настроек (Reset)')}</span>
@@ -792,7 +792,7 @@ export default function Developer() {
           {/* Seasonal Effects Quick Dev Tests */}
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
             <div className="text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2.5 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-fuchsia-500" />
+              <Flame className="w-3.5 h-3.5 text-orange-500" />
               <span>{t('seasonal_dev_title', 'Тестирование сезонных эффектов')}</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -810,8 +810,8 @@ export default function Developer() {
                 }}
                 className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                   seasonalStatus.fireworksActive
-                    ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm shadow-rose-600/20'
-                    : 'bg-gradient-to-r from-fuchsia-600 to-indigo-600 hover:from-fuchsia-500 hover:to-indigo-500 text-white shadow-sm shadow-fuchsia-600/20'
+                    ? 'bg-red-600 hover:bg-red-700 text-white'
+                    : 'bg-orange-500 hover:bg-orange-600 text-white'
                 }`}
               >
                 {seasonalStatus.fireworksActive ? (
@@ -823,7 +823,7 @@ export default function Developer() {
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-4 h-4" />
+                    <Flame className="w-4 h-4" />
                     <span>{t('seasonal_dev_test_fireworks', 'Проверить новогодний фейерверк (тест)')}</span>
                   </>
                 )}

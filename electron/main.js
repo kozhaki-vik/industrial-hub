@@ -2087,7 +2087,7 @@ instanceLockPromise.then(() => {
   });
 
   handleSecureIpc('diagnostics:pingUrl', async (event, urlStr) => {
-    return new Promise(async (resolve) => {
+    return new Promise((resolve) => {
       const start = Date.now();
 
       const fetchWithRedirects = async (currentUrlStr, redirectsLeft = 5) => {

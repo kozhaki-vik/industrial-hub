@@ -1,7 +1,7 @@
 import React, { useContext, useEffect } from 'react';
 import { ClanManagerContext } from '../ClanManagerContext';
 import {
-  Sparkles, Unlink, RotateCcw, AlertTriangle, Check
+  Unlink, RotateCcw, AlertTriangle, Check, Link2, Sliders
 } from 'lucide-react';
 import { ToggleSwitch } from '../ClanManager';
 
@@ -89,7 +89,7 @@ export default function GeneralTab() {
               </>
             ) : (
               <>
-                <Sparkles className="w-3.5 h-3.5" />
+                <Link2 className="w-3.5 h-3.5" />
                 <span>{t('clan_discord_link_generate') || 'Создать вечную ссылку'}</span>
               </>
             )}
@@ -164,7 +164,7 @@ export default function GeneralTab() {
         <div className="p-4 border border-blue-200 dark:border-blue-800/60 rounded-xl bg-blue-50/40 dark:bg-blue-950/20 flex flex-col justify-between gap-3">
           <div>
             <h4 className="text-sm font-semibold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-blue-500 shrink-0" />
+              <Sliders className="w-4 h-4 text-blue-500 shrink-0" />
               <span>{t('clan_wizard_btn') || 'Мастер настройки'}</span>
             </h4>
             <p className="text-xs text-blue-700 dark:text-blue-300/80 mt-1 leading-relaxed">
@@ -174,9 +174,9 @@ export default function GeneralTab() {
           <button
             type="button"
             onClick={() => setShowSetupWizard(true)}
-            className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
+            className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
           >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <Sliders className="w-3.5 h-3.5 shrink-0" />
             <span>{t('clan_wizard_btn') || 'Мастер настройки'}</span>
           </button>
         </div>

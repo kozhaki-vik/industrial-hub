@@ -456,42 +456,63 @@ export const NetworkProvider = ({ children }) => {
   const [ticketHistory, setTicketHistory] = useState([]);
   const [unreadAdminCount, setUnreadAdminCount] = useState(0);
 
-  const createTicket = useCallback((message, logs = "", image_data = null) => {
-    return new Promise(async (resolve, reject) => {
-      if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
-        return reject(new Error(
-          isInRestartWindow()
-            ? "Сервер перезапускается, попробуйте через пару минут."
-            : "Сервер оффлайн. Проверьте подключение к интернету."
-        ));
-      }
+  const createTicket = useCallback(async (message, logs = "", image_data = null) => {
+    const socket = wsRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      throw new Error(
+        isInRestartWindow()
+          ? "Сервер перезапускается, попробуйте через пару минут."
+          : "Сервер оффлайн. Проверьте подключение к интернету."
+      );
+    }
 
-      let currentHwid = null;
-      try {
-        currentHwid = await getHwid();
-      } catch {}
+    let currentHwid = null;
+    try {
+      currentHwid = await getHwid();
+    } catch {}
+
+    if (socket.readyState !== WebSocket.OPEN) {
+      throw new Error("Соединение с сервером потеряно.");
+    }
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let timeoutId = null;
+
+      const cleanup = () => {
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+          timeoutId = null;
+        }
+        socket.removeEventListener('message', ticketHandler);
+      };
 
       const ticketHandler = (event) => {
+        if (settled) return;
         try {
           const data = JSON.parse(event.data);
           if (data.type === 'ticket_success') {
-            wsRef.current?.removeEventListener('message', ticketHandler);
+            settled = true;
+            cleanup();
             resolve(data.ticket_id);
           } else if (data.type === 'ticket_error' || data.type === 'error') {
-            wsRef.current?.removeEventListener('message', ticketHandler);
+            settled = true;
+            cleanup();
             reject(new Error(data.message || 'Ошибка отправки'));
           }
         } catch {}
       };
 
-      wsRef.current.addEventListener('message', ticketHandler);
-      wsRef.current.send(JSON.stringify({ type: 'ticket', hwid: currentHwid, message, logs, image_data }));
-      
-      // Optimizaton: eagerly add to local history for instant feedback
+      socket.addEventListener('message', ticketHandler);
+      socket.send(JSON.stringify({ type: 'ticket', hwid: currentHwid, message, logs, image_data }));
+
+      // Optimization: eagerly add to local history for instant feedback
       setTicketHistory(prev => [...prev, { sender: 'user', message, image_data, created_at: new Date().toISOString() }]);
-      
-      setTimeout(() => {
-        wsRef.current?.removeEventListener('message', ticketHandler);
+
+      timeoutId = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
         reject(new Error("Превышено время ожидания ответа сервера"));
       }, 10000);
     });

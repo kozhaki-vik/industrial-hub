@@ -1,6 +1,6 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Sun, Compass, MapPin, RotateCcw, Sparkles, ShieldCheck, Lightbulb } from 'lucide-react';
+import { Sun, Compass, MapPin, RotateCcw, Zap, ShieldCheck, Lightbulb } from 'lucide-react';
 import {
   GRID_COLS,
   calculateSolarRecommendation,
@@ -384,7 +384,7 @@ export default function SolarPanelTab() {
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  <Sparkles className="w-4 h-4" />
+                  <Zap className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="text-sm font-bold leading-tight">{t('elec_solar_goal_max')}</div>
@@ -449,7 +449,7 @@ export default function SolarPanelTab() {
       {/* Right column: Optimal Angle Callout + Compass + Semicircular Indicator + Tips */}
       <div className="xl:col-span-6 space-y-4">
         {/* Primary Result Banner */}
-        <div className="bg-gradient-to-br from-amber-50 to-orange-50/70 dark:from-amber-950/30 dark:to-slate-900 rounded-2xl border border-amber-200/80 dark:border-amber-500/25 p-5">
+        <div className="bg-amber-50/70 dark:bg-slate-900 rounded-2xl border border-amber-200/80 dark:border-amber-500/25 p-5">
           <div className="flex items-center justify-between gap-2 mb-1">
             <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
               <Compass className="w-4 h-4" />

@@ -2,10 +2,10 @@ import React, { useContext, useState, useMemo, useCallback, useEffect, useRef } 
 import { ClanManagerContext } from '../ClanManagerContext';
 import {
   RefreshCw, Sliders, Hash, UserPlus,
-  UserCheck, Check, AlertTriangle, AlertCircle, ScrollText, Bot, Clock,
+  UserCheck, Check, AlertTriangle, AlertCircle, ScrollText, ShieldCheck, Clock,
   ExternalLink, Eye, EyeOff, X, ArrowRight, ArrowLeft,
   Upload, Loader2, CheckCircle2, HardDrive, Trash2,
-  Sparkles, Image as ImageIcon, Info, ChevronDown, Palette,
+  FileEdit, Image as ImageIcon, Info, ChevronDown, Palette,
   ArrowUp, ArrowDown, Plus, RotateCcw, Folder, Layers, Smile, Undo2, Redo2
 } from 'lucide-react';
 import ChannelSelect from '../../components/ChannelSelect';
@@ -130,7 +130,7 @@ export default function RecruitmentTab() {
     }
 
     if (config?.name) {
-      if (rc.title === undefined || rc.title === t('clan_rec_base', 'Набор в клан') || rc.title.includes('GODS')) {
+      if (rc.title === undefined || rc.title === t('clan_rec_base', 'Набор в клан')) {
         rc.title = `${t('clan_recruit_title_prefix', 'Набор в клан')} ${config.name}`;
       } else if (rc.title.includes('GODS')) {
         rc.title = rc.title.replace(/\bGODS\b/g, config.name);
@@ -795,7 +795,7 @@ export default function RecruitmentTab() {
               : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-white/50 dark:hover:bg-slate-800/50'
           }`}
         >
-          <Bot className="w-4 h-4 shrink-0" />
+          <ScrollText className="w-4 h-4 shrink-0" />
           <span>{t('clan_rec_sub_ticket', 'Отправленный тикет')}</span>
         </button>
       </div>
@@ -820,9 +820,9 @@ export default function RecruitmentTab() {
 
           {/* Быстрый переход: Журнал и статус заявок в клан (только если есть активные заявки) */}
           {pendingAppsCount > 0 && (
-            <div className="p-4 sm:p-5 border border-orange-200/80 dark:border-orange-900/40 rounded-2xl bg-gradient-to-r from-orange-500/10 via-amber-500/5 to-transparent dark:from-orange-950/30 dark:via-amber-950/10 dark:to-transparent flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+            <div className="p-4 sm:p-5 border border-orange-200/80 dark:border-orange-900/40 rounded-2xl bg-orange-500/5 dark:bg-orange-950/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="flex items-center space-x-3.5">
-                <div className="p-2.5 rounded-xl bg-orange-500 text-white shadow-md shadow-orange-500/20 shrink-0">
+                <div className="p-2.5 rounded-xl bg-orange-500 text-white shrink-0">
                   <ScrollText className="w-5 h-5" />
                 </div>
                 <div>
@@ -948,7 +948,7 @@ export default function RecruitmentTab() {
                   {isAnalyzing ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <Sparkles className="w-3.5 h-3.5" />
+                    <FileEdit className="w-3.5 h-3.5" />
                   )}
                   <span>{isAnalyzing ? t('clan_recruitment_ai_analyzing', 'Анализ...') : t('clan_recruitment_ai_analyze_btn', 'Анализ и исправление')}</span>
                 </button>
@@ -1555,7 +1555,7 @@ export default function RecruitmentTab() {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-orange-500" />
+                    <FileEdit className="w-3.5 h-3.5 text-slate-400" />
                     <span>{t('clan_embed_footer', 'Текст футера Embed (подвал)')}</span>
                     <HelpTooltip text={t('clan_rec_help_embed_footer', 'Нижняя строчка мелким шрифтом в Embed карточке.')} />
                   </label>
@@ -1964,9 +1964,9 @@ export default function RecruitmentTab() {
       {activeSubTab === 'ticket' && (
         <div className="space-y-6">
           {/* Информационный баннер о жизненном цикле тикета в Discord */}
-          <div className="p-4 sm:p-5 border border-blue-200/80 dark:border-blue-900/40 rounded-2xl bg-gradient-to-r from-blue-500/10 via-indigo-500/5 to-transparent dark:from-blue-950/30 dark:via-indigo-950/10 dark:to-transparent flex items-start gap-3.5 shadow-xs">
-            <div className="p-2.5 rounded-xl bg-blue-500 text-white shadow-md shadow-blue-500/20 shrink-0">
-              <Bot className="w-5 h-5" />
+          <div className="p-4 sm:p-5 border border-slate-200 dark:border-slate-800 rounded-2xl bg-slate-50 dark:bg-slate-800/50 flex items-start gap-3.5">
+            <div className="p-2.5 rounded-xl bg-orange-500/15 text-orange-500 border border-orange-500/25 shrink-0">
+              <ScrollText className="w-5 h-5" />
             </div>
             <div className="space-y-1">
               <h4 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
@@ -2236,7 +2236,7 @@ export default function RecruitmentTab() {
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center space-x-3">
               <div className="p-2.5 rounded-xl bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-400 border border-orange-200/60 dark:border-orange-800/40 shrink-0">
-                <Bot className="w-5 h-5" />
+                <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
                 <h4 className="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">

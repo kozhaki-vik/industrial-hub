@@ -32,15 +32,6 @@ export default function Dashboard() {
     return unsubscribe;
   }, []);
 
-  const visitedTabs = getConfigKey('visitedTabs') || [];
-  
-  // Sequence: Gamma -> Conveyors (Templates) -> Graphics -> Binds
-  const glowTarget = !visitedTabs.includes('/gamma') ? '/gamma' 
-    : !visitedTabs.includes('/conveyors') ? '/conveyors'
-    : !visitedTabs.includes('/graphics') ? '/graphics'
-    : !visitedTabs.includes('/binds') ? '/binds'
-    : null;
-
   return (
     <div className="mb-8">
       <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-2">{t('overview_title')}</h2>
@@ -52,49 +43,42 @@ export default function Dashboard() {
           description={t('conveyors_desc')}
           icon={LayoutDashboard}
           onClick={() => navigate('/conveyors')}
-          isGlowing={glowTarget === '/conveyors'}
         />
         <Card 
           title={t('electricity_title')}
           description={t('electricity_desc')}
           icon={Zap}
           onClick={() => navigate('/electricity')}
-          isGlowing={glowTarget === '/electricity'}
         />
         <Card 
           title={t('clan_title')}
           description={t('clan_desc')}
           icon={Users}
           onClick={() => navigate('/clan')}
-          isGlowing={glowTarget === '/clan'}
         />
         <Card 
           title={t('gamma_title')}
           description={t('gamma_desc')}
           icon={Monitor}
           onClick={() => navigate('/gamma')}
-          isGlowing={glowTarget === '/gamma'}
         />
         <Card 
           title={t('binds_title')}
           description={t('binds_desc')}
           icon={Keyboard}
           onClick={() => navigate('/binds')}
-          isGlowing={glowTarget === '/binds'}
         />
         <Card 
           title={t('graphics_title')}
           description={t('graphics_desc')}
           icon={MonitorPlay}
           onClick={() => navigate('/graphics')}
-          isGlowing={glowTarget === '/graphics'}
         />
         <Card 
           title={t('cleaner_title')}
           description={t('cleaner_desc')}
           icon={HardDrive}
           onClick={() => navigate('/cleaner')}
-          isGlowing={glowTarget === '/cleaner'}
         />
         {!hidePowerOutagesTab && (
           <Card

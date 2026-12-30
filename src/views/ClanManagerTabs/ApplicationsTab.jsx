@@ -46,7 +46,7 @@ const ApplicationRow = React.memo(function ApplicationRow({
             />
           ) : null}
           <div
-            className={`w-8 h-8 rounded-full bg-linear-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center font-bold text-[10px] shrink-0 shadow-2xs ${app.avatar ? 'hidden' : 'flex'}`}
+            className={`w-8 h-8 rounded-full bg-slate-700 text-white flex items-center justify-center font-bold text-[10px] shrink-0 border border-slate-600 ${app.avatar ? 'hidden' : 'flex'}`}
           >
             {initials}
           </div>

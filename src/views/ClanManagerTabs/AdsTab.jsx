@@ -3,7 +3,7 @@ import { ClanManagerContext } from '../ClanManagerContext';
 import {
   Megaphone, Eye, EyeOff, RotateCcw, Trash2, CheckCircle2,
   Upload, Loader2, AlertCircle, HardDrive, ScrollText, ArrowRight, ArrowLeft,
-  Palette, Sparkles, ShoppingBag, Handshake, DollarSign, HelpCircle,
+  Palette, ShoppingBag, Handshake, DollarSign, HelpCircle,
   RefreshCw, MessageSquare, ShieldCheck, Check, Image as ImageIcon
 } from 'lucide-react';
 import { DEFAULT_ADS_BANNER, normalizeImageUrl } from '../../utils/urlHelper';
@@ -372,7 +372,7 @@ export default function AdsTab() {
               {/* Embed Footer Text */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-blue-500" />
+                  <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
                   <span>{t('clan_embed_footer', 'Текст футера Embed (подвал)')}</span>
                 </label>
                 <input

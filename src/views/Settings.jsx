@@ -4,7 +4,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useNetwork } from '../contexts/NetworkContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { useAccount } from '../contexts/AccountContext';
-import { Globe, Code2, Users, Heart, Gamepad2, Sparkles, Power, ChevronDown, ChevronRight, Palette, Bell, Activity, BatteryCharging, UserCircle, Cloud, RefreshCw, ExternalLink, LogOut, LogIn, AlertCircle } from 'lucide-react';
+import { Globe, Code2, Users, Heart, Gamepad2, CheckCircle2, Power, ChevronDown, ChevronRight, Palette, Bell, Activity, BatteryCharging, UserCircle, Cloud, RefreshCw, ExternalLink, LogOut, LogIn, AlertCircle } from 'lucide-react';
 import ThemeSelector from '../components/ThemeSelector';
 import UaFlag from '../components/UaFlag';
 import InfoTooltip from '../components/InfoTooltip';
@@ -691,16 +691,13 @@ export default function Settings() {
                   resetSponsorState();
                   setSponsorStep('select'); 
                 }}
-                className="relative w-full overflow-hidden rounded-xl p-[2px] group cursor-pointer"
+                className="w-full flex gap-4 items-center text-left bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-orange-500/40 hover:border-orange-500 hover:bg-orange-50/70 dark:hover:bg-slate-900 transition-colors group cursor-pointer"
               >
-                <div className="absolute -inset-[100%] bg-[conic-gradient(from_0deg,transparent_0_160deg,var(--color-orange-500,#f97316)_180deg,transparent_180deg_340deg,var(--color-orange-500,#f97316)_360deg)] animate-[spin_3s_linear_infinite] opacity-50 group-hover:opacity-100 transition-opacity" />
-                <div className="relative flex gap-4 items-center text-left bg-slate-50 dark:bg-slate-950 p-4 rounded-[10px] w-full h-full hover:bg-orange-50 dark:hover:bg-slate-900 transition-colors">
-                  <div className="w-14 h-14 rounded-full bg-orange-100 dark:bg-orange-950/60 flex items-center justify-center shrink-0 shadow-sm border border-orange-200 dark:border-orange-800/60 group-hover:border-orange-500 group-hover:scale-105 transition-[border-color,transform] z-10">
-                    <Sparkles className="w-7 h-7 text-orange-500 group-hover:text-orange-600 transition-colors" />
-                  </div>
-                  <div className="z-10">
-                    <h4 className="text-base font-bold text-slate-700 dark:text-slate-300 group-hover:text-orange-500 transition-colors">{t('settings_sponsor_btn')}</h4>
-                  </div>
+                <div className="w-12 h-12 rounded-xl bg-orange-500/10 flex items-center justify-center shrink-0 border border-orange-500/30 group-hover:border-orange-500 transition-colors">
+                  <Heart className="w-6 h-6 text-orange-500" />
+                </div>
+                <div>
+                  <h4 className="text-base font-bold text-slate-800 dark:text-slate-200 group-hover:text-orange-500 transition-colors">{t('settings_sponsor_btn')}</h4>
                 </div>
               </button>
 
@@ -780,7 +777,9 @@ export default function Settings() {
 
             {sponsorSuccess ? (
               <div className="bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 p-6 rounded-xl flex flex-col items-center justify-center gap-3 text-center h-48 animate-main-fade-in">
-                <div className="text-4xl">🎉</div>
+                <div className="w-12 h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-500" />
+                </div>
                 <div>
                   <p className="font-bold text-lg">{t('settings_support_success')}</p>
                   <p className="text-sm mt-1 opacity-80">{t('settings_support_success_desc')}</p>

@@ -2,7 +2,7 @@ import React from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-export default function Card({ title, description, icon: Icon, value, onClick, isGlowing, disabled = false, badge, titleAddon }) {
+export default function Card({ title, description, icon: Icon, value, onClick, disabled = false, badge, titleAddon }) {
   const { t } = useTranslation();
 
   const handleClick = (e) => {
@@ -12,7 +12,7 @@ export default function Card({ title, description, icon: Icon, value, onClick, i
 
   const containerClasses = disabled
     ? 'bg-white/70 dark:bg-slate-900/60 rounded-2xl border border-slate-200/60 dark:border-slate-800/60 p-6 opacity-60 cursor-not-allowed select-none relative overflow-hidden'
-    : `bg-white dark:bg-slate-900 rounded-2xl border ${isGlowing ? 'border-blue-400 dark:border-blue-500 ring-2 ring-blue-500/25 shadow-md shadow-blue-500/15' : 'border-slate-200 dark:border-slate-800'} p-6 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1 hover:border-orange-300 dark:hover:border-orange-500 hover:shadow-lg hover:shadow-slate-200/50 dark:hover:shadow-black/50 cursor-pointer group`;
+    : 'bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-orange-400 dark:hover:border-orange-500 cursor-pointer group';
 
   return (
     <div onClick={handleClick} className={containerClasses}>
