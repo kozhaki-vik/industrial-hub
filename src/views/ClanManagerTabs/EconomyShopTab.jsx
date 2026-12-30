@@ -4,7 +4,7 @@ import {
   Coins, Trophy, ShoppingBag, Inbox, Save, Plus, Trash2, Check, X,
   RefreshCw, Upload, Copy, AlertCircle, Loader2, Sliders, ShieldCheck
 } from 'lucide-react';
-import { ToggleSwitch } from '../ClanManager';
+import { ToggleSwitch } from '../clanManager/components/ToggleSwitch';
 import { uploadBanner } from '../../services/uploadService';
 import { showConfirm } from '../../components/ConfirmModal';
 

@@ -1,6 +1,7 @@
 import React, { useContext, useState, useMemo, useCallback } from 'react';
 import { ClanManagerContext } from '../ClanManagerContext';
 import { Hash, RefreshCw } from 'lucide-react';
+import FastJoinPanelCard from '../clanManager/components/FastJoinPanelCard';
 
 const ChannelRow = React.memo(function ChannelRow({
   c,
@@ -58,6 +59,7 @@ export default function ChannelsTab() {
   const {
     t,
     config,
+    setConfig,
     queueAutoSave,
     saveConfig,
     discordInfo,
@@ -144,6 +146,15 @@ export default function ChannelsTab() {
           </button>
         </div>
       </div>
+
+      <FastJoinPanelCard
+        t={t}
+        config={config}
+        setConfig={setConfig}
+        discordInfo={discordInfo}
+        queueAutoSave={queueAutoSave}
+        sendProxyAction={sendProxyAction}
+      />
 
       <div className="space-y-3">
         {channelsList.map(c => (

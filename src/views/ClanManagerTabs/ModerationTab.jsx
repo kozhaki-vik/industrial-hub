@@ -4,7 +4,8 @@ import {
   ShieldCheck, RefreshCw, Trash2, Plus, Check,
   AlertTriangle, Users, X, Ban, RotateCcw, Hash
 } from 'lucide-react';
-import { ToggleSwitch, DEFAULT_BAD_WORDS } from '../ClanManager';
+import { ToggleSwitch } from '../clanManager/components/ToggleSwitch';
+import { DEFAULT_BAD_WORDS } from '../clanManager/utils/clanConfigUtils';
 
 export default function ModerationTab() {
   const context = useContext(ClanManagerContext);

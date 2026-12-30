@@ -115,8 +115,11 @@ function MemberDossierModal({
   const [farmingRating, setFarmingRating] = useState(0);
   const [overallRating, setOverallRating] = useState(0);
 
-  // Telegram & Prefix check state
+  // Real Name, Telegram & Prefix check state
+  const [realName, setRealName] = useState('');
   const [telegramUsername, setTelegramUsername] = useState('');
+  const [telegramPhone, setTelegramPhone] = useState('');
+  const [telegramPhoneCountry, setTelegramPhoneCountry] = useState('UA');
   const [ignorePrefixChecks, setIgnorePrefixChecks] = useState(false);
 
   // Global search state
@@ -149,7 +152,10 @@ function MemberDossierModal({
       setFarmingRating(Number(profile.farmingRating) || 0);
       setOverallRating(Number(profile.overallRating) || 0);
 
+      setRealName(profile.realName || '');
       setTelegramUsername(profile.telegramUsername ? profile.telegramUsername.replace(/^@/, '') : '');
+      setTelegramPhone(profile.telegramPhone || '');
+      setTelegramPhoneCountry(profile.telegramPhoneCountry || 'UA');
       setIgnorePrefixChecks(Boolean(profile.ignorePrefixChecks));
 
       setGlobalData(null);
@@ -210,6 +216,12 @@ function MemberDossierModal({
       }
     }
 
+    const cleanedPhone = telegramPhone.replace(/[\s\-().\u00A0]+/g, '').trim();
+    if (cleanedPhone && !/^\+?\d{7,15}$/.test(cleanedPhone)) {
+      setSaveError(t('dossier_tg_phone_invalid', 'Некорректный номер телефона Telegram (используйте международный формат, например +380991234567).'));
+      return;
+    }
+
     setSaving(true);
     setSaveError(null);
     setSaveSuccess(false);
@@ -235,7 +247,10 @@ function MemberDossierModal({
         buildingRating,
         farmingRating,
         overallRating,
+        realName: realName.trim() || null,
         telegramUsername: telegramUsername.trim() ? telegramUsername.trim().replace(/^@/, '') : null,
+        telegramPhone: cleanedPhone ? (cleanedPhone.startsWith('+') ? cleanedPhone : `+${cleanedPhone}`) : null,
+        telegramPhoneCountry: cleanedPhone ? telegramPhoneCountry : null,
         ignorePrefixChecks
       };
 
@@ -252,7 +267,7 @@ function MemberDossierModal({
   }, [
     canEdit, saving, violationStatus, violationReason, violationProofUrl, t, status,
     statusReason, notes, isBlacklisted, blacklistReason, shootingRating,
-    flyingRating, buildingRating, farmingRating, overallRating, telegramUsername, ignorePrefixChecks, onSave, profile?.userId
+    flyingRating, buildingRating, farmingRating, overallRating, realName, telegramUsername, telegramPhone, telegramPhoneCountry, ignorePrefixChecks, onSave, profile?.userId
   ]);
 
   const handleRunGlobalSearch = useCallback(async () => {
@@ -382,6 +397,11 @@ function MemberDossierModal({
                 <h3 className="font-bold text-lg text-slate-900 dark:text-white">
                   {profile.username || t('dossier_member', 'Участник клана')}
                 </h3>
+                {profile.realName && profile.realName.toLowerCase() !== (profile.username || '').toLowerCase() && (
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    ({profile.realName})
+                  </span>
+                )}
                 {getStatusBadge(status)}
                 {violationStatus === 'CONFIRMED' && (
                   <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-600 text-white shadow-sm flex items-center gap-1">
@@ -536,6 +556,23 @@ function MemberDossierModal({
                         <Clock className="w-3.5 h-3.5 text-orange-500" />
                         {t('dossier_app_data', 'Данные из анкеты')}
                       </h4>
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="text-slate-500 shrink-0">{t('dossier_real_name_label', 'Имя:')}</span>
+                        {canEdit ? (
+                          <input
+                            type="text"
+                            maxLength={32}
+                            value={realName}
+                            onChange={e => setRealName(e.target.value)}
+                            placeholder={t('dossier_real_name_ph', 'Не указано')}
+                            className="px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs w-36 outline-none focus:ring-1 focus:ring-orange-500"
+                          />
+                        ) : (
+                          <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            {realName || t('dossier_not_specified', 'Не указано')}
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-slate-500">{t('dossier_age_label', 'Возраст:')}</span>
                         <span className="font-semibold text-slate-800 dark:text-slate-200">{profile.age ? `${profile.age} ${t('clan_years', 'лет')}` : t('dossier_not_specified_m', 'Не указан')}</span>
@@ -560,6 +597,50 @@ function MemberDossierModal({
                           <span className="font-semibold text-slate-800 dark:text-slate-200">
                             {telegramUsername ? `@${telegramUsername.replace(/^@/, '')}` : t('dossier_not_specified_m', 'Не указан')}
                           </span>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="text-slate-500 shrink-0">{t('dossier_tg_phone_label', 'Телефон TG:')}</span>
+                        {canEdit ? (
+                          <div className="flex items-center gap-1 min-w-0">
+                            <select
+                              value={telegramPhoneCountry}
+                              onChange={e => setTelegramPhoneCountry(e.target.value)}
+                              className="px-1 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] outline-none focus:ring-1 focus:ring-sky-500 cursor-pointer"
+                            >
+                              <option value="UA">UA +380</option>
+                              <option value="RU">RU +7</option>
+                              <option value="KZ">KZ +7</option>
+                              <option value="BY">BY +375</option>
+                              <option value="PL">PL +48</option>
+                              <option value="DE">DE +49</option>
+                              <option value="OTHER">{t('dossier_tg_country_other', 'Другая')} +</option>
+                            </select>
+                            <input
+                              type="text"
+                              maxLength={25}
+                              value={telegramPhone}
+                              onChange={e => setTelegramPhone(e.target.value)}
+                              placeholder={t('dossier_tg_phone_ph', '+380991234567')}
+                              className="px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs w-28 font-mono outline-none focus:ring-1 focus:ring-sky-500"
+                            />
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-semibold font-mono text-slate-800 dark:text-slate-200 truncate">
+                              {telegramPhone || t('dossier_not_specified_m', 'Не указан')}
+                            </span>
+                            {telegramPhone && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopyText(telegramPhone, 'tg_phone')}
+                                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                                title={t('copy', 'Копировать')}
+                              >
+                                {copiedLeaderId === 'tg_phone' ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                       <div className="flex items-center justify-between text-xs pt-1">

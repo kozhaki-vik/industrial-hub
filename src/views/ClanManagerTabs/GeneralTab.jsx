@@ -3,7 +3,7 @@ import { ClanManagerContext } from '../ClanManagerContext';
 import {
   Unlink, RotateCcw, AlertTriangle, Check, Link2, Sliders
 } from 'lucide-react';
-import { ToggleSwitch } from '../ClanManager';
+import { ToggleSwitch } from '../clanManager/components/ToggleSwitch';
 
 export default function GeneralTab() {
   const {

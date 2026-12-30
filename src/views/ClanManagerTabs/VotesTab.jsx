@@ -7,7 +7,7 @@ import {
   AlertCircle, AlertTriangle, CheckCircle2, HardDrive,
   RefreshCw, History, Send, X, Users, Lock, ChevronDown
 } from 'lucide-react';
-import { ToggleSwitch } from '../ClanManager';
+import { ToggleSwitch } from '../clanManager/components/ToggleSwitch';
 import DiscordPanelChannelBar from '../../components/DiscordPanelChannelBar';
 import { uploadBanner, deleteBanner } from '../../services/uploadService';
 import { normalizeImageUrl } from '../../utils/urlHelper';

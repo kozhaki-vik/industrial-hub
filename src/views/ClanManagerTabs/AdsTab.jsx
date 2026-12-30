@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_ADS_BANNER, normalizeImageUrl } from '../../utils/urlHelper';
 import { uploadBanner, deleteBanner } from '../../services/uploadService';
-import { ToggleSwitch } from '../ClanManager';
+import { ToggleSwitch } from '../clanManager/components/ToggleSwitch';
 import { getPresetBanners } from '../../services/aiService';
 import DiscordPanelChannelBar from '../../components/DiscordPanelChannelBar';
 

@@ -5,7 +5,7 @@ import {
   Wrench
 } from 'lucide-react';
 import ChannelSelect from '../../components/ChannelSelect';
-import { ToggleSwitch } from '../ClanManager';
+import { ToggleSwitch } from '../clanManager/components/ToggleSwitch';
 import { VoiceRoomsSkeleton } from '../../components/Skeleton';
 import { showConfirm } from '../../components/ConfirmModal';
 

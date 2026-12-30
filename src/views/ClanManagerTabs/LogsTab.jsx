@@ -3,7 +3,7 @@ import { ClanManagerContext } from '../ClanManagerContext';
 import {
   ScrollText, Plus, CheckCheck, Ban, RotateCcw, Zap
 } from 'lucide-react';
-import { ToggleSwitch } from '../ClanManager';
+import { ToggleSwitch } from '../clanManager/components/ToggleSwitch';
 
 // Memoized single event row to avoid re-rendering all ~25 events and hundreds of option elements
 const LogEventRow = React.memo(function LogEventRow({
