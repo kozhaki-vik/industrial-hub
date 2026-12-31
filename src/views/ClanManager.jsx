@@ -9,7 +9,7 @@ import { useNetwork } from '../contexts/NetworkContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { useDevMode } from './hooks/useDevMode';
 import { useClanNetwork } from './hooks/useClanNetwork';
-import { RosterSkeleton } from '../components/Skeleton';
+import { RosterSkeleton } from '../components/SkeletonLoader';
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
 import StaticTabFallback from './clanManager/components/StaticTabFallback';
 import ClanOnboardingView from './clanManager/components/ClanOnboardingView';

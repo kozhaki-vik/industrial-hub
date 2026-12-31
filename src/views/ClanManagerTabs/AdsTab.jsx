@@ -571,7 +571,7 @@ export default function AdsTab() {
                         >
                           <div className="aspect-[16/9] w-full overflow-hidden relative">
                             <img
-                              src={preset.previewUrl || preset.fullUrl}
+                              src={preset.fullUrl || preset.previewUrl}
                               alt={preset.title}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                               loading="lazy"

@@ -7,7 +7,7 @@ import {
   SlidersHorizontal, ChevronUp, ChevronDown,
   RotateCcw, Calendar, Vote, History, MoreHorizontal, Clock, Trash2, UserPlus
 } from 'lucide-react';
-import { RosterSkeleton } from '../../components/Skeleton';
+import { RosterSkeleton } from '../../components/SkeletonLoader';
 import { showConfirm } from '../../components/ConfirmModal';
 import DiscordPanelChannelBar from '../../components/DiscordPanelChannelBar';
 

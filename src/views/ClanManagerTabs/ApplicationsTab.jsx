@@ -5,7 +5,7 @@ import {
   Trash2, RefreshCw, ScrollText, Check, Search, ExternalLink, X,
   ChevronLeft, ChevronRight, AlertCircle, Archive
 } from 'lucide-react';
-import { ApplicationsTableSkeleton } from '../../components/Skeleton';
+import { ApplicationsTableSkeleton } from '../../components/SkeletonLoader';
 import { showConfirm } from '../../components/ConfirmModal';
 import { useBackdropClose } from '../../utils/useBackdropClose';
 

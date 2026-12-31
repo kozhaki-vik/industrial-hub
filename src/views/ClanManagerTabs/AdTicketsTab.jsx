@@ -4,7 +4,7 @@ import {
   Megaphone, RefreshCw, Trash2, Search, ExternalLink, X,
   ChevronLeft, ChevronRight, Hash, ScrollText, Lock
 } from 'lucide-react';
-import { ApplicationsTableSkeleton } from '../../components/Skeleton';
+import { ApplicationsTableSkeleton } from '../../components/SkeletonLoader';
 import { showConfirm } from '../../components/ConfirmModal';
 
 // --- Memoized ad ticket row ---

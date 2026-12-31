@@ -7,7 +7,7 @@ import { getButtonStats } from '../services/analytics';
 import { getConfigKey, setConfigKey, factoryReset } from '../services/store';
 import { defaultConveyors } from '../data/defaultConveyors';
 import SplashScreen from '../components/SplashScreen';
-import { IntegrityCheckSkeleton } from '../components/Skeleton';
+import { IntegrityCheckSkeleton } from '../components/SkeletonLoader';
 import { showConfirm } from '../components/ConfirmModal';
 import BotUptimeMonitor from '../components/BotUptimeMonitor';
 

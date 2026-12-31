@@ -7,7 +7,7 @@ import {
   Hammer, Pickaxe, Award, CheckCircle2, RefreshCw, RotateCcw, Send, MessageSquare,
   ScrollText, Vote
 } from 'lucide-react';
-import { DossierModalGlobalSkeleton } from './Skeleton';
+import { DossierModalGlobalSkeleton } from './SkeletonLoader';
 
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
 import { normalizeTelegramPhone } from '../utils/phoneUtils';

@@ -135,20 +135,26 @@ export async function getPresetBanners() {
       if (resp.ok) {
         const json = await resp.json();
         if (json.success && Array.isArray(json.presets)) {
-          return json.presets.map(p => ({
-            ...p,
-            fullUrl: `${PUBLIC_API_BASE}/presets/banners/${p.fileName}`,
-            previewUrl: `/presets/banners/${p.fileName}`
-          }));
+          return json.presets.map(p => {
+            const fullUrl = `${PUBLIC_API_BASE}/presets/banners/${p.fileName}`;
+            return {
+              ...p,
+              fullUrl,
+              previewUrl: fullUrl
+            };
+          });
         }
       }
     } catch {}
   }
 
   // Fallback if server is not reachable
-  return FALLBACK_PRESET_BANNERS.map(p => ({
-    ...p,
-    fullUrl: `${PUBLIC_API_BASE}/presets/banners/${p.fileName}`,
-    previewUrl: `/presets/banners/${p.fileName}`
-  }));
+  return FALLBACK_PRESET_BANNERS.map(p => {
+    const fullUrl = `${PUBLIC_API_BASE}/presets/banners/${p.fileName}`;
+    return {
+      ...p,
+      fullUrl,
+      previewUrl: fullUrl
+    };
+  });
 }

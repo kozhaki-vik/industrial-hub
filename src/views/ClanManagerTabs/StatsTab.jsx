@@ -6,7 +6,7 @@ import {
   Clock, TrendingUp, TrendingDown, UserPlus, UserMinus,
   Calendar, Layers, Filter, Activity, ArrowUpRight, ArrowDownRight
 } from 'lucide-react';
-import { StatsTableSkeleton } from '../../components/Skeleton';
+import { StatsTableSkeleton } from '../../components/SkeletonLoader';
 
 // Generate 48 time slot labels (00:00, 00:30, 01:00 ... 23:30)
 const TIME_SLOTS = Array.from({ length: 48 }, (_, i) => {

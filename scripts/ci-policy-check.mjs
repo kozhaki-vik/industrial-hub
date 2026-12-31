@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -149,7 +150,18 @@ for (const [lang, lPath] of Object.entries(localePaths)) {
         fail(`[i18n] Missing locale file: ${lang}`);
         continue;
     }
-    const parsed = JSON.parse(readUtf8(lPath));
+    const raw = readUtf8(lPath);
+    const seen = new Set();
+    for (const line of raw.split(/\r?\n/)) {
+        const km = line.match(/^\s{2}"([^"]+)"\s*:/);
+        if (km) {
+            if (seen.has(km[1])) {
+                fail(`[i18n] Duplicate top-level key "${km[1]}" in ${lang}.json`);
+            }
+            seen.add(km[1]);
+        }
+    }
+    const parsed = JSON.parse(raw);
     localeMaps[lang] = flattenKeys(parsed);
 }
 if (localeMaps.ru && localeMaps.ua && localeMaps.en) {
@@ -326,6 +338,17 @@ if (fs.existsSync(serverRoot) && fs.existsSync(botRoot)) {
         }
     } else {
         fail('[deploy-drift] Could not parse $botFiles in deploy_to_vps.ps1');
+    }
+
+    // Shared data parity check (items_ru, rustItemLabels, defaultConveyors, itemsDB, PRIVACY/TERMS)
+    const syncScript = path.join(clientRoot, 'scripts', 'sync-shared-data.mjs');
+    if (fs.existsSync(syncScript)) {
+        try {
+            execFileSync(process.execPath, [syncScript, '--check'], { stdio: 'pipe' });
+        } catch (err) {
+            const out = (err.stderr || err.stdout || '').toString('utf8').trim();
+            fail(`[shared-data] ${out || 'sync-shared-data.mjs --check failed'}`);
+        }
     }
 } else {
     warn('Sibling repos (Industrial Hub Server / Discord_Hub) not present — skipped cross-repo checks.');

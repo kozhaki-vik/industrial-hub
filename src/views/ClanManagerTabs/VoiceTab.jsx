@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import ChannelSelect from '../../components/ChannelSelect';
 import { ToggleSwitch } from '../clanManager/components/ToggleSwitch';
-import { VoiceRoomsSkeleton } from '../../components/Skeleton';
+import { VoiceRoomsSkeleton } from '../../components/SkeletonLoader';
 import { showConfirm } from '../../components/ConfirmModal';
 
 // Memoized single active dynamic room card

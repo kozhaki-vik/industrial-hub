@@ -639,7 +639,7 @@ function isLaunchedFromArchiveOrTempDir() {
     process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Temp') : null
   ]
     .filter(Boolean)
-    .map(p => path.resolve(String(p)).toLowerCase().replace(/[\\\/]+$/, ''));
+    .map(p => path.resolve(String(p)).toLowerCase().replace(/[\\/]+$/, ''));
 
   for (const tmpDir of tempCandidates) {
     if (resolvedLower === tmpDir || resolvedLower.startsWith(tmpDir + path.sep)) {
@@ -1127,10 +1127,6 @@ function updateApplicationShortcuts(targetExe, workingDir) {
   }
 }
 
-function updateDesktopShortcut(targetExe, workingDir) {
-  updateApplicationShortcuts(targetExe, workingDir);
-}
-
 function normalizeAppLang(raw) {
   const val = String(raw || 'ru').trim().toLowerCase();
   if (val.startsWith('ua') || val.startsWith('uk')) return 'ua';
@@ -1168,7 +1164,6 @@ function updateMainTrayMenu() {
 // --- Gamma & Shortcut Native Logic ---
 
 let currentRegisteredAccelerator = null;
-let hasModifiedGamma = false;
 
 function resetDisplayGamma() {
   if (process.platform !== 'win32') return;
@@ -1801,8 +1796,7 @@ instanceLockPromise.then(() => {
     if (currentCount === 0) {
       const candidateLegacyDirs = [
         path.join(process.env.APPDATA || (process.platform === 'win32' ? path.join(os.homedir(), 'AppData', 'Roaming') : app.getPath('userData')), 'IndustrialHubClient', 'client', 'items'),
-        path.join(app.getPath('userData'), 'cache', 'items'),
-        path.join(__dirname, '../src/assets/items')
+        path.join(app.getPath('userData'), 'cache', 'items')
       ];
 
       for (const legacyDir of candidateLegacyDirs) {
@@ -1845,11 +1839,7 @@ instanceLockPromise.then(() => {
 
   ipcMain.handle('assets:sync', async (event) => {
     assertTrustedSender(event);
-    return await assetManager.syncAssets((prog) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('assets:sync-progress', prog);
-      }
-    });
+    return await assetManager.syncAssets();
   });
 
   flushCrashQueue();
@@ -1974,7 +1964,6 @@ instanceLockPromise.then(() => {
         updateApplicationShortcuts(stableExe);
         
         const isAutoStartConfigured = store.get('autoStart');
-        const isCurrentlyRegistered = app.getLoginItemSettings().openAtLogin || app.getLoginItemSettings({ path: stableExe }).openAtLogin;
         const shouldAutoStart = isAutoStartConfigured ?? true;
 
         if (shouldAutoStart) {
@@ -2998,7 +2987,6 @@ instanceLockPromise.then(() => {
     const targetDevice = (typeof deviceName === 'string' && deviceName.trim().length > 0 && deviceName.length <= 64 && /^(\\\\\.\\DISPLAY\d+|default)$/i.test(deviceName.trim()))
       ? deviceName.trim()
       : 'default';
-    hasModifiedGamma = true;
     try {
       const helperPath = getNativeHelperPath();
       child_process.execFile(helperPath, ['gamma', String(numericLevel), targetDevice], { windowsHide: true }, (err) => {
