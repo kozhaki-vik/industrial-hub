@@ -32,6 +32,10 @@ import {
   parseClientCfgFrameSettings,
   patchClientCfgFpsLimit
 } from './framePacing.js';
+import {
+  findVerifiedForwardingTarget,
+  findLatestSafeInstalledExeSync
+} from './launcherGuard.js';
 
 // Allow Web Audio API playback in non-focusable seasonal overlay without user gesture
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -480,6 +484,138 @@ function compareSemver(v1, v2) {
   return 0;
 }
 
+const TRUSTED_THUMBPRINTS = [
+  'F275C9D48A3325871DB04B0FDFB5701BE34802B7', // Industrial Studio / Kozak 10-year (2026-2036)
+  'CF5FD177247FC2EEB561B69BE223EF0757218C08', // Kozhaki / Industrial Systems Studio (2026-2027)
+  '4061B8CF1678362998377C36C8F16A505ED8CE34'  // Kozhaki / Industrial Hub Systems 10-year (2026-2036)
+];
+
+const verifyFileSignature = (filePath) => {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve(true);
+    if (!filePath || typeof filePath !== 'string' || !fs.existsSync(filePath)) {
+      logger.warn(`Signature verification skipped: file does not exist: ${filePath}`);
+      return resolve(false);
+    }
+    const psScript = [
+      '$p = $env:IH_VERIFY_FILE;',
+      'if (-not $p -or -not (Test-Path -LiteralPath $p -PathType Leaf)) { exit 1 }',
+      '$s = Get-AuthenticodeSignature -LiteralPath $p;',
+      '$cert = $s.SignerCertificate;',
+      '$ts = $s.TimeStamperCertificate;',
+      '$chainStatuses = @();',
+      'if ($cert) {',
+      '  $ch = New-Object System.Security.Cryptography.X509Certificates.X509Chain;',
+      '  $ch.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck;',
+      '  [void]$ch.Build($cert);',
+      '  $chainStatuses = @($ch.ChainStatus | ForEach-Object { [string]$_.Status });',
+      '}',
+      '@{',
+      '  status = [string]$s.Status;',
+      '  signatureType = [string]$s.SignatureType;',
+      '  thumbprint = $(if ($cert) { [string]$cert.Thumbprint } else { "" });',
+      '  subject = $(if ($cert) { [string]$cert.Subject } else { "" });',
+      '  issuer = $(if ($cert) { [string]$cert.Issuer } else { "" });',
+      '  notBefore = $(if ($cert) { $cert.NotBefore.ToUniversalTime().ToString("o") } else { "" });',
+      '  notAfter = $(if ($cert) { $cert.NotAfter.ToUniversalTime().ToString("o") } else { "" });',
+      '  hasTimestamp = [bool]$ts;',
+      '  chainStatuses = $chainStatuses;',
+      '} | ConvertTo-Json -Compress'
+    ].join(' ');
+
+    child_process.execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', psScript],
+      {
+        timeout: 10000,
+        windowsHide: true,
+        env: { ...process.env, IH_VERIFY_FILE: filePath }
+      },
+      (error, stdout) => {
+        if (error) {
+          logger.error(`Signature verification failed for ${filePath}:`, error.message);
+          return resolve(false);
+        }
+        let status = '';
+        let signatureType = '';
+        let thumbprint = '';
+        let subject = '';
+        let issuer = '';
+        let notBefore = '';
+        let notAfter = '';
+        let hasTimestamp = false;
+        let chainStatuses = [];
+
+        try {
+          const parsed = JSON.parse((stdout || '').trim());
+          status = String(parsed.status || '').trim();
+          signatureType = String(parsed.signatureType || '').trim();
+          thumbprint = String(parsed.thumbprint || '').trim().toUpperCase();
+          subject = String(parsed.subject || '').trim();
+          issuer = String(parsed.issuer || '').trim();
+          notBefore = String(parsed.notBefore || '').trim();
+          notAfter = String(parsed.notAfter || '').trim();
+          hasTimestamp = Boolean(parsed.hasTimestamp);
+          if (Array.isArray(parsed.chainStatuses)) {
+            chainStatuses = parsed.chainStatuses.map((st) => String(st || '').trim()).filter(Boolean);
+          } else if (parsed.chainStatuses) {
+            chainStatuses = [String(parsed.chainStatuses).trim()].filter(Boolean);
+          }
+        } catch {
+          const raw = (stdout || '').trim();
+          logger.warn(`Failed to parse signature JSON for ${filePath}: ${raw}`);
+          return resolve(false);
+        }
+
+        // Extract exact CN= attribute from X.500 Subject
+        const cnMatch = subject.match(/(?:^|,\s*)CN=("[^"]+"|[^,]+)/i);
+        const cnValue = cnMatch ? cnMatch[1].replace(/^"|"$/g, '').trim().toLowerCase() : '';
+
+        const isAuthenticode = signatureType === 'Authenticode';
+        const isSignPathCert =
+          isAuthenticode &&
+          status === 'Valid' &&
+          (cnValue === 'signpath foundation' ||
+            (subject.toLowerCase().includes('o=signpath foundation') &&
+              (cnValue.includes('industrial hub') || cnValue.includes('dmytro kondratenko') || cnValue.includes('kozhaki'))));
+
+        const isKnownThumbprint = Boolean(thumbprint) && TRUSTED_THUMBPRINTS.includes(thumbprint);
+        const isValidTrustedLocal = isAuthenticode && status === 'Valid' && isKnownThumbprint;
+
+        // Windows returns UnknownError (CERT_E_UNTRUSTEDROOT) or NotTrusted for self-signed certs
+        // not installed in Trusted Root CA store. Allow ONLY when X509Chain reports solely UntrustedRoot
+        // (strictly rejecting HashMismatch, NotSigned, Revoked, NotTimeValid, NotSignatureValid, etc.).
+        const now = Date.now();
+        const notBeforeMs = Date.parse(notBefore);
+        const notAfterMs = Date.parse(notAfter);
+        const isWithinValidity =
+          hasTimestamp ||
+          (Number.isFinite(notBeforeMs) && Number.isFinite(notAfterMs) && now >= notBeforeMs && now <= notAfterMs);
+        const isOnlyUntrustedRoot =
+          chainStatuses.length > 0 && chainStatuses.every((st) => st === 'UntrustedRoot');
+        const isTransitionLocalCert =
+          isAuthenticode &&
+          isKnownThumbprint &&
+          (status === 'NotTrusted' || status === 'UnknownError') &&
+          isOnlyUntrustedRoot &&
+          Boolean(subject) &&
+          subject === issuer &&
+          isWithinValidity;
+
+        const isTrusted = isSignPathCert || isValidTrustedLocal || isTransitionLocalCert;
+        const chainInfo = `chain=[${chainStatuses.join(',')}]`;
+
+        if (!isTrusted) {
+          logger.warn(`Untrusted signature for ${filePath}: status=${status}, thumbprint=${thumbprint}, subject=${subject}, ${chainInfo}`);
+        } else {
+          logger.info(`Verified signature for ${filePath}: status=${status}, thumbprint=${thumbprint}, subject=${subject}, ${chainInfo} (Trusted)`);
+        }
+        resolve(isTrusted);
+      }
+    );
+  });
+};
+
 function getRealAppPath() {
   if (app.isPackaged) {
     if (process.env.PORTABLE_EXECUTABLE_DIR) {
@@ -657,16 +793,12 @@ function getLatestInstalledExePath() {
   const rootDir = getAppRootDir();
 
   try {
-    if (fs.existsSync(rootDir)) {
-      const dirs = fs.readdirSync(rootDir).filter(d => d.startsWith('app-') && fs.statSync(path.join(rootDir, d)).isDirectory());
-      if (dirs.length > 0) {
-        dirs.sort((a, b) => compareSemver(b.replace(/^app-/, ''), a.replace(/^app-/, '')));
-        const latestExe = path.join(rootDir, dirs[0], 'Industrial Hub.exe');
-        if (fs.existsSync(latestExe)) {
-          return latestExe;
-        }
-      }
-    }
+    const safeExe = findLatestSafeInstalledExeSync({
+      rootDir,
+      appVersionDirRe: APP_VERSION_DIR_RE,
+      compareSemverFn: compareSemver
+    });
+    if (safeExe) return safeExe;
   } catch {}
 
   return currentExec;
@@ -1723,32 +1855,29 @@ instanceLockPromise.then(() => {
   flushCrashQueue();
   setInterval(flushCrashQueue, 60000);
 
-  // If running from root installation directory and a newer app-* folder exists, forward execution
+  // If running from root installation directory and a newer verified app-* folder exists, forward execution
   const currentAppPath = getRealAppPath();
   if (app.isPackaged && !path.basename(currentAppPath).startsWith('app-')) {
     try {
-      const rootDir = currentAppPath;
-      if (fs.existsSync(rootDir)) {
-        const subdirs = fs.readdirSync(rootDir).filter(d => d.startsWith('app-') && fs.statSync(path.join(rootDir, d)).isDirectory());
-        if (subdirs.length > 0) {
-          subdirs.sort((a, b) => compareSemver(b.replace(/^app-/, ''), a.replace(/^app-/, '')));
-          const latestVer = subdirs[0].replace(/^app-/, '');
-          if (compareSemver(latestVer, app.getVersion()) > 0) {
-            const latestExe = path.join(rootDir, subdirs[0], 'Industrial Hub.exe');
-            if (fs.existsSync(latestExe)) {
-              console.log(`[Launcher] Newer version ${latestVer} exists. Forwarding to ${latestExe}`);
-              updateApplicationShortcuts(latestExe, path.dirname(latestExe));
-              const child = child_process.spawn(latestExe, process.argv.slice(1), {
-                detached: true,
-                stdio: 'ignore',
-                cwd: path.dirname(latestExe)
-              });
-              child.unref();
-              app.exit(0);
-              return;
-            }
-          }
-        }
+      const target = await findVerifiedForwardingTarget({
+        rootDir: currentAppPath,
+        currentVersion: app.getVersion(),
+        appVersionDirRe: APP_VERSION_DIR_RE,
+        compareSemverFn: compareSemver,
+        verifySignatureFn: verifyFileSignature,
+        logger
+      });
+      if (target) {
+        console.log(`[Launcher] Newer verified version ${target.version} exists. Forwarding to ${target.exePath}`);
+        updateApplicationShortcuts(target.exePath, target.dirPath);
+        const child = child_process.spawn(target.exePath, process.argv.slice(1), {
+          detached: true,
+          stdio: 'ignore',
+          cwd: target.dirPath
+        });
+        child.unref();
+        app.exit(0);
+        return;
       }
     } catch (e) {
       console.error('[Launcher] Forwarding check error:', e);
@@ -3257,138 +3386,6 @@ instanceLockPromise.then(() => {
       return false;
     }
   });
-
-  const TRUSTED_THUMBPRINTS = [
-    'F275C9D48A3325871DB04B0FDFB5701BE34802B7', // Industrial Studio / Kozak 10-year (2026-2036)
-    'CF5FD177247FC2EEB561B69BE223EF0757218C08', // Kozhaki / Industrial Systems Studio (2026-2027)
-    '4061B8CF1678362998377C36C8F16A505ED8CE34'  // Kozhaki / Industrial Hub Systems 10-year (2026-2036)
-  ];
-
-  const verifyFileSignature = (filePath) => {
-    return new Promise((resolve) => {
-      if (process.platform !== 'win32') return resolve(true);
-      if (!filePath || typeof filePath !== 'string' || !fs.existsSync(filePath)) {
-        logger.warn(`Signature verification skipped: file does not exist: ${filePath}`);
-        return resolve(false);
-      }
-      const psScript = [
-        '$p = $env:IH_VERIFY_FILE;',
-        'if (-not $p -or -not (Test-Path -LiteralPath $p -PathType Leaf)) { exit 1 }',
-        '$s = Get-AuthenticodeSignature -LiteralPath $p;',
-        '$cert = $s.SignerCertificate;',
-        '$ts = $s.TimeStamperCertificate;',
-        '$chainStatuses = @();',
-        'if ($cert) {',
-        '  $ch = New-Object System.Security.Cryptography.X509Certificates.X509Chain;',
-        '  $ch.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck;',
-        '  [void]$ch.Build($cert);',
-        '  $chainStatuses = @($ch.ChainStatus | ForEach-Object { [string]$_.Status });',
-        '}',
-        '@{',
-        '  status = [string]$s.Status;',
-        '  signatureType = [string]$s.SignatureType;',
-        '  thumbprint = $(if ($cert) { [string]$cert.Thumbprint } else { "" });',
-        '  subject = $(if ($cert) { [string]$cert.Subject } else { "" });',
-        '  issuer = $(if ($cert) { [string]$cert.Issuer } else { "" });',
-        '  notBefore = $(if ($cert) { $cert.NotBefore.ToUniversalTime().ToString("o") } else { "" });',
-        '  notAfter = $(if ($cert) { $cert.NotAfter.ToUniversalTime().ToString("o") } else { "" });',
-        '  hasTimestamp = [bool]$ts;',
-        '  chainStatuses = $chainStatuses;',
-        '} | ConvertTo-Json -Compress'
-      ].join(' ');
-
-      child_process.execFile(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-Command', psScript],
-        {
-          timeout: 10000,
-          windowsHide: true,
-          env: { ...process.env, IH_VERIFY_FILE: filePath }
-        },
-        (error, stdout) => {
-          if (error) {
-            logger.error(`Signature verification failed for ${filePath}:`, error.message);
-            return resolve(false);
-          }
-          let status = '';
-          let signatureType = '';
-          let thumbprint = '';
-          let subject = '';
-          let issuer = '';
-          let notBefore = '';
-          let notAfter = '';
-          let hasTimestamp = false;
-          let chainStatuses = [];
-
-          try {
-            const parsed = JSON.parse((stdout || '').trim());
-            status = String(parsed.status || '').trim();
-            signatureType = String(parsed.signatureType || '').trim();
-            thumbprint = String(parsed.thumbprint || '').trim().toUpperCase();
-            subject = String(parsed.subject || '').trim();
-            issuer = String(parsed.issuer || '').trim();
-            notBefore = String(parsed.notBefore || '').trim();
-            notAfter = String(parsed.notAfter || '').trim();
-            hasTimestamp = Boolean(parsed.hasTimestamp);
-            if (Array.isArray(parsed.chainStatuses)) {
-              chainStatuses = parsed.chainStatuses.map((st) => String(st || '').trim()).filter(Boolean);
-            } else if (parsed.chainStatuses) {
-              chainStatuses = [String(parsed.chainStatuses).trim()].filter(Boolean);
-            }
-          } catch {
-            const raw = (stdout || '').trim();
-            logger.warn(`Failed to parse signature JSON for ${filePath}: ${raw}`);
-            return resolve(false);
-          }
-
-          // Extract exact CN= attribute from X.500 Subject
-          const cnMatch = subject.match(/(?:^|,\s*)CN=("[^"]+"|[^,]+)/i);
-          const cnValue = cnMatch ? cnMatch[1].replace(/^"|"$/g, '').trim().toLowerCase() : '';
-
-          const isAuthenticode = signatureType === 'Authenticode';
-          const isSignPathCert =
-            isAuthenticode &&
-            status === 'Valid' &&
-            (cnValue === 'signpath foundation' ||
-              (subject.toLowerCase().includes('o=signpath foundation') &&
-                (cnValue.includes('industrial hub') || cnValue.includes('dmytro kondratenko') || cnValue.includes('kozhaki'))));
-
-          const isKnownThumbprint = Boolean(thumbprint) && TRUSTED_THUMBPRINTS.includes(thumbprint);
-          const isValidTrustedLocal = isAuthenticode && status === 'Valid' && isKnownThumbprint;
-
-          // Windows returns UnknownError (CERT_E_UNTRUSTEDROOT) or NotTrusted for self-signed certs
-          // not installed in Trusted Root CA store. Allow ONLY when X509Chain reports solely UntrustedRoot
-          // (strictly rejecting HashMismatch, NotSigned, Revoked, NotTimeValid, NotSignatureValid, etc.).
-          const now = Date.now();
-          const notBeforeMs = Date.parse(notBefore);
-          const notAfterMs = Date.parse(notAfter);
-          const isWithinValidity =
-            hasTimestamp ||
-            (Number.isFinite(notBeforeMs) && Number.isFinite(notAfterMs) && now >= notBeforeMs && now <= notAfterMs);
-          const isOnlyUntrustedRoot =
-            chainStatuses.length > 0 && chainStatuses.every((st) => st === 'UntrustedRoot');
-          const isTransitionLocalCert =
-            isAuthenticode &&
-            isKnownThumbprint &&
-            (status === 'NotTrusted' || status === 'UnknownError') &&
-            isOnlyUntrustedRoot &&
-            Boolean(subject) &&
-            subject === issuer &&
-            isWithinValidity;
-
-          const isTrusted = isSignPathCert || isValidTrustedLocal || isTransitionLocalCert;
-          const chainInfo = `chain=[${chainStatuses.join(',')}]`;
-
-          if (!isTrusted) {
-            logger.warn(`Untrusted signature for ${filePath}: status=${status}, thumbprint=${thumbprint}, subject=${subject}, ${chainInfo}`);
-          } else {
-            logger.info(`Verified signature for ${filePath}: status=${status}, thumbprint=${thumbprint}, subject=${subject}, ${chainInfo} (Trusted)`);
-          }
-          resolve(isTrusted);
-        }
-      );
-    });
-  };
 
   const TRUSTED_RELEASE_URL_PREFIXES = [
     'https://github.com/kozhaki-vik/industrial-hub/releases/',
