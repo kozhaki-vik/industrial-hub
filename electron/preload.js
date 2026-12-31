@@ -169,7 +169,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
         const ALLOWED_CHANNELS = [
             'network:get-hwid', 'network:get-device-id', 'network:get-device-token', 'network:save-device-token',
             'network:get-clan-secret', 'network:save-clan-secret', 'network:clear-clan-secret',
-            'network:apply-exe-update', 'network:apply-deferred-update',
+            'network:get-deferred-update', 'network:apply-exe-update', 'network:apply-deferred-update',
             'rustPath:setValidated',
             'framePacing:getStatus', 'framePacing:apply', 'framePacing:revert',
             'framePacing:setDismissed', 'framePacing:setDisplay',

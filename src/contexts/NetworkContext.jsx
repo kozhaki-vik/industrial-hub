@@ -1,7 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { checkUpdates } from '../utils/SmartPatcher';
-import { compareSemver, isStableVersion } from '../utils/semver';
+import { isStableVersion } from '../utils/semver';
+import { getConfigKey, subscribeConfig } from '../services/store';
 import { useNotification } from './NotificationContext';
 
 const NetworkContext = createContext(null);
@@ -36,6 +37,16 @@ export const NetworkProvider = ({ children }) => {
   const currentEndpointIdxRef = useRef(0);
   const restartingUntilRef = useRef(0);
   const restartingTimerRef = useRef(null);
+  const isApplyingDeferredRef = useRef(false);
+
+  const applyDeferredPayload = useCallback((payload) => {
+    setDeferredUpdatePayload((prev) => {
+      if (prev && payload && prev.version === payload.version && prev.ready === payload.ready) {
+        return prev;
+      }
+      return payload;
+    });
+  }, []);
 
   const isInRestartWindow = useCallback(() => restartingUntilRef.current > Date.now(), []);
 
@@ -104,70 +115,13 @@ export const NetworkProvider = ({ children }) => {
   const triggerUpdateCheck = useCallback(async () => {
     if (!electron) return;
     try {
-      addLog("Starting manual triggerUpdateCheck...");
-      // Fetch version from GitHub Releases API
-      try {
-        const { getConfigKey } = await import('../services/store');
-        const channel = getConfigKey('updateChannel') || 'main';
-        const repos = ['kozhaki-vik/industrial-hub', 'kozhaki-vik/industrial-hub-releases'];
-        let foundVersion = null;
-
-        for (const repo of repos) {
-          if (channel === 'main') {
-            try {
-              const latestRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest?t=${Date.now()}`, { cache: 'no-store' });
-              if (latestRes.ok) {
-                const rel = await latestRes.json();
-                if (rel && !rel.draft && !rel.prerelease && isStableVersion(rel.tag_name)) {
-                  foundVersion = rel.tag_name.replace(/^v/, '');
-                  break;
-                }
-              }
-            } catch (latestErr) {
-              addLog(`Failed fetch GitHub /releases/latest for ${repo}: ${latestErr.message}`);
-            }
-          }
-
-          const perPage = channel === 'main' ? 100 : 30;
-          const ghApiUrl = `https://api.github.com/repos/${repo}/releases?per_page=${perPage}&t=${Date.now()}`;
-          const res = await fetch(ghApiUrl, { cache: 'no-store' });
-          if (res.ok) {
-            let data = await res.json();
-            if (Array.isArray(data)) {
-              let candidateList = data.filter(r => r && !r.draft);
-              if (channel === 'main') {
-                // Stable branch: ONLY non-prerelease X.Y.0 releases
-                candidateList = candidateList.filter(r => !r.prerelease && isStableVersion(r.tag_name));
-              }
-              candidateList.sort((a, b) => {
-                const va = (a.tag_name || '').replace(/^v/, '');
-                const vb = (b.tag_name || '').replace(/^v/, '');
-                return compareSemver(vb, va);
-              });
-              if (candidateList.length > 0 && candidateList[0].tag_name) {
-                foundVersion = candidateList[0].tag_name.replace(/^v/, '');
-                break;
-              }
-            }
-          }
-        }
-        if (foundVersion) {
-          setServerVersion(foundVersion);
-        }
-      } catch (e) {
-        addLog(`Failed fetch GitHub API: ${e.message}`);
-      }
-      
-      addLog("Calling checkUpdates()...");
-      const res = await checkUpdates(addLog);
+      addLog("Starting update check...");
+      const res = await checkUpdates(addLog, false, setServerVersion);
       addLog(`checkUpdates() finished. res = ${JSON.stringify(res)}`);
       
       if (res && res.success) {
         if (res.deferredRestart) {
-          setDeferredUpdatePayload(res.restartPayload);
-          if (window.electronAPI && window.electronAPI.shell && window.electronAPI.shell.beep) {
-            window.electronAPI.shell.beep();
-          }
+          applyDeferredPayload(res.restartPayload);
           setUpdateProgress({ status: 'deferred' });
         } else {
           setUpdateProgress(prev => ({ ...prev, status: 'success' }));
@@ -178,7 +132,7 @@ export const NetworkProvider = ({ children }) => {
       console.error('Update check failed:', e);
       setUpdateProgress({ status: 'error', currentFile: e.message });
     }
-  }, []);
+  }, [applyDeferredPayload]);
 
   const triggerForceUpdate = useCallback(async () => {
     if (!electron) return { success: false, error: 'Not running in Electron' };
@@ -191,15 +145,12 @@ export const NetworkProvider = ({ children }) => {
         currentFile: 'Поиск последнего релиза...'
       });
 
-      const res = await checkUpdates(addLog, true);
+      const res = await checkUpdates(addLog, true, setServerVersion);
       addLog(`triggerForceUpdate() finished. res = ${JSON.stringify(res)}`);
 
       if (res && res.success) {
         if (res.deferredRestart) {
-          setDeferredUpdatePayload(res.restartPayload);
-          if (window.electronAPI && window.electronAPI.shell && window.electronAPI.shell.beep) {
-            window.electronAPI.shell.beep();
-          }
+          applyDeferredPayload(res.restartPayload);
           setUpdateProgress({ status: 'deferred' });
         } else {
           setUpdateProgress(prev => ({ ...prev, status: 'success' }));
@@ -218,7 +169,7 @@ export const NetworkProvider = ({ children }) => {
       setUpdateProgress({ status: 'error', currentFile: e.message });
       return { success: false, error: e.message };
     }
-  }, []);
+  }, [applyDeferredPayload]);
 
   const connect = useCallback(async () => {
     if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {
@@ -239,6 +190,7 @@ export const NetworkProvider = ({ children }) => {
       
       let clientVersion = "unknown";
       let deviceToken;
+      let updateChannel = getConfigKey('updateChannel');
       if (electron) {
         try {
           const info = await electron.ipcRenderer.invoke('diagnostics:getAppVersionInfo');
@@ -254,12 +206,19 @@ export const NetworkProvider = ({ children }) => {
         } catch (e) {
           console.error("Failed to get deviceToken via DPAPI IPC", e);
         }
+        if (updateChannel !== 'main' && updateChannel !== 'test' && electron?.store?.get) {
+          try {
+            updateChannel = await electron.store.get('updateChannel');
+          } catch {}
+        }
       }
+      const resolvedChannel = updateChannel === 'test' ? 'test' : 'main';
       
       const authPayload = {
         type: 'auth',
         deviceId: currentDeviceId,
         version: clientVersion,
+        updateChannel: resolvedChannel,
         supportsDeviceToken: true
       };
       if (deviceToken) {
@@ -322,6 +281,17 @@ export const NetworkProvider = ({ children }) => {
         } else if (data.type === 'update_available' || data.type === 'new_version' || data.type === 'force_update') {
           if (import.meta.env.DEV) {
             console.log('Real-time update notification from server WebSocket:', data);
+          }
+          if (data.type !== 'force_update') {
+            const isPreReleaseBroadcast =
+              data.isPreRelease === true ||
+              data.channel === 'test' ||
+              (Boolean(data.version) && !isStableVersion(data.version));
+            const localChannel = getConfigKey('updateChannel') === 'test' ? 'test' : 'main';
+            if (localChannel === 'main' && isPreReleaseBroadcast) {
+              addLog(`Ignoring pre-release broadcast (${data.version || 'unknown'}) on stable channel.`);
+              return;
+            }
           }
           addLog("WS update_available received, triggering check...");
           triggerUpdateCheck();
@@ -394,6 +364,28 @@ export const NetworkProvider = ({ children }) => {
   };
 
   useEffect(() => {
+    // Hydrate any update already staged during SplashScreen while Rust was running
+    if (electron?.ipcRenderer) {
+      electron.ipcRenderer.invoke('network:get-deferred-update')
+        .then((pending) => {
+          if (pending && pending.version) {
+            applyDeferredPayload(pending);
+            setUpdateProgress({ status: 'deferred' });
+          }
+        })
+        .catch(() => {});
+    }
+
+    const unsubscribeConfig = subscribeConfig((_cfg, changed) => {
+      if (
+        (changed?.updateChannel === 'main' || changed?.updateChannel === 'test') &&
+        wsRef.current &&
+        wsRef.current.readyState === WebSocket.OPEN
+      ) {
+        wsRef.current.send(JSON.stringify({ type: 'set_update_channel', channel: changed.updateChannel }));
+      }
+    });
+
     connect();
     
     // Heartbeat every 20 seconds
@@ -410,6 +402,7 @@ export const NetworkProvider = ({ children }) => {
     }, 300000);
 
     return () => {
+      unsubscribeConfig();
       clearInterval(interval);
       clearInterval(updateInterval);
       clearRestartingMode();
@@ -428,14 +421,20 @@ export const NetworkProvider = ({ children }) => {
     if (!deferredUpdatePayload || !electron?.config?.isRustRunning) return;
 
     const rustWatcher = setInterval(async () => {
+      if (isApplyingDeferredRef.current) return;
       try {
         const isRustOpen = await electron.config.isRustRunning();
-        if (!isRustOpen) {
+        if (!isRustOpen && !isApplyingDeferredRef.current) {
+          isApplyingDeferredRef.current = true;
           clearInterval(rustWatcher);
           addLog("Rust was closed. Automatically applying deferred update...");
-          electron.ipcRenderer.invoke('network:apply-deferred-update', deferredUpdatePayload);
+          const applied = await electron.ipcRenderer.invoke('network:apply-deferred-update', deferredUpdatePayload);
+          if (!applied) {
+            isApplyingDeferredRef.current = false;
+          }
         }
       } catch (e) {
+        isApplyingDeferredRef.current = false;
         console.error("Error checking Rust status for deferred update:", e);
       }
     }, 10000);

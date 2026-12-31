@@ -88,6 +88,8 @@ let inMemoryDevKey = null;
 let inMemoryDeviceToken = null;
 let inMemoryClanSecret = null;
 let pendingRestartPayload = null;
+let isApplyingExeUpdate = false;
+let isApplyingDeferredUpdate = false;
 let transcriptSessionConfigured = false;
 let defaultSessionPermissionsConfigured = false;
 let deviceIdAclHardened = false;
@@ -3592,6 +3594,23 @@ instanceLockPromise.then(() => {
     return false;
   }
 
+  function getVerifiedPendingDeferredInfo() {
+    if (!pendingRestartPayload) return null;
+    if (
+      pendingRestartPayload.version &&
+      pendingRestartPayload.targetExePath &&
+      fs.existsSync(pendingRestartPayload.targetExePath)
+    ) {
+      return { version: pendingRestartPayload.version, ready: true };
+    }
+    pendingRestartPayload = null;
+    return null;
+  }
+
+  handleSecureIpc('network:get-deferred-update', () => {
+    return getVerifiedPendingDeferredInfo();
+  });
+
   handleSecureIpc('network:apply-exe-update', async (event, exeUrl, newVersion, applyImmediately = true, force = false) => {
     if (!app.isPackaged) {
       logger.info('[Updater] Skipping in-place EXE auto-update in development mode (!app.isPackaged).');
@@ -3607,80 +3626,107 @@ instanceLockPromise.then(() => {
       throw new Error('Недоверенный источник обновления');
     }
 
+    if (isApplyingExeUpdate) {
+      logger.info('[Updater] Update download already in progress; skipping duplicate request.');
+      return { success: false, inProgress: true, error: 'Обновление уже загружается' };
+    }
+
+    if (
+      !force &&
+      !applyImmediately &&
+      pendingRestartPayload &&
+      pendingRestartPayload.version === newVersion &&
+      pendingRestartPayload.targetExePath &&
+      fs.existsSync(pendingRestartPayload.targetExePath)
+    ) {
+      logger.info(`[Updater] Deferred update v${newVersion} is already staged; skipping duplicate download.`);
+      return {
+        success: true,
+        updated: 0,
+        total: 1,
+        alreadyDeferred: true,
+        requiresRestart: true,
+        deferredRestart: true,
+        restartPayload: { version: newVersion, ready: true }
+      };
+    }
+
+    isApplyingExeUpdate = true;
     const appPath = getRealAppPath();
     const appRootDir = getAppRootDir();
     const stagingDir = path.join(appRootDir, '.staging');
-    fs.mkdirSync(stagingDir, { recursive: true });
-    const stagingReal = safeRealpath(stagingDir);
-    const rootReal = safeRealpath(appRootDir);
-    if (!stagingReal || !rootReal || !isPathInsideDir(stagingReal, rootReal)) {
-      throw new Error('Некорректный каталог загрузки обновлений');
-    }
-    const stagingExePath = path.join(stagingReal, `ih_update_${newVersion}_${crypto.randomBytes(8).toString('hex')}.exe`);
-
-    const downloadWithRedirects = (targetUrl, destPath, onProgress, maxRedirects = 5, isInitial = true) => {
-      return new Promise((resolve, reject) => {
-        if (maxRedirects <= 0) return reject(new Error('Too many HTTP redirects'));
-
-        const urlOk = isInitial ? isAllowedInitialUpdateUrl(targetUrl) : isAllowedRedirectUpdateUrl(targetUrl);
-        if (!urlOk) {
-          return reject(new Error('Недоверенный URL редиректа обновления'));
-        }
-
-        const parsed = new URL(targetUrl);
-        if (parsed.protocol !== 'https:') {
-          return reject(new Error('Разрешены только HTTPS-источники обновлений'));
-        }
-
-        const options = {
-          rejectUnauthorized: true,
-          headers: {
-            'User-Agent': 'Industrial-Hub-Updater/1.0'
-          }
-        };
-
-        const req = https.get(parsed.href, options, (res) => {
-          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-            res.resume();
-            let redirectUrl;
-            try {
-              redirectUrl = new URL(res.headers.location, parsed.href).href;
-            } catch {
-              return reject(new Error('Некорректный URL редиректа'));
-            }
-            return downloadWithRedirects(redirectUrl, destPath, onProgress, maxRedirects - 1, false).then(resolve).catch(reject);
-          }
-
-          if (res.statusCode !== 200) {
-            res.resume();
-            return reject(new Error(`HTTP Error: ${res.statusCode}`));
-          }
-
-          const totalBytes = parseInt(res.headers['content-length'] || '0', 10);
-          let downloadedBytes = 0;
-          const fileStream = fs.createWriteStream(destPath, { flags: 'wx', mode: 0o600 });
-
-          res.on('data', (chunk) => {
-            downloadedBytes += chunk.length;
-            if (onProgress) onProgress(downloadedBytes, totalBytes);
-          });
-
-          res.pipe(fileStream);
-          fileStream.on('finish', () => {
-            fileStream.close(() => resolve());
-          });
-          fileStream.on('error', reject);
-        });
-
-        req.setTimeout(60000, () => {
-          req.destroy(new Error('Download timeout'));
-        });
-
-        req.on('error', reject);
-      });
-    };
-
+    let stagingExePath = null;
     try {
+      fs.mkdirSync(stagingDir, { recursive: true });
+      const stagingReal = safeRealpath(stagingDir);
+      const rootReal = safeRealpath(appRootDir);
+      if (!stagingReal || !rootReal || !isPathInsideDir(stagingReal, rootReal)) {
+        throw new Error('Некорректный каталог загрузки обновлений');
+      }
+      stagingExePath = path.join(stagingReal, `ih_update_${newVersion}_${crypto.randomBytes(8).toString('hex')}.exe`);
+
+      const downloadWithRedirects = (targetUrl, destPath, onProgress, maxRedirects = 5, isInitial = true) => {
+        return new Promise((resolve, reject) => {
+          if (maxRedirects <= 0) return reject(new Error('Too many HTTP redirects'));
+
+          const urlOk = isInitial ? isAllowedInitialUpdateUrl(targetUrl) : isAllowedRedirectUpdateUrl(targetUrl);
+          if (!urlOk) {
+            return reject(new Error('Недоверенный URL редиректа обновления'));
+          }
+
+          const parsed = new URL(targetUrl);
+          if (parsed.protocol !== 'https:') {
+            return reject(new Error('Разрешены только HTTPS-источники обновлений'));
+          }
+
+          const options = {
+            rejectUnauthorized: true,
+            headers: {
+              'User-Agent': 'Industrial-Hub-Updater/1.0'
+            }
+          };
+
+          const req = https.get(parsed.href, options, (res) => {
+            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+              res.resume();
+              let redirectUrl;
+              try {
+                redirectUrl = new URL(res.headers.location, parsed.href).href;
+              } catch {
+                return reject(new Error('Некорректный URL редиректа'));
+              }
+              return downloadWithRedirects(redirectUrl, destPath, onProgress, maxRedirects - 1, false).then(resolve).catch(reject);
+            }
+
+            if (res.statusCode !== 200) {
+              res.resume();
+              return reject(new Error(`HTTP Error: ${res.statusCode}`));
+            }
+
+            const totalBytes = parseInt(res.headers['content-length'] || '0', 10);
+            let downloadedBytes = 0;
+            const fileStream = fs.createWriteStream(destPath, { flags: 'wx', mode: 0o600 });
+
+            res.on('data', (chunk) => {
+              downloadedBytes += chunk.length;
+              if (onProgress) onProgress(downloadedBytes, totalBytes);
+            });
+
+            res.pipe(fileStream);
+            fileStream.on('finish', () => {
+              fileStream.close(() => resolve());
+            });
+            fileStream.on('error', reject);
+          });
+
+          req.setTimeout(60000, () => {
+            req.destroy(new Error('Download timeout'));
+          });
+
+          req.on('error', reject);
+        });
+      };
+
       event.sender.send('update-progress', {
         status: 'downloading',
         downloadedBytes: 0,
@@ -3817,8 +3863,9 @@ instanceLockPromise.then(() => {
       }
       return { success: false, error: err.message };
     } finally {
+      isApplyingExeUpdate = false;
       try {
-        if (fs.existsSync(stagingExePath)) {
+        if (stagingExePath && fs.existsSync(stagingExePath)) {
           fs.unlinkSync(stagingExePath);
         }
       } catch {}
@@ -3826,6 +3873,11 @@ instanceLockPromise.then(() => {
   });
 
   handleSecureIpc('network:apply-deferred-update', async () => {
+    if (isApplyingDeferredUpdate) {
+      logger.info('[Updater] Deferred update apply already in progress; skipping duplicate request.');
+      return false;
+    }
+
     // Strictly use main-process in-memory pendingRestartPayload; ignore any paths supplied by renderer
     const payload = pendingRestartPayload;
     if (!payload || !payload.targetExePath || !payload.newAppDir) {
@@ -3851,14 +3903,15 @@ instanceLockPromise.then(() => {
       return false;
     }
 
-    const isSigValid = await verifyFileSignature(targetReal);
-    if (!isSigValid) {
-      logger.error('Blocked deferred execution of unverified update binary:', targetReal);
-      pendingRestartPayload = null;
-      return false;
-    }
-
+    isApplyingDeferredUpdate = true;
     try {
+      const isSigValid = await verifyFileSignature(targetReal);
+      if (!isSigValid) {
+        logger.error('Blocked deferred execution of unverified update binary:', targetReal);
+        pendingRestartPayload = null;
+        return false;
+      }
+
       pendingRestartPayload = null;
       updateApplicationShortcuts(targetReal, dirReal);
       const child = child_process.spawn(targetReal, [
@@ -3883,6 +3936,8 @@ instanceLockPromise.then(() => {
     } catch (err) {
       console.error('Failed to apply deferred update:', err);
       return false;
+    } finally {
+      isApplyingDeferredUpdate = false;
     }
   });
 
