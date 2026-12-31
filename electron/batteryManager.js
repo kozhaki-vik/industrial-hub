@@ -348,7 +348,8 @@ export class BatteryManager {
     this._clearPollTimer();
     if (this.destroyed || !this.settings.enabled) return;
 
-    const rawSec = Number.isFinite(Number(overrideSec))
+    const hasOverride = overrideSec !== null && overrideSec !== undefined && Number.isFinite(Number(overrideSec));
+    const rawSec = hasOverride
       ? Number(overrideSec)
       : this._computeNextPollIntervalSec();
     const clampedSec = Math.max(ADAPTIVE_POLL_CRITICAL_SEC, Math.min(ADAPTIVE_POLL_NORMAL_SEC, Math.round(rawSec)));

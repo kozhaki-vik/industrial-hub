@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Monitor, Sun, Moon, MessageCircle, Keyboard, RotateCcw, X, Check, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Monitor, Sun, Moon, MessageCircle, Keyboard, RotateCcw, X, Check, AlertCircle, RefreshCw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getConfigKey, setConfigKey } from '../services/store';
 import FullKeyboard from '../components/FullKeyboard';
@@ -17,8 +17,14 @@ export default function Gamma() {
     gammaBind, setGammaBind,
     isNightVision,
     enableGamma, disableGamma,
-    displays, selectedDisplay, setSelectedDisplay
+    displayDetails, isRefreshingDisplays, refreshDisplays,
+    selectedDisplay, setSelectedDisplay,
+    gammaError
   } = useGamma();
+
+  useEffect(() => {
+    refreshDisplays();
+  }, [refreshDisplays]);
   const [showSuggestion, setShowSuggestion] = useState(!getConfigKey('gammaSuggestDismissed'));
   const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
   
@@ -30,7 +36,6 @@ export default function Gamma() {
 
   const handleKeyClick = (key) => {
     setGammaBind(key);
-    setConfigKey('gammaBind', key);
   };
 
   const handleResetBind = () => {
@@ -130,27 +135,65 @@ export default function Gamma() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {displays.length >= 2 && (
-              <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
+            {displayDetails.length >= 1 && (
+              <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 px-2">{t('gamma_monitor_name')}:</span>
-                {displays.map((disp, i) => {
+                {displayDetails.map((d, i) => {
+                  const disp = d.deviceName;
                   const isSelected = selectedDisplay === disp;
                   const match = disp.match(/DISPLAY(\d+)/i);
                   const num = match ? match[1] : i + 1;
+                  const rawFriendly = (d.friendlyName || '').trim();
+                  const isGeneric = !rawFriendly || /generic\s+pnp|generic\s+non-pnp|универсальный|стандартный|монитор по умолчанию/i.test(rawFriendly);
+                  const shortLabel = !isGeneric
+                    ? (rawFriendly.length > 18 ? `${rawFriendly.slice(0, 17)}…` : rawFriendly)
+                    : (d.width > 0 && d.height > 0 ? `${d.width}×${d.height}` : '');
+                  const titleParts = [`#${num} (${disp})`];
+                  if (rawFriendly) titleParts.push(rawFriendly);
+                  if (d.width > 0 && d.height > 0) titleParts.push(`${d.width}×${d.height}`);
+                  if (d.refreshRate > 0) titleParts.push(`${d.refreshRate} Hz`);
+                  if (d.primary) titleParts.push(t('gamma_primary_badge', 'Основной'));
                   return (
-                    <button 
+                    <button
+                      type="button"
                       key={disp}
+                      title={titleParts.join(' • ')}
                       onClick={() => {
                         if (disp !== selectedDisplay) {
                           setSelectedDisplay(disp);
                         }
                       }}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${isSelected ? 'bg-white dark:bg-slate-700 text-orange-500 dark:text-orange-400 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}`}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${isSelected ? 'bg-white dark:bg-slate-700 text-orange-500 dark:text-orange-400 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}`}
                     >
-                      #{num}
+                      <span>#{num}</span>
+                      {shortLabel && (
+                        <span className="font-medium opacity-80">{shortLabel}</span>
+                      )}
                     </button>
                   );
                 })}
+                {displayDetails.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedDisplay !== 'all') {
+                        setSelectedDisplay('all');
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${selectedDisplay === 'all' ? 'bg-white dark:bg-slate-700 text-orange-500 dark:text-orange-400 shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'}`}
+                  >
+                    {t('gamma_all_monitors', 'Все')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => refreshDisplays()}
+                  disabled={isRefreshingDisplays}
+                  title={t('gamma_refresh_monitors', 'Обновить список мониторов')}
+                  className="p-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-orange-500 dark:hover:text-orange-400 hover:bg-white/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingDisplays ? 'animate-spin' : ''}`} />
+                </button>
               </div>
             )}
 
@@ -183,6 +226,13 @@ export default function Gamma() {
             </button>
           </div>
         </div>
+
+        {gammaError && (
+          <div className="flex items-start gap-2.5 p-3.5 mb-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/50 text-amber-800 dark:text-amber-200 text-xs">
+            <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+            <span>{t('gamma_apply_error_hint', 'Windows заблокировал изменение гаммы на этом мониторе. Если включены HDR или «Автоматическое управление цветом» (Windows 11) — отключите их в параметрах экрана.')}</span>
+          </div>
+        )}
 
         {/* --- Active Hotkey Control Bar --- */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 mb-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">

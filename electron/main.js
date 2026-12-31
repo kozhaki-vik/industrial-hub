@@ -15,6 +15,7 @@ import { PowerOutageMonitor } from './powerOutageMonitor.js';
 import { BatteryManager } from './batteryManager.js';
 import { SeasonalOverlayManager } from './seasonalOverlay.js';
 import { AccountManager } from './accountManager.js';
+import { configureProcessMonitor } from './processMonitor.js';
 import {
   isAnySteamGameRunning,
   getSteamLibraries,
@@ -93,6 +94,10 @@ let isApplyingDeferredUpdate = false;
 let transcriptSessionConfigured = false;
 let defaultSessionPermissionsConfigured = false;
 let deviceIdAclHardened = false;
+let deviceIdAclHardeningInFlight = false;
+let startupSyncTimer = null;
+let gammaDisplayChangeTimer = null;
+let gammaDisplayListenerAttached = false;
 
 function isUncPath(p) {
   if (typeof p !== 'string') return false;
@@ -859,7 +864,7 @@ function readDeviceIdFromFile(filePath) {
 }
 
 function hardenDeviceIdAcl(targetFile) {
-  if (process.platform !== 'win32' || !targetFile || deviceIdAclHardened) return;
+  if (process.platform !== 'win32' || !targetFile || deviceIdAclHardened || deviceIdAclHardeningInFlight) return;
   try {
     if (!fs.existsSync(targetFile)) return;
     const st = fs.lstatSync(targetFile);
@@ -869,38 +874,51 @@ function hardenDeviceIdAcl(targetFile) {
     const dirSt = fs.lstatSync(dir);
     if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) return;
 
-    let userGrant = null;
-    try {
-      const whoamiOut = child_process.execFileSync(
-        'whoami.exe',
-        ['/user', '/fo', 'csv', '/nh'],
-        { encoding: 'utf8', windowsHide: true, timeout: 3000 }
-      ).trim();
-      const sidMatch = whoamiOut.match(/S-1-5-[0-9-]+/);
-      if (sidMatch && sidMatch[0]) {
-        userGrant = `*${sidMatch[0]}`;
-      }
-    } catch {}
-    if (!userGrant) {
-      try {
-        const uname = os.userInfo()?.username;
-        if (uname && /^[a-zA-Z0-9._ -]+$/.test(uname)) {
-          userGrant = uname;
+    deviceIdAclHardeningInFlight = true;
+    child_process.execFile(
+      'whoami.exe',
+      ['/user', '/fo', 'csv', '/nh'],
+      { encoding: 'utf8', windowsHide: true, timeout: 3000 },
+      (whoamiErr, whoamiOut) => {
+        let userGrant = null;
+        if (!whoamiErr && whoamiOut) {
+          const sidMatch = String(whoamiOut).trim().match(/S-1-5-[0-9-]+/);
+          if (sidMatch && sidMatch[0]) {
+            userGrant = `*${sidMatch[0]}`;
+          }
         }
-      } catch {}
-    }
+        if (!userGrant) {
+          try {
+            const uname = os.userInfo()?.username;
+            if (uname && /^[a-zA-Z0-9._ -]+$/.test(uname)) {
+              userGrant = uname;
+            }
+          } catch {}
+        }
 
-    const dirArgs = [dir, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'];
-    const fileArgs = [targetFile, '/inheritance:r', '/grant:r', '*S-1-5-18:F', '*S-1-5-32-544:F'];
-    if (userGrant) {
-      dirArgs.push(`${userGrant}:(OI)(CI)F`);
-      fileArgs.push(`${userGrant}:F`);
-    }
+        const dirArgs = [dir, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'];
+        const fileArgs = [targetFile, '/inheritance:r', '/grant:r', '*S-1-5-18:F', '*S-1-5-32-544:F'];
+        if (userGrant) {
+          dirArgs.push(`${userGrant}:(OI)(CI)F`);
+          fileArgs.push(`${userGrant}:F`);
+        }
 
-    child_process.execFileSync('icacls.exe', dirArgs, { windowsHide: true, stdio: 'ignore', timeout: 4000 });
-    child_process.execFileSync('icacls.exe', fileArgs, { windowsHide: true, stdio: 'ignore', timeout: 4000 });
-    deviceIdAclHardened = true;
+        child_process.execFile('icacls.exe', dirArgs, { windowsHide: true, timeout: 4000 }, (dirErr) => {
+          if (dirErr) {
+            deviceIdAclHardeningInFlight = false;
+            return;
+          }
+          child_process.execFile('icacls.exe', fileArgs, { windowsHide: true, timeout: 4000 }, (fileErr) => {
+            deviceIdAclHardeningInFlight = false;
+            if (!fileErr) {
+              deviceIdAclHardened = true;
+            }
+          });
+        });
+      }
+    );
   } catch {
+    deviceIdAclHardeningInFlight = false;
     // Non-admin accounts may not own ProgramData\IndustrialHub; never block startup
   }
 }
@@ -1850,6 +1868,7 @@ instanceLockPromise.then(() => {
 
   app.whenReady().then(async () => {
   logger.init();
+  configureProcessMonitor({ getHelperPath: getNativeHelperPath });
 
   if (isLaunchedFromArchiveOrTempDir()) {
     logger.warn(`[Startup] Blocked launch directly from archive/temp directory: ${getRealAppPath()}`);
@@ -1898,14 +1917,32 @@ instanceLockPromise.then(() => {
       }
     }
 
-    // Clean up old legacy app-* binaries in IndustrialHubClient to free up disk space
+    // Clean up old legacy app-* binaries in IndustrialHubClient to free up disk space (never delete active app)
     try {
       const oldClientDir = path.join(process.env.APPDATA || '', 'IndustrialHubClient', 'client');
       if (fs.existsSync(oldClientDir)) {
+        const activeCandidates = [
+          getRealAppPath(),
+          path.dirname(getRealExecutablePath()),
+          process.env.PORTABLE_EXECUTABLE_FILE ? path.dirname(process.env.PORTABLE_EXECUTABLE_FILE) : null
+        ]
+          .filter(Boolean)
+          .map((p) => {
+            try { return (safeRealpath(p) || path.resolve(p)).replace(/[\\/]+$/, '').toLowerCase(); }
+            catch { return path.resolve(p).replace(/[\\/]+$/, '').toLowerCase(); }
+          });
+
         const oldAppFolders = fs.readdirSync(oldClientDir).filter(f => f.startsWith('app-'));
         for (const oldFolder of oldAppFolders) {
+          const fullOldPath = path.join(oldClientDir, oldFolder);
+          const normOld = (safeRealpath(fullOldPath) || path.resolve(fullOldPath)).replace(/[\\/]+$/, '').toLowerCase();
+          const isActiveFolder = activeCandidates.some((active) => active === normOld || active.startsWith(normOld + path.sep));
+          if (isActiveFolder) {
+            console.log(`[AssetManager] Skipping active folder during legacy cleanup: ${oldFolder}`);
+            continue;
+          }
           try {
-            fs.rmSync(path.join(oldClientDir, oldFolder), { recursive: true, force: true });
+            fs.rmSync(fullOldPath, { recursive: true, force: true });
             console.log(`[AssetManager] Cleaned up obsolete legacy folder: ${oldFolder}`);
           } catch {}
         }
@@ -2055,25 +2092,30 @@ instanceLockPromise.then(() => {
     console.error('Cleanup error:', e);
   }
 
-  // Self-heal application shortcuts & sync auto-start on startup (packaged builds only)
+  // Self-heal application shortcuts & sync auto-start after initial window paint (packaged builds only)
   if (app.isPackaged && process.env.IH_SKIP_SHORTCUTS !== '1' && !process.argv.includes('--skip-shortcuts')) {
-    try {
-      const stableExe = getStableLauncherExePath();
-      if (!isDevelopmentOrTestExecutable(stableExe)) {
-        updateApplicationShortcuts(stableExe);
-        
-        const isAutoStartConfigured = store.get('autoStart');
-        const shouldAutoStart = isAutoStartConfigured ?? true;
+    if (startupSyncTimer) clearTimeout(startupSyncTimer);
+    startupSyncTimer = setTimeout(() => {
+      startupSyncTimer = null;
+      if (isQuitting) return;
+      try {
+        const stableExe = getStableLauncherExePath();
+        if (!isDevelopmentOrTestExecutable(stableExe)) {
+          updateApplicationShortcuts(stableExe);
 
-        if (shouldAutoStart) {
-          syncAutoStart(true);
-        } else if (isAutoStartConfigured === false) {
-          syncAutoStart(false);
+          const isAutoStartConfigured = store.get('autoStart');
+          const shouldAutoStart = isAutoStartConfigured ?? true;
+
+          if (shouldAutoStart) {
+            syncAutoStart(true);
+          } else if (isAutoStartConfigured === false) {
+            syncAutoStart(false);
+          }
         }
+      } catch (e) {
+        console.error('Failed to self-heal shortcut or auto-start on startup:', e);
       }
-    } catch (e) {
-      console.error('Failed to self-heal shortcut or auto-start on startup:', e);
-    }
+    }, 1500);
   }
 
   
@@ -3092,45 +3134,201 @@ instanceLockPromise.then(() => {
     }
   });
 
-  handleSecureIpc('gamma:getDisplays', () => {
-    return new Promise((resolve) => {
-      if (process.platform !== 'win32') return resolve([]);
-      const helperPath = getNativeHelperPath();
-      child_process.execFile(helperPath, ['displays'], { windowsHide: true }, (error, stdout) => {
+  const notifyGammaDisplaysChanged = () => {
+    if (gammaDisplayChangeTimer) clearTimeout(gammaDisplayChangeTimer);
+    gammaDisplayChangeTimer = setTimeout(() => {
+      gammaDisplayChangeTimer = null;
+      if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
         try {
-          const text = stdout.trim();
-          if (!text) return resolve([]);
-          const parsed = JSON.parse(text);
-          if (Array.isArray(parsed)) resolve(parsed.map(d => d.DeviceName));
-          else if (parsed && parsed.DeviceName) resolve([parsed.DeviceName]);
-          else resolve([]);
-        } catch {
-          resolve([]);
-        }
+          mainWindow.webContents.send('gamma:displays_changed');
+        } catch {}
+      }
+    }, 400);
+  };
+
+  if (!gammaDisplayListenerAttached) {
+    gammaDisplayListenerAttached = true;
+    screen.on('display-added', notifyGammaDisplaysChanged);
+    screen.on('display-removed', notifyGammaDisplaysChanged);
+    screen.on('display-metrics-changed', notifyGammaDisplaysChanged);
+  }
+
+  const isGenericDisplayName = (name) => {
+    if (!name || typeof name !== 'string') return true;
+    const trimmed = name.trim();
+    if (!trimmed) return true;
+    return /generic\s+(?:pnp|non-pnp)|универсальный|стандартный|монитор по умолчанию/i.test(trimmed);
+  };
+
+  async function getGammaDisplaysList() {
+    if (process.platform !== 'win32') return [];
+    let electronDisplays = [];
+    try {
+      electronDisplays = screen.getAllDisplays() || [];
+    } catch {
+      electronDisplays = [];
+    }
+    let primaryElectronId = null;
+    try {
+      primaryElectronId = screen.getPrimaryDisplay()?.id ?? null;
+    } catch {}
+
+    let gdiDisplays = [];
+    const helperPath = getNativeHelperPath();
+    if (helperPath && fs.existsSync(helperPath)) {
+      gdiDisplays = await new Promise((resolve) => {
+        child_process.execFile(
+          helperPath,
+          ['displays'],
+          { windowsHide: true, timeout: 4000, maxBuffer: 256 * 1024, encoding: 'utf8' },
+          (error, stdout) => {
+            try {
+              const text = String(stdout || '').trim();
+              if (!text) return resolve([]);
+              const parsed = JSON.parse(text);
+              const rawList = Array.isArray(parsed) ? parsed : (parsed && parsed.DeviceName ? [parsed] : []);
+              const seen = new Set();
+              const valid = [];
+              for (const item of rawList) {
+                const rawName = String(item?.DeviceName || '').replaceAll('\0', '').trim();
+                if (!/^\\\\\.\\DISPLAY\d+$/i.test(rawName)) continue;
+                const key = rawName.toLowerCase();
+                if (seen.has(key)) continue;
+                seen.add(key);
+                valid.push({
+                  DeviceName: rawName,
+                  Primary: Boolean(item?.Primary),
+                  MonitorName: String(item?.MonitorName || '').replaceAll('\0', '').trim(),
+                  AdapterName: String(item?.AdapterName || '').replaceAll('\0', '').trim(),
+                  Width: Number.isFinite(Number(item?.Width)) ? Math.round(Number(item.Width)) : 0,
+                  Height: Number.isFinite(Number(item?.Height)) ? Math.round(Number(item.Height)) : 0,
+                  Left: Number.isFinite(Number(item?.Left)) ? Math.round(Number(item.Left)) : 0,
+                  Top: Number.isFinite(Number(item?.Top)) ? Math.round(Number(item.Top)) : 0
+                });
+              }
+              resolve(valid);
+            } catch {
+              resolve([]);
+            }
+          }
+        );
       });
+    }
+
+    if (gdiDisplays.length === 0) {
+      return electronDisplays
+        .map((d, idx) => ({
+          deviceName: `\\\\.\\DISPLAY${idx + 1}`,
+          primary: primaryElectronId !== null ? d.id === primaryElectronId : idx === 0,
+          friendlyName: typeof d.label === 'string' ? d.label.trim() : '',
+          width: Math.round((d.size?.width || d.bounds?.width || 0) * (d.scaleFactor || 1)),
+          height: Math.round((d.size?.height || d.bounds?.height || 0) * (d.scaleFactor || 1)),
+          refreshRate: Number.isFinite(Number(d.displayFrequency)) ? Math.round(Number(d.displayFrequency)) : 0
+        }))
+        .sort((a, b) => a.deviceName.localeCompare(b.deviceName, undefined, { numeric: true }));
+    }
+
+    const usedElectronIds = new Set();
+    const pickElectronMatch = (g, idx) => {
+      // 1. Physical origin + size match
+      for (const ed of electronDisplays) {
+        if (usedElectronIds.has(ed.id)) continue;
+        const sf = ed.scaleFactor || 1;
+        const px = Math.round((ed.bounds?.x || 0) * sf);
+        const py = Math.round((ed.bounds?.y || 0) * sf);
+        const pw = Math.round((ed.bounds?.width || 0) * sf);
+        const ph = Math.round((ed.bounds?.height || 0) * sf);
+        if (g.Width > 0 && Math.abs(px - g.Left) <= 2 && Math.abs(py - g.Top) <= 2 && Math.abs(pw - g.Width) <= 2 && Math.abs(ph - g.Height) <= 2) {
+          usedElectronIds.add(ed.id);
+          return ed;
+        }
+      }
+      // 2. Logical origin match
+      for (const ed of electronDisplays) {
+        if (usedElectronIds.has(ed.id)) continue;
+        if (g.Width > 0 && Math.abs((ed.bounds?.x || 0) - g.Left) <= 2 && Math.abs((ed.bounds?.y || 0) - g.Top) <= 2) {
+          usedElectronIds.add(ed.id);
+          return ed;
+        }
+      }
+      // 3. Primary flag match
+      if (g.Primary && primaryElectronId !== null) {
+        const prim = electronDisplays.find((ed) => ed.id === primaryElectronId && !usedElectronIds.has(ed.id));
+        if (prim) {
+          usedElectronIds.add(prim.id);
+          return prim;
+        }
+      }
+      // 4. Index fallback
+      const byIdx = electronDisplays[idx];
+      if (byIdx && !usedElectronIds.has(byIdx.id)) {
+        usedElectronIds.add(byIdx.id);
+        return byIdx;
+      }
+      return null;
+    };
+
+    const enriched = gdiDisplays.map((g, idx) => {
+      const ed = pickElectronMatch(g, idx);
+      const edLabel = typeof ed?.label === 'string' ? ed.label.trim() : '';
+      const gName = g.MonitorName || '';
+      const friendlyName = !isGenericDisplayName(edLabel)
+        ? edLabel
+        : (!isGenericDisplayName(gName) ? gName : (edLabel || gName || ''));
+      const width = g.Width > 0 ? g.Width : Math.round((ed?.size?.width || ed?.bounds?.width || 0) * (ed?.scaleFactor || 1));
+      const height = g.Height > 0 ? g.Height : Math.round((ed?.size?.height || ed?.bounds?.height || 0) * (ed?.scaleFactor || 1));
+      const refreshRate = Number.isFinite(Number(ed?.displayFrequency)) ? Math.round(Number(ed.displayFrequency)) : 0;
+      return {
+        deviceName: g.DeviceName,
+        primary: g.Primary,
+        friendlyName,
+        width,
+        height,
+        refreshRate
+      };
     });
+
+    enriched.sort((a, b) => a.deviceName.localeCompare(b.deviceName, undefined, { numeric: true }));
+    return enriched;
+  }
+
+  handleSecureIpc('gamma:getDisplays', async () => {
+    return await getGammaDisplaysList();
   });
 
   handleSecureIpc('gamma:setDisplayGamma', (_event, brightnessLevel, deviceName) => {
-    if (process.platform !== 'win32') return false;
+    if (process.platform !== 'win32') return Promise.resolve({ ok: false, error: 'unsupported_platform' });
     const numericLevel = Number(brightnessLevel);
     if (!Number.isFinite(numericLevel) || numericLevel < 0 || numericLevel > 100) {
       logger.warn('[Security] Rejected out-of-range gamma level:', brightnessLevel);
-      return false;
+      return Promise.resolve({ ok: false, error: 'out_of_range' });
     }
-    const targetDevice = (typeof deviceName === 'string' && deviceName.trim().length > 0 && deviceName.length <= 64 && /^(\\\\\.\\DISPLAY\d+|default)$/i.test(deviceName.trim()))
+    const targetDevice = (typeof deviceName === 'string' && deviceName.trim().length > 0 && deviceName.length <= 64 && /^(\\\\\.\\DISPLAY\d+|default|all)$/i.test(deviceName.trim()))
       ? deviceName.trim()
       : 'default';
-    try {
-      const helperPath = getNativeHelperPath();
-      child_process.execFile(helperPath, ['gamma', String(numericLevel), targetDevice], { windowsHide: true }, (err) => {
-        if (err) console.error('Error setting gamma via helper:', err);
-      });
-      return true;
-    } catch (err) {
-      console.error('Exception setting gamma:', err);
-      return false;
-    }
+    return new Promise((resolve) => {
+      try {
+        const helperPath = getNativeHelperPath();
+        child_process.execFile(
+          helperPath,
+          ['gamma', String(numericLevel), targetDevice],
+          { windowsHide: true, timeout: 4000, encoding: 'utf8' },
+          (err, stdout) => {
+            const output = String(stdout || '').trim();
+            if (err || output !== 'OK') {
+              const reason = output || err?.message || 'gamma_failed';
+              logger.warn(`[Gamma] Failed to set gamma (level=${numericLevel}, device=${targetDevice}): ${reason}`);
+              resolve({ ok: false, error: reason });
+              return;
+            }
+            resolve({ ok: true });
+          }
+        );
+      } catch (err) {
+        logger.error('[Gamma] Exception setting gamma:', err?.message || err);
+        resolve({ ok: false, error: err?.message || 'gamma_exception' });
+      }
+    });
   });
 
   // Virtual-Key codes mapping to standard Electron accelerators for backward compatibility
@@ -3265,7 +3463,9 @@ instanceLockPromise.then(() => {
         }
         return true;
       } else {
-        console.warn(`[Gamma Shortcut] Windows failed to register '${accelerator}'. Key may be reserved by system or requires a modifier.`);
+        const msg = `[Gamma Shortcut] Windows failed to register '${accelerator}'. Key may be reserved by system or requires a modifier.`;
+        console.warn(msg);
+        if (logger && logger.warn) logger.warn(msg);
         return false;
       }
     } catch (e) {
@@ -4154,7 +4354,7 @@ instanceLockPromise.then(() => {
     store,
     logger,
     getNativeHelperPath,
-    checkGameRunning: () => isAnySteamGameRunning(resolveEffectiveRustPath()),
+    checkGameRunning: () => isAnySteamGameRunning(store.get('rustPath') || null),
     getMainWindow: () => mainWindow
   });
   // Deferred until after mainWindow finishes loading to prevent startup GPU contention
@@ -4587,6 +4787,14 @@ instanceLockPromise.then(() => {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  if (startupSyncTimer) {
+    clearTimeout(startupSyncTimer);
+    startupSyncTimer = null;
+  }
+  if (gammaDisplayChangeTimer) {
+    clearTimeout(gammaDisplayChangeTimer);
+    gammaDisplayChangeTimer = null;
+  }
   if (seasonalDeferredStartTimer) {
     clearTimeout(seasonalDeferredStartTimer);
     seasonalDeferredStartTimer = null;
@@ -4600,6 +4808,14 @@ app.on('before-quit', () => {
 });
 
 app.on('window-all-closed', function () {
+  if (startupSyncTimer) {
+    clearTimeout(startupSyncTimer);
+    startupSyncTimer = null;
+  }
+  if (gammaDisplayChangeTimer) {
+    clearTimeout(gammaDisplayChangeTimer);
+    gammaDisplayChangeTimer = null;
+  }
   accountManager?.destroy();
   seasonalOverlayManager?.destroy();
   batteryManager?.destroy();

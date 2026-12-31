@@ -60,6 +60,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const wrapped = () => callback();
       ipcRenderer.on('gamma:hotkey_pressed', wrapped);
       return () => ipcRenderer.removeListener('gamma:hotkey_pressed', wrapped);
+    },
+    onDisplaysChanged: (callback) => {
+      const wrapped = () => callback();
+      ipcRenderer.on('gamma:displays_changed', wrapped);
+      return () => ipcRenderer.removeListener('gamma:displays_changed', wrapped);
     }
   },
   assets: {

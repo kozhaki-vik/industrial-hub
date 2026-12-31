@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { getConfigKey, setConfigKey } from '../services/store';
-import { setDisplayGamma, resetDisplayGamma, getDisplays } from '../services/gamma';
+import { getConfigKey, setConfigKey, subscribeConfig } from '../services/store';
+import { setDisplayGamma, resetDisplayGamma, getDisplays, onDisplaysChanged } from '../services/gamma';
 import { registerGlobalShortcut, unregisterGlobalShortcut } from '../services/hotkeyService';
 
 const GammaContext = createContext();
@@ -10,16 +10,61 @@ export function useGamma() {
   return useContext(GammaContext);
 }
 
+function normalizeDisplayList(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (typeof item === 'string') {
+      const cleaned = item.trim();
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        deviceName: cleaned,
+        primary: false,
+        friendlyName: '',
+        width: 0,
+        height: 0,
+        refreshRate: 0
+      });
+    } else if (item && typeof item === 'object' && typeof item.deviceName === 'string') {
+      const cleaned = item.deviceName.trim();
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        deviceName: cleaned,
+        primary: Boolean(item.primary),
+        friendlyName: typeof item.friendlyName === 'string' ? item.friendlyName.trim() : '',
+        width: Number.isFinite(Number(item.width)) ? Math.round(Number(item.width)) : 0,
+        height: Number.isFinite(Number(item.height)) ? Math.round(Number(item.height)) : 0,
+        refreshRate: Number.isFinite(Number(item.refreshRate)) ? Math.round(Number(item.refreshRate)) : 0
+      });
+    }
+  }
+  out.sort((a, b) => a.deviceName.localeCompare(b.deviceName, undefined, { numeric: true }));
+  return out;
+}
+
 export function GammaProvider({ children }) {
   const [gammaBind, setGammaBind] = useState(getConfigKey('gammaBind') || '');
   const [isNightVision, setIsNightVision] = useState(false);
   const [displays, setDisplays] = useState([]);
+  const [displayDetails, setDisplayDetails] = useState([]);
+  const [isRefreshingDisplays, setIsRefreshingDisplays] = useState(false);
   const [selectedDisplay, setSelectedDisplay] = useState(getConfigKey('selectedGammaDisplay') || '');
+  const [gammaError, setGammaError] = useState(null);
   const nightVisionLevel = 100;
 
   const isNightVisionRef = useRef(false);
   const selectedDisplayRef = useRef(selectedDisplay);
   const lastToggleTimeRef = useRef(0);
+  const userModifiedBindRef = useRef(false);
+  const userModifiedDisplayRef = useRef(false);
+  const displaysReqIdRef = useRef(0);
 
   // Keep refs strictly synchronized
   useEffect(() => {
@@ -30,26 +75,91 @@ export function GammaProvider({ children }) {
     selectedDisplayRef.current = selectedDisplay;
   }, [selectedDisplay]);
 
-  // Initialization: fetch monitors & sort them naturally (DISPLAY1, DISPLAY2)
+  // Hydrate bind and selected display after async electron-store load without overwriting stored values
   useEffect(() => {
-    getDisplays().then(monitors => {
-      if (!Array.isArray(monitors)) return;
-      const sorted = [...monitors].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-      setDisplays(sorted);
-      let target = getConfigKey('selectedGammaDisplay');
-      if (sorted.length > 0 && (!target || !sorted.includes(target))) {
-        target = sorted[0];
-        setSelectedDisplay(target);
-        selectedDisplayRef.current = target;
-        setConfigKey('selectedGammaDisplay', target);
+    const unsubscribe = subscribeConfig((cfg, changed) => {
+      if (!userModifiedBindRef.current && changed && Object.prototype.hasOwnProperty.call(changed, 'gammaBind')) {
+        setGammaBind(typeof cfg.gammaBind === 'string' ? cfg.gammaBind : '');
+      }
+      if (!userModifiedDisplayRef.current && changed && Object.prototype.hasOwnProperty.call(changed, 'selectedGammaDisplay')) {
+        const storedDisp = typeof cfg.selectedGammaDisplay === 'string' ? cfg.selectedGammaDisplay : '';
+        if (storedDisp) {
+          selectedDisplayRef.current = storedDisp;
+          setSelectedDisplay(storedDisp);
+        }
       }
     });
+    return unsubscribe;
   }, []);
 
-  // Update config when bind changes
+  const refreshDisplays = useCallback(async () => {
+    const reqId = ++displaysReqIdRef.current;
+    setIsRefreshingDisplays(true);
+    try {
+      const raw = await getDisplays();
+      if (reqId !== displaysReqIdRef.current) return [];
+      const normalized = normalizeDisplayList(raw);
+      const names = normalized.map((d) => d.deviceName);
+      setDisplayDetails(normalized);
+      setDisplays(names);
+
+      const currentTarget = selectedDisplayRef.current;
+      const storedTarget = getConfigKey('selectedGammaDisplay') || '';
+      const isValidSelection = (val) => {
+        if (!val) return false;
+        if (val === 'all') return names.length >= 2;
+        return names.includes(val);
+      };
+
+      let nextTarget = currentTarget;
+      if (!isValidSelection(nextTarget)) {
+        if (isValidSelection(storedTarget)) {
+          nextTarget = storedTarget;
+        } else if (names.length > 0) {
+          nextTarget = normalized.find((d) => d.primary)?.deviceName || names[0];
+        } else {
+          nextTarget = '';
+        }
+        if (nextTarget && nextTarget !== currentTarget) {
+          selectedDisplayRef.current = nextTarget;
+          setSelectedDisplay(nextTarget);
+          setConfigKey('selectedGammaDisplay', nextTarget);
+        }
+      }
+      return normalized;
+    } catch {
+      return [];
+    } finally {
+      if (reqId === displaysReqIdRef.current) {
+        setIsRefreshingDisplays(false);
+      }
+    }
+  }, []);
+
+  // Initialization & live hot-plug updates
   useEffect(() => {
-    setConfigKey('gammaBind', gammaBind);
-  }, [gammaBind]);
+    refreshDisplays();
+    const unsubscribeDisplays = onDisplaysChanged(() => {
+      refreshDisplays();
+    });
+    return () => {
+      if (typeof unsubscribeDisplays === 'function') unsubscribeDisplays();
+    };
+  }, [refreshDisplays]);
+
+  const applyGammaLevel = useCallback(async (level, target) => {
+    const res = await setDisplayGamma(level, target);
+    if (level > 0) {
+      if (res && res.ok === false) {
+        setGammaError(res.error || 'gamma_failed');
+      } else {
+        setGammaError(null);
+      }
+    } else {
+      setGammaError(null);
+    }
+    return res;
+  }, []);
 
   // Pure toggle function with debounce and outside-updater side effects
   const toggleGamma = useCallback(() => {
@@ -63,12 +173,12 @@ export function GammaProvider({ children }) {
     const targetDisplay = selectedDisplayRef.current;
 
     if (nextState) {
-      setDisplayGamma(100, targetDisplay);
+      applyGammaLevel(100, targetDisplay);
     } else {
-      resetDisplayGamma(targetDisplay);
+      applyGammaLevel(0, targetDisplay);
     }
     setIsNightVision(nextState);
-  }, []);
+  }, [applyGammaLevel]);
 
   // Handle hotkey registration globally - depends ONLY on gammaBind, NOT on selectedDisplay
   useEffect(() => {
@@ -84,51 +194,57 @@ export function GammaProvider({ children }) {
         await unregisterGlobalShortcut();
       }
     };
-    
+
     setupShortcut();
-    
+
     return () => {
       isActive = false;
       unregisterGlobalShortcut();
     };
   }, [gammaBind, toggleGamma]);
 
-  const handleSetGammaBind = (bind) => {
-    setGammaBind(bind);
-  };
+  const handleSetGammaBind = useCallback((bind) => {
+    userModifiedBindRef.current = true;
+    const value = typeof bind === 'string' ? bind : '';
+    setGammaBind(value);
+    setConfigKey('gammaBind', value);
+  }, []);
 
   const handleSetSelectedDisplay = useCallback((disp) => {
     if (!disp || disp === selectedDisplayRef.current) return;
     const oldDisp = selectedDisplayRef.current;
 
+    userModifiedDisplayRef.current = true;
     selectedDisplayRef.current = disp;
     setSelectedDisplay(disp);
     setConfigKey('selectedGammaDisplay', disp);
 
     // If night vision is currently active, transition smoothly:
-    // clear old monitor and apply to new monitor
+    // clear old monitor(s) and apply to new monitor selection
     if (isNightVisionRef.current) {
-      if (oldDisp) {
+      if (oldDisp === 'all' && disp !== 'all') {
+        resetDisplayGamma('all');
+      } else if (oldDisp && oldDisp !== 'all' && disp !== 'all') {
         resetDisplayGamma(oldDisp);
       }
-      setDisplayGamma(100, disp);
+      applyGammaLevel(100, disp);
     } else if (oldDisp) {
-      // Ensure old display calibration is reset
       resetDisplayGamma(oldDisp);
+      setGammaError(null);
     }
-  }, []);
+  }, [applyGammaLevel]);
 
   const enableGamma = useCallback(() => {
     const disp = selectedDisplayRef.current || selectedDisplay;
-    setDisplayGamma(100, disp);
+    applyGammaLevel(100, disp);
     setIsNightVision(true);
-  }, [selectedDisplay]);
+  }, [selectedDisplay, applyGammaLevel]);
 
   const disableGamma = useCallback(() => {
     const disp = selectedDisplayRef.current || selectedDisplay;
-    resetDisplayGamma(disp);
+    applyGammaLevel(0, disp);
     setIsNightVision(false);
-  }, [selectedDisplay]);
+  }, [selectedDisplay, applyGammaLevel]);
 
   const value = {
     gammaBind,
@@ -137,8 +253,12 @@ export function GammaProvider({ children }) {
     enableGamma,
     disableGamma,
     displays,
+    displayDetails,
+    isRefreshingDisplays,
+    refreshDisplays,
     selectedDisplay,
     setSelectedDisplay: handleSetSelectedDisplay,
+    gammaError,
     nightVisionLevel
   };
 

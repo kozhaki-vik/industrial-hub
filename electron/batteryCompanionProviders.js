@@ -1,11 +1,9 @@
-import child_process from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
+import { getProcessStatusSnapshot } from './processMonitor.js';
 
-const TASKLIST_TIMEOUT_MS = 3500;
-const TASKLIST_MAX_BUFFER = 4 * 1024 * 1024;
 const SYNAPSE_TAIL_BYTES = 512 * 1024;
 const SYNAPSE_MAX_AGE_IDLE_MS = 24 * 60 * 60 * 1000;
 const SYNAPSE_MAX_AGE_RUNNING_MS = 72 * 60 * 60 * 1000;
@@ -22,6 +20,7 @@ const PROVIDER_PRIORITY = {
   steelseries: 80,
   hyperx: 80,
   corsair: 80,
+  compx: 80,
   ble_gatt: 70,
   bluetooth_pnp: 60,
   hid_battery: 40
@@ -138,31 +137,8 @@ export async function detectProtectedGameAndVendorApps() {
     };
   }
 
-  const stdout = await new Promise((resolve) => {
-    child_process.execFile(
-      'tasklist.exe',
-      ['/FO', 'CSV', '/NH'],
-      { windowsHide: true, timeout: TASKLIST_TIMEOUT_MS, maxBuffer: TASKLIST_MAX_BUFFER, encoding: 'utf8' },
-      (err, out) => {
-        if (err && !out) {
-          resolve('');
-          return;
-        }
-        resolve(String(out || ''));
-      }
-    );
-  });
-
-  const procs = new Set();
-  const lines = stdout.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    const match = line.match(/^"([^"]+)"/);
-    if (match && match[1]) {
-      procs.add(match[1].toLowerCase());
-    }
-  }
+  const snapshot = await getProcessStatusSnapshot();
+  const procs = snapshot && snapshot.procs instanceof Set ? snapshot.procs : new Set();
 
   const rustRunning = procs.has('rustclient.exe') || procs.has('rust.exe');
   const eacRunning = procs.has('easyanticheat.exe') || procs.has('easyanticheat_eos.exe');

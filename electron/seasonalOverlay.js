@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const STORE_KEY = 'seasonalEffects';
-const GAME_POLL_INTERVAL_MS = 5000;
+const GAME_POLL_INTERVAL_MS = 10000;
 const CLOCK_TICK_INTERVAL_MS = 1000;
 const FIREWORKS_DURATION_MS = 120000; // 2 minutes (00:00:00 - 00:02:00)
 const DISPLAY_REBUILD_DEBOUNCE_MS = 300;
@@ -191,8 +191,22 @@ export class SeasonalOverlayManager {
       powerMonitor.on('unlock-screen', this._onSystemResume);
     } catch {}
 
-    this._syncBackgroundTimers();
-    this._reconcile();
+    this._syncBackgroundTimers({ skipImmediatePoll: true });
+    if (this._needsBackgroundMonitoring()) {
+      this._pollGameStatus()
+        .then(() => {
+          if (!this.destroyed) {
+            this._reconcile();
+          }
+        })
+        .catch(() => {
+          if (!this.destroyed) {
+            this._reconcile();
+          }
+        });
+    } else {
+      this._reconcile();
+    }
   }
 
   notifyHostWindowInteraction(debounceMs = INTERACTION_RESUME_DEBOUNCE_MS) {
@@ -298,12 +312,14 @@ export class SeasonalOverlayManager {
     return effective === 'snow' || effective === 'leaves';
   }
 
-  _syncBackgroundTimers() {
+  _syncBackgroundTimers({ skipImmediatePoll = false } = {}) {
     if (this.destroyed) return;
 
     const shouldMonitor = this._needsBackgroundMonitoring();
     if (shouldMonitor && !this.gamePollTimer) {
-      this._pollGameStatus();
+      if (!skipImmediatePoll) {
+        this._pollGameStatus();
+      }
       this.gamePollTimer = setInterval(() => {
         this._pollGameStatus();
       }, GAME_POLL_INTERVAL_MS);
@@ -442,7 +458,7 @@ export class SeasonalOverlayManager {
       return { success: false, error: 'Invalid preview effect' };
     }
     this.previewMode = effect;
-    this._syncBackgroundTimers();
+    this._syncBackgroundTimers({ skipImmediatePoll: true });
     await this._pollGameStatus();
     await this._reconcile();
     this._broadcastStateToOverlays();

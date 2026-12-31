@@ -17,11 +17,40 @@ export default function SplashScreen({ onComplete }) {
     let fadeTimer = null;
     let completeTimer = null;
     let relaunchTimer = null;
+    let maxWaitTimer = null;
+    let hasDownloadStarted = false;
+    let didFinish = false;
+
+    const finishSplash = (minWaitMs = 0) => {
+      if (!isMounted || didFinish) return;
+      didFinish = true;
+      if (maxWaitTimer) {
+        clearTimeout(maxWaitTimer);
+        maxWaitTimer = null;
+      }
+      setUpdateStatus(null);
+      setProgressData(null);
+
+      fadeTimer = setTimeout(() => {
+        if (isMounted) setIsFadingOut(true);
+      }, minWaitMs);
+
+      completeTimer = setTimeout(() => {
+        if (isMounted) onComplete();
+      }, minWaitMs + 300);
+    };
 
     let cleanupIpc = null;
     if (window.electronAPI?.ipcRenderer?.onUpdateProgress) {
       cleanupIpc = window.electronAPI.ipcRenderer.onUpdateProgress((data) => {
         if (!isMounted) return;
+        if (data && data.status !== 'error') {
+          hasDownloadStarted = true;
+          if (maxWaitTimer) {
+            clearTimeout(maxWaitTimer);
+            maxWaitTimer = null;
+          }
+        }
         setProgressData(data);
 
         setLastTick((prev) => {
@@ -37,15 +66,26 @@ export default function SplashScreen({ onComplete }) {
       });
     }
 
+    maxWaitTimer = setTimeout(() => {
+      if (!hasDownloadStarted && isMounted && !didFinish) {
+        finishSplash(0);
+      }
+    }, 4500);
+
     const runUpdates = async () => {
       setUpdateStatus('checking');
       const startTime = Date.now();
 
       const result = await checkUpdates();
 
-      if (!isMounted) return;
+      if (!isMounted || didFinish) return;
 
       if (result && result.updated > 0 && !result.deferredRestart) {
+        if (maxWaitTimer) {
+          clearTimeout(maxWaitTimer);
+          maxWaitTimer = null;
+        }
+        didFinish = true;
         setProgressData((prev) => ({ ...prev, status: 'success' }));
         setUpdateStatus('done');
 
@@ -57,19 +97,9 @@ export default function SplashScreen({ onComplete }) {
           }
         }, 1500);
       } else {
-        setUpdateStatus(null);
-        setProgressData(null);
-
         const elapsed = Date.now() - startTime;
         const remainingToFade = Math.max(0, 750 - elapsed);
-
-        fadeTimer = setTimeout(() => {
-          if (isMounted) setIsFadingOut(true);
-        }, remainingToFade);
-
-        completeTimer = setTimeout(() => {
-          if (isMounted) onComplete();
-        }, remainingToFade + 300);
+        finishSplash(remainingToFade);
       }
     };
 
@@ -78,6 +108,7 @@ export default function SplashScreen({ onComplete }) {
     return () => {
       isMounted = false;
       if (cleanupIpc) cleanupIpc();
+      if (maxWaitTimer) clearTimeout(maxWaitTimer);
       if (fadeTimer) clearTimeout(fadeTimer);
       if (completeTimer) clearTimeout(completeTimer);
       if (relaunchTimer) clearTimeout(relaunchTimer);

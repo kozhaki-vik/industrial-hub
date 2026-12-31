@@ -2,9 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import child_process from 'child_process';
+import { getProcessStatusSnapshot } from './processMonitor.js';
 
 const RUST_APP_ID = '252490';
 const TEMP_AGE_MS = 24 * 60 * 60 * 1000;
+const appNameCache = new Map();
 const ALLOWED_SAFE_CACHE_IDS = [
   'rust_logs_dumps',
   'steam_web_cache',
@@ -63,6 +65,7 @@ async function findGameNameByAppId(appId, rustPathOverride = null) {
   const idStr = String(appId || '');
   if (!idStr || idStr === '0') return null;
   if (idStr === RUST_APP_ID) return 'Rust';
+  if (appNameCache.has(idStr)) return appNameCache.get(idStr);
 
   try {
     const { libraries } = await getSteamLibraries(rustPathOverride);
@@ -71,7 +74,10 @@ async function findGameNameByAppId(appId, rustPathOverride = null) {
       if (fs.existsSync(manifestPath)) {
         const content = await fs.promises.readFile(manifestPath, 'utf8');
         const fields = parseAcfFields(content);
-        if (fields.name) return fields.name;
+        if (fields.name) {
+          appNameCache.set(idStr, fields.name);
+          return fields.name;
+        }
       }
     }
   } catch {
@@ -95,27 +101,12 @@ export async function isAnySteamGameRunning(rustPathOverride = null) {
     };
   }
 
-  const [tasklistRes, regRes] = await Promise.all([
-    execFileAsync('tasklist.exe', ['/FO', 'CSV', '/NH'], { timeout: 4000, maxBuffer: 4 * 1024 * 1024 }),
-    queryRegistryValue('HKCU\\Software\\Valve\\Steam', 'RunningAppID')
-  ]);
-
-  let rustProcRunning = false;
-  if (!tasklistRes.error && tasklistRes.stdout) {
-    rustProcRunning = /^"(rustclient\.exe|rust\.exe)"/im.test(tasklistRes.stdout);
-  }
-
-  let runningAppId = 0;
-  if (regRes) {
-    const match = regRes.match(/RunningAppID\s+REG_DWORD\s+(0x[0-9a-fA-F]+|\d+)/i);
-    if (match && match[1]) {
-      const raw = match[1].trim();
-      const parsed = raw.toLowerCase().startsWith('0x') ? parseInt(raw, 16) : parseInt(raw, 10);
-      if (Number.isFinite(parsed) && parsed > 0) {
-        runningAppId = parsed;
-      }
-    }
-  }
+  const snapshot = await getProcessStatusSnapshot();
+  const procs = snapshot && snapshot.procs instanceof Set ? snapshot.procs : new Set();
+  const rustProcRunning = procs.has('rustclient.exe') || procs.has('rust.exe');
+  const runningAppId = snapshot && Number.isFinite(Number(snapshot.runningAppId)) && Number(snapshot.runningAppId) > 0
+    ? Math.floor(Number(snapshot.runningAppId))
+    : 0;
 
   const rustRunning = rustProcRunning || runningAppId === Number(RUST_APP_ID);
   const running = rustRunning || runningAppId > 0;
@@ -234,7 +225,79 @@ function isDriveRoot(targetPath) {
   return resolved.toLowerCase() === parsed.root.toLowerCase();
 }
 
-async function getDirStats(dirPath, filterFn = null) {
+export function getProtectedTempDirs() {
+  const dirs = [];
+  const pushUnique = (dir) => {
+    if (!dir || typeof dir !== 'string') return;
+    try {
+      const resolved = path.resolve(dir).replace(/[\\/]+$/, '');
+      if (!resolved) return;
+      const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+      if (!dirs.some((d) => (process.platform === 'win32' ? d.toLowerCase() : d) === key)) {
+        dirs.push(resolved);
+      }
+    } catch {
+      // Ignore invalid paths
+    }
+  };
+  if (process.execPath) {
+    pushUnique(path.dirname(process.execPath));
+  }
+  if (process.resourcesPath) {
+    pushUnique(process.resourcesPath);
+  }
+  return dirs;
+}
+
+export function isPathProtected(candidatePath, protectedDirs = getProtectedTempDirs()) {
+  if (!candidatePath || !Array.isArray(protectedDirs) || protectedDirs.length === 0) return false;
+  let normCand;
+  try {
+    normCand = path.resolve(candidatePath).replace(/[\\/]+$/, '');
+  } catch {
+    return false;
+  }
+  const cmpCand = process.platform === 'win32' ? normCand.toLowerCase() : normCand;
+  const sep = path.sep;
+
+  for (let i = 0; i < protectedDirs.length; i++) {
+    const rawProt = protectedDirs[i];
+    if (!rawProt) continue;
+    let normProt;
+    try {
+      normProt = path.resolve(rawProt).replace(/[\\/]+$/, '');
+    } catch {
+      continue;
+    }
+    const cmpProt = process.platform === 'win32' ? normProt.toLowerCase() : normProt;
+    if (!cmpProt) continue;
+    // Equal, inside protected dir, or an ancestor of protected dir
+    if (
+      cmpCand === cmpProt ||
+      cmpCand.startsWith(cmpProt + sep) ||
+      cmpProt.startsWith(cmpCand + sep)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function createTempExclusionFilter(protectedDirs = getProtectedTempDirs()) {
+  return {
+    shouldSkipDir(fullPath, name) {
+      if (String(name || '').toLowerCase().startsWith('ih_update_')) return true;
+      return isPathProtected(fullPath, protectedDirs);
+    },
+    shouldIncludeFile(fullPath, name, st, cutoff) {
+      if (String(name || '').toLowerCase().startsWith('ih_update_')) return false;
+      if (isPathProtected(fullPath, protectedDirs)) return false;
+      return st.mtimeMs < cutoff;
+    }
+  };
+}
+
+async function getDirStats(dirPath, filterFn = null, { skipDirFn = null } = {}) {
   const result = { sizeBytes: 0, fileCount: 0, exists: false };
   if (!dirPath) return result;
 
@@ -260,6 +323,7 @@ async function getDirStats(dirPath, filterFn = null) {
       if (entry.isSymbolicLink()) continue;
       const fullPath = path.join(current, entry.name);
       if (entry.isDirectory()) {
+        if (skipDirFn && skipDirFn(fullPath, entry.name)) continue;
         stack.push(fullPath);
       } else if (entry.isFile()) {
         try {
@@ -279,7 +343,7 @@ async function getDirStats(dirPath, filterFn = null) {
   return result;
 }
 
-async function clearDirectoryContents(dirPath, { filterFn = null, removeEmptyDirs = true, minDirAgeMs = 0 } = {}) {
+async function clearDirectoryContents(dirPath, { filterFn = null, removeEmptyDirs = true, minDirAgeMs = 0, skipDirFn = null } = {}) {
   const stats = { freedBytes: 0, deletedCount: 0, skippedCount: 0 };
   if (!dirPath) return stats;
 
@@ -314,6 +378,10 @@ async function clearDirectoryContents(dirPath, { filterFn = null, removeEmptyDir
 
       const fullPath = path.join(currentDir, entry.name);
       if (entry.isDirectory()) {
+        if (skipDirFn && skipDirFn(fullPath, entry.name)) {
+          stats.skippedCount += 1;
+          continue;
+        }
         if (!filterFn) {
           // Measure before deleting directory subtree so freedBytes is accurate
           const subStats = await getDirStats(fullPath);
@@ -574,19 +642,20 @@ function buildSafeCacheTargets(rustPath, steamPath, libraries) {
       scan: async () => {
         if (!tempDir) return { sizeBytes: 0, fileCount: 0, exists: false };
         const cutoff = Date.now() - TEMP_AGE_MS;
-        return await getDirStats(tempDir, (_fullPath, name, st) => {
-          if (name.toLowerCase().startsWith('ih_update_')) return false;
-          return st.mtimeMs < cutoff;
-        });
+        const exclusion = createTempExclusionFilter();
+        return await getDirStats(
+          tempDir,
+          (fullPath, name, st) => exclusion.shouldIncludeFile(fullPath, name, st, cutoff),
+          { skipDirFn: exclusion.shouldSkipDir }
+        );
       },
       clean: async () => {
         if (!tempDir) return { freedBytes: 0, deletedCount: 0, skippedCount: 0 };
         const cutoff = Date.now() - TEMP_AGE_MS;
+        const exclusion = createTempExclusionFilter();
         return await clearDirectoryContents(tempDir, {
-          filterFn: (_fullPath, name, st) => {
-            if (name.toLowerCase().startsWith('ih_update_')) return false;
-            return st.mtimeMs < cutoff;
-          },
+          filterFn: (fullPath, name, st) => exclusion.shouldIncludeFile(fullPath, name, st, cutoff),
+          skipDirFn: exclusion.shouldSkipDir,
           removeEmptyDirs: true,
           minDirAgeMs: TEMP_AGE_MS
         });

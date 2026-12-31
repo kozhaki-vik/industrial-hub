@@ -7,6 +7,18 @@ let isUpdating = false;
 let isFirstCheck = true;
 let deferredVersion = null;
 
+const FETCH_TIMEOUT_MS = 6000;
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function resolveUpdateChannel() {
   let channel = getConfigKey('updateChannel');
   if (channel !== 'main' && channel !== 'test' && electron?.store?.get) {
@@ -73,7 +85,7 @@ export async function checkUpdates(addLog = () => {}, force = false, onServerVer
           if (channel === 'main') {
             // Stable branch: first query /releases/latest so stable X.Y.0 is found even when >15 pre-releases exist above it
             try {
-              const latestRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest?t=${Date.now()}`, { cache: 'no-store' });
+              const latestRes = await fetchWithTimeout(`https://api.github.com/repos/${repo}/releases/latest?t=${Date.now()}`, { cache: 'no-store' });
               if (latestRes.ok) {
                 const rel = await latestRes.json();
                 if (rel && !rel.draft && !rel.prerelease && isStableVersion(rel.tag_name)) {
@@ -94,7 +106,7 @@ export async function checkUpdates(addLog = () => {}, force = false, onServerVer
 
           const perPage = channel === 'main' ? 100 : 30;
           const ghApiUrl = `https://api.github.com/repos/${repo}/releases?per_page=${perPage}&t=${Date.now()}`;
-          const ghRes = await fetch(ghApiUrl, { cache: 'no-store' });
+          const ghRes = await fetchWithTimeout(ghApiUrl, { cache: 'no-store' });
           if (ghRes.ok) {
             let ghData = await ghRes.json();
             let candidateReleases = [];
