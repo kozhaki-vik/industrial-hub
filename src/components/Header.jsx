@@ -96,8 +96,6 @@ export default function Header() {
             </button>
           )}
 
-          <FeedbackButton />
-
           {status === 'online' && (
             <div 
               className="hidden sm:flex items-center gap-2 px-2.5 py-1 bg-slate-100/80 dark:bg-slate-800/50 rounded-full text-xs text-slate-600 dark:text-slate-300 transition-colors"
