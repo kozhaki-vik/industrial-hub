@@ -94,12 +94,22 @@ export default function ClanManager() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { addNotification } = useNotification();
-  const { ws: rawWs, status: wsStatus, hwid: networkHwid } = useNetwork();
+  const { ws: rawWs, status: wsStatus, hwid: networkHwid, reconnect } = useNetwork();
 
   const networkHwidRef = useRef(networkHwid);
   useEffect(() => { networkHwidRef.current = networkHwid; }, [networkHwid]);
 
   const [status, setStatus] = useState('checking');
+  const [connectTimedOut, setConnectTimedOut] = useState(false);
+
+  useEffect(() => {
+    if (status !== 'checking') {
+      setConnectTimedOut(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setConnectTimedOut(true), 12000);
+    return () => clearTimeout(timer);
+  }, [status]);
   const [guildId, setGuildId] = useState(null);
   const guildIdRef = useRef(guildId);
   useEffect(() => { guildIdRef.current = guildId; }, [guildId]);
@@ -720,6 +730,47 @@ export default function ClanManager() {
   ]);
 
   if (status === 'checking') {
+    if (connectTimedOut) {
+      return (
+        <div className="p-4 md:p-8 max-w-2xl mx-auto space-y-6 animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-8 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-500 flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                {t('clan_connect_timeout_title', 'Не удалось подключиться к серверу')}
+              </h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                {wsStatus === 'restarting'
+                  ? t('clan_connect_restarting_desc', 'Сервер сейчас обновляется и скоро восстановит соединение. Повторите попытку через минуту.')
+                  : t('clan_connect_timeout_desc', 'Соединение с сервером заняло слишком много времени. Проверьте интернет или повторите попытку.')}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setConnectTimedOut(false);
+                  reconnect?.();
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>{t('clan_connect_retry', 'Повторить')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/developer')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold transition-colors cursor-pointer"
+              >
+                <span>{t('clan_connect_diagnostics', 'Диагностика связи')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="p-4 md:p-8 max-w-4xl mx-auto space-y-6 animate-in fade-in duration-200">
         <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 flex items-center justify-center space-x-3">

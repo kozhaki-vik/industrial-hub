@@ -609,7 +609,20 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
         onDoubleClick={onDoubleClick}
       >
         <div className="w-10 h-10 flex-shrink-0 bg-slate-100 dark:bg-slate-900 rounded-md p-1 border border-slate-200 dark:border-slate-700 flex items-center justify-center">
-          <img src={item.imageUrl || ''} alt="" className="max-w-full max-h-full object-contain" onError={(e) => e.currentTarget.style.display = 'none'} />
+          <img
+            src={(typeof window !== 'undefined' && window.electronAPI?.assets) ? (item.imageUrl || item.fallbackImageUrl || '') : (item.fallbackImageUrl || item.imageUrl || '')}
+            alt=""
+            className="max-w-full max-h-full object-contain"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (!img.dataset.fallbackTried && item.fallbackImageUrl && img.src !== item.fallbackImageUrl) {
+                img.dataset.fallbackTried = '1';
+                img.src = item.fallbackImageUrl;
+                return;
+              }
+              img.style.display = 'none';
+            }}
+          />
         </div>
         <div className="flex flex-col overflow-hidden">
           <span className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate" title={itemName}>{itemName}</span>
@@ -856,7 +869,20 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
                             {isCategory ? (
                               <RustCategoryIcon categoryKey={selItem.targetCategory} size="w-8 h-8" alt={displayLabel} />
                             ) : (
-                              <img src={dbItem?.imageUrl || ''} alt="" className="max-w-full max-h-full object-contain drop-shadow-sm" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                              <img
+                                src={(typeof window !== 'undefined' && window.electronAPI?.assets) ? (dbItem?.imageUrl || dbItem?.fallbackImageUrl || '') : (dbItem?.fallbackImageUrl || dbItem?.imageUrl || '')}
+                                alt=""
+                                className="max-w-full max-h-full object-contain drop-shadow-sm"
+                                onError={(e) => {
+                                  const img = e.currentTarget;
+                                  if (!img.dataset.fallbackTried && dbItem?.fallbackImageUrl && img.src !== dbItem.fallbackImageUrl) {
+                                    img.dataset.fallbackTried = '1';
+                                    img.src = dbItem.fallbackImageUrl;
+                                    return;
+                                  }
+                                  img.style.display = 'none';
+                                }}
+                              />
                             )}
                           </div>
                           <div className="text-xs font-semibold text-center text-slate-700 dark:text-slate-300 line-clamp-2 min-h-[32px] w-full px-0.5 leading-tight" title={displayLabel}>

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useNetwork } from '../contexts/NetworkContext';
 import { useAccount } from '../contexts/AccountContext';
 import TicketChatModal from './TicketChatModal';
+import FeedbackButton from './FeedbackButton';
 
 export default function Header() {
   const { t } = useTranslation();
@@ -49,36 +50,36 @@ export default function Header() {
   return (
     <header className={`sticky top-0 z-50 h-14 shrink-0 border-b border-slate-200/60 dark:border-slate-800/60 flex items-center px-4 sm:px-6 transition-colors duration-300 ${bgClasses}`}>
       <div className={`flex items-center gap-2 w-full ${isClanRoute ? 'px-2' : 'max-w-7xl 2xl:max-w-[1800px] mx-auto'}`}>
-        <NavLink to="/" className="flex items-center gap-2.5 hover:opacity-85 transition-opacity">
+        <NavLink to="/" className="flex items-center gap-2.5 hover:opacity-85 transition-opacity shrink-0">
           <div className="w-7 h-7 rounded-lg bg-orange-500 flex items-center justify-center shrink-0">
             <Wrench className="w-4 h-4 text-white" />
           </div>
-          <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">{t('app_title')}</h1>
+          <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">{t('app_title')}</h1>
         </NavLink>
         
-        <nav className="ml-8 flex gap-5">
+        <nav className="ml-4 lg:ml-8 flex items-center gap-3.5 lg:gap-5 shrink-0">
           <NavLink 
             to="/" 
-            className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+            className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
           >
-            <LayoutDashboard className="w-3.5 h-3.5" /> {t('nav_dashboard')}
+            <LayoutDashboard className="w-3.5 h-3.5 shrink-0" /> {t('nav_dashboard')}
           </NavLink>
           <NavLink 
             to="/settings" 
-            className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+            className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
           >
-            <Settings className="w-3.5 h-3.5" /> {t('nav_settings')}
+            <Settings className="w-3.5 h-3.5 shrink-0" /> {t('nav_settings')}
           </NavLink>
           <NavLink 
             to="/faq" 
-            className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+            className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
           >
-            <HelpCircle className="w-3.5 h-3.5" /> {t('nav_faq', 'FAQ')}
+            <HelpCircle className="w-3.5 h-3.5 shrink-0" /> {t('nav_faq', 'FAQ')}
           </NavLink>
         </nav>
 
         {/* Online Status */}
-        <div className="ml-auto flex items-center gap-2.5">
+        <div className="ml-auto flex items-center gap-2 shrink-0">
           {updateProgress?.status === 'deferred' && deferredUpdatePayload && (
             <button 
               onClick={() => {
@@ -94,6 +95,8 @@ export default function Header() {
               </span>
             </button>
           )}
+
+          <FeedbackButton />
 
           {status === 'online' && (
             <div 
@@ -144,6 +147,8 @@ export default function Header() {
             </div>
           )}
           
+          <FeedbackButton />
+
           {status === 'online' && (
             <button 
               onClick={() => setIsChatOpen(true)}

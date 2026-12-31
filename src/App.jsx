@@ -28,7 +28,6 @@ import FaqPage from './views/FaqPage';
 import { GammaProvider } from './contexts/GammaContext';
 import { initAnalytics } from './services/analytics';
 import ErrorBoundary from './components/ErrorBoundary';
-import FeedbackButton from './components/FeedbackButton';
 
 import { NetworkProvider, useNetwork } from './contexts/NetworkContext';
 import { AccountProvider } from './contexts/AccountContext';
@@ -183,7 +182,6 @@ function App() {
                   <HashRouter>
                     <RouteTracker />
                     <AppMain />
-                    <FeedbackButton />
                     <InitialSetupModal 
                       isOpen={showInitialSetupModal} 
                       onComplete={handleInitialSetupComplete} 

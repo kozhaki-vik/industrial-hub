@@ -235,7 +235,9 @@ export class BatteryManager {
       name: String(raw.name || 'Wireless Device'),
       displayName,
       type: String(raw.type || 'other'),
-      batteryLevel: Math.max(0, Math.min(100, Math.round(Number(raw.batteryLevel) || 0))),
+      batteryLevel: (raw.batteryLevel === null || raw.batteryLevel === undefined || raw.batteryLevel === '' || !Number.isFinite(Number(raw.batteryLevel)))
+        ? null
+        : Math.max(0, Math.min(100, Math.round(Number(raw.batteryLevel)))),
       isCharging: Boolean(raw.isCharging),
       connectionType: String(raw.connectionType || 'wireless_hid'),
       provider: String(raw.provider || 'unknown'),

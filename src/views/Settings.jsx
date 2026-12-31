@@ -264,7 +264,7 @@ export default function Settings() {
               </p>
             </div>
 
-            <ThemeSelector value={theme} onChange={setTheme} />
+            <ThemeSelector value={theme} onChange={setTheme} gridClassName="grid-cols-1 sm:grid-cols-2" />
           </div>
 
           <div className="border-t border-slate-100 dark:border-slate-800"></div>
@@ -364,7 +364,7 @@ export default function Settings() {
                 <div className="flex items-center gap-2 mb-1">
                   <UaFlag className="w-5 h-3.5" />
                   <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                    {t('settings_show_power_outages_title', 'Показывать вкладку «Відключення світла»')}
+                    {t('settings_show_power_outages_title', 'Показывать вкладку «Отключения света»')}
                   </h3>
                 </div>
                 <p className="text-sm text-slate-500">

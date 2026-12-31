@@ -44,31 +44,39 @@ export default function RustCategoryIcon({
   alt = '',
 }) {
   const cleanKey = String(categoryKey || '').trim().toLowerCase();
-  const isElectron = typeof window !== 'undefined' && Boolean(window.electronAPI);
-  const url = getRustCategoryIconUrl(cleanKey, isElectron);
+  const isElectron = typeof window !== 'undefined' && Boolean(window.electronAPI?.assets);
+  const primaryUrl = getRustCategoryIconUrl(cleanKey, isElectron);
+  const fallbackUrl = getRustCategoryIconUrl(cleanKey, false);
 
-  const [failed, setFailed] = useState(() => !url || failedIconUrls.has(url));
+  const [useFallback, setUseFallback] = useState(false);
+  const activeUrl = useFallback ? fallbackUrl : primaryUrl;
+  const [failed, setFailed] = useState(() => !activeUrl || failedIconUrls.has(activeUrl));
 
   useEffect(() => {
-    setFailed(!url || failedIconUrls.has(url));
-  }, [url]);
+    setUseFallback(false);
+    setFailed(!primaryUrl || failedIconUrls.has(primaryUrl));
+  }, [primaryUrl]);
 
   const FallbackIcon = FALLBACK_ICONS[cleanKey] || Box;
 
-  if (!cleanKey || failed || failedIconUrls.has(url)) {
+  if (!cleanKey || failed || !activeUrl || failedIconUrls.has(activeUrl)) {
     return <FallbackIcon className={`${size} text-slate-400 dark:text-slate-500 shrink-0 ${className}`} />;
   }
 
   return (
     <img
-      key={url}
-      src={url}
+      key={activeUrl}
+      src={activeUrl}
       alt={alt}
       loading="lazy"
       className={`${size} object-contain grayscale opacity-80 shrink-0 ${className}`}
       onError={() => {
-        failedIconUrls.add(url);
-        setFailed(true);
+        failedIconUrls.add(activeUrl);
+        if (!useFallback && fallbackUrl && fallbackUrl !== activeUrl && !failedIconUrls.has(fallbackUrl)) {
+          setUseFallback(true);
+        } else {
+          setFailed(true);
+        }
       }}
     />
   );

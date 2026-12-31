@@ -955,10 +955,18 @@ export default function Conveyors() {
             >
               <img
                 loading="lazy"
-                src={dbItem.imageUrl || ''}
+                src={(typeof window !== 'undefined' && window.electronAPI?.assets) ? (dbItem.imageUrl || dbItem.fallbackImageUrl || '') : (dbItem.fallbackImageUrl || dbItem.imageUrl || '')}
                 alt=""
                 className="max-w-full max-h-full object-contain drop-shadow-sm"
-                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (!img.dataset.fallbackTried && dbItem.fallbackImageUrl && img.src !== dbItem.fallbackImageUrl) {
+                    img.dataset.fallbackTried = '1';
+                    img.src = dbItem.fallbackImageUrl;
+                    return;
+                  }
+                  img.style.display = 'none';
+                }}
               />
               {hasLimits && (
                 <span
@@ -1055,7 +1063,7 @@ export default function Conveyors() {
 
       <div className="flex gap-6 flex-1 min-h-0">
         {/* Categories Sidebar */}
-        <div className="w-60 h-full min-h-0 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col gap-3 shrink-0">
+        <div className="w-72 h-full min-h-0 bg-white dark:bg-slate-900 rounded-2xl p-3 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col gap-3 shrink-0">
           {/* Compact View Tabs (Общие / Личные) */}
           <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 shrink-0">
             {CONVEYOR_VIEW_TABS.map((tab) => {
@@ -1076,7 +1084,7 @@ export default function Conveyors() {
                         )
                       : label
                   }
-                  className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer min-w-0 ${
+                  className={`flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer min-w-0 ${
                     isActive
                       ? 'bg-orange-500 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-300 hover:text-orange-600 dark:hover:text-orange-400'

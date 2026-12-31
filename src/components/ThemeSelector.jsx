@@ -116,7 +116,7 @@ export default function ThemeSelector({
                     <div className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                       <span className="truncate">{item.name}</span>
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2 leading-snug" title={item.desc}>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug" title={item.desc}>
                       {item.desc}
                     </div>
                   </div>
@@ -208,7 +208,7 @@ export default function ThemeSelector({
                   <div className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                     <span className="truncate">{t('theme_custom', 'Своя тема')}</span>
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2 leading-snug">
+                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                     {value === 'custom'
                       ? t('theme_custom_selected_hint', 'Выбрана (настроить)')
                       : t('theme_custom_click_to_apply', 'Нажмите для выбора')}
@@ -249,7 +249,7 @@ export default function ThemeSelector({
                   <div className="text-sm font-bold text-slate-900 dark:text-slate-100 group-hover:text-orange-500 transition-colors">
                     <span className="truncate">{t('theme_custom', 'Своя тема')}</span>
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2 leading-snug">
+                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                     {t('theme_custom_create_desc', 'Настроить свои цвета')}
                   </div>
                 </div>

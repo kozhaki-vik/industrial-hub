@@ -68,7 +68,7 @@ export default function Developer() {
 
     if (window.electronAPI?.dev?.hasKey) {
       window.electronAPI.dev.hasKey().then(has => {
-        setHasSavedKey(Boolean(has));
+        setHasSavedKey(Boolean(has === true || has?.hasKey));
       }).catch(() => {
         setHasSavedKey(false);
       });
@@ -200,7 +200,7 @@ export default function Developer() {
     const resInt1 = await pingUrl('https://one.one.one.one');
     setPings(p => ({ ...p, internet1: resInt1 }));
     
-    const resInt2 = await pingUrl('https://ya.ru');
+    const resInt2 = await pingUrl('https://www.google.com');
     setPings(p => ({ ...p, internet2: resInt2 }));
   };
 
@@ -245,7 +245,7 @@ export default function Developer() {
   };
 
   const formatOS = (info) => {
-    if (!info) return '';
+    if (!info || (!info.osName && !info.platform && !info.release && !info.arch)) return '—';
     let name = info.osName;
     if (!name) {
       if (info.platform === 'win32') {
@@ -265,10 +265,11 @@ export default function Developer() {
       } else if (info.platform === 'linux') {
         name = 'Linux';
       } else {
-        name = info.platform || 'Unknown';
+        name = info.platform || '—';
       }
     }
-    return `${name} (${info.release} ${info.arch})`;
+    const suffix = [info.release, info.arch].filter(Boolean).join(' ');
+    return suffix ? `${name} (${suffix})` : name;
   };
 
   const sortedStats = Object.entries(stats).sort((a, b) => b[1] - a[1]);
@@ -309,7 +310,7 @@ export default function Developer() {
             <PingResult label={t('dev_ping_update')} res={pings.github} />
             <PingResult label={t('dev_ping_support')} res={pings.discord} />
             <PingResult label={t('dev_ping_internet')} res={pings.internet1} />
-            <PingResult label={t('dev_ping_yandex')} res={pings.internet2} />
+            <PingResult label={t('dev_ping_google', 'Интернет (Google)')} res={pings.internet2} />
           </div>
         </div>
 
@@ -319,13 +320,22 @@ export default function Developer() {
             <Cpu className="w-5 h-5 text-purple-500" />
             <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">{t('dev_system_title')}</h3>
           </div>
-          {hwInfo ? (
+          {hwInfo && (hwInfo.pcName || hwInfo.osName || hwInfo.platform || hwInfo.cpu || hwInfo.gpu || Number.isFinite(Number(hwInfo.ramTotal))) ? (
             <div className="space-y-2 text-sm text-slate-600 dark:text-slate-400">
-              <p><span className="font-semibold text-slate-800 dark:text-slate-200">{t('dev_sys_pc')}</span> {hwInfo.pcName}</p>
+              <p><span className="font-semibold text-slate-800 dark:text-slate-200">{t('dev_sys_pc')}</span> {hwInfo.pcName || '—'}</p>
               <p><span className="font-semibold text-slate-800 dark:text-slate-200">{t('dev_sys_os')}</span> {formatOS(hwInfo)}</p>
-              <p><span className="font-semibold text-slate-800 dark:text-slate-200">{t('dev_sys_cpu')}</span> {hwInfo.cpu} ({hwInfo.cores} {t('dev_sys_cores')})</p>
-              <p><span className="font-semibold text-slate-800 dark:text-slate-200">{t('dev_sys_gpu')}</span> {hwInfo.gpu}</p>
-              <p><span className="font-semibold text-slate-800 dark:text-slate-200">{t('dev_sys_ram')}</span> {hwInfo.ramTotal} {t('dev_sys_total')} / {hwInfo.ramFree} {t('dev_sys_free')}</p>
+              <p>
+                <span className="font-semibold text-slate-800 dark:text-slate-200">{t('dev_sys_cpu')}</span>{' '}
+                {hwInfo.cpu || '—'}
+                {Number.isFinite(Number(hwInfo.cores)) && Number(hwInfo.cores) > 0 ? ` (${hwInfo.cores} ${t('dev_sys_cores')})` : ''}
+              </p>
+              <p><span className="font-semibold text-slate-800 dark:text-slate-200">{t('dev_sys_gpu')}</span> {hwInfo.gpu || '—'}</p>
+              <p>
+                <span className="font-semibold text-slate-800 dark:text-slate-200">{t('dev_sys_ram')}</span>{' '}
+                {Number.isFinite(Number(hwInfo.ramTotal)) && Number(hwInfo.ramTotal) > 0
+                  ? `${hwInfo.ramTotal} ${t('dev_sys_total')} / ${Number.isFinite(Number(hwInfo.ramFree)) ? `${hwInfo.ramFree} ${t('dev_sys_free')}` : '—'}`
+                  : '—'}
+              </p>
               <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <Clock className="w-4 h-4 text-purple-500" />
                 <span><span className="font-semibold text-slate-800 dark:text-slate-200">{t('dev_sys_uptime')}</span> {formatUptime(hwInfo?.systemUptime)}</span>

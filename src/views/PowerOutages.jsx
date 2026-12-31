@@ -436,7 +436,16 @@ export default function PowerOutages() {
         }
       }
     } catch (err) {
-      setError(err?.message || t('power_outages_load_error', 'Не удалось загрузить график отключений'));
+      const msg = String(err?.message || '');
+      if (err?.name === 'AbortError' || /abort|timeout/i.test(msg)) {
+        setError(t('power_outages_err_timeout', 'Превышено время ожидания ответа сервера. Попробуйте позже.'));
+      } else if (/failed to fetch|networkerror|load failed|fetch failed|err_network/i.test(msg)) {
+        setError(t('power_outages_err_network', 'Нет соединения с сервером графиков. Проверьте подключение к интернету.'));
+      } else if (/^HTTP\s*5\d\d/i.test(msg)) {
+        setError(t('power_outages_err_server', 'Сервер графиков временно недоступен. Попробуйте через пару минут.'));
+      } else {
+        setError(t('power_outages_load_error', 'Не удалось загрузить график отключений'));
+      }
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);

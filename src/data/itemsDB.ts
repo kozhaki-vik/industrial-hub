@@ -6804,19 +6804,23 @@ const rawItemsDB = [
   }
 ];
 
-const isElectron = typeof window !== 'undefined' && Boolean((window as any).electronAPI);
+export const CDN_ITEMS_BASE = 'https://raw.githubusercontent.com/kozhaki-vik/industrial-hub-assets/main/items';
+
+const isElectron = typeof window !== 'undefined' && Boolean((window as any).electronAPI?.assets);
 
 export const itemsDB = rawItemsDB.map(item => {
   const ruData = (itemsRu as Record<string, { name: string, aliases: string[] }>)[item.shortname];
+  const fallbackImageUrl = `${CDN_ITEMS_BASE}/${encodeURIComponent(item.shortname)}.png`;
   const imageUrl = isElectron
     ? `hub-asset://items/${item.shortname}.png`
-    : `https://raw.githubusercontent.com/kozhaki-vik/industrial-hub-assets/main/items/${encodeURIComponent(item.shortname)}.png`;
+    : fallbackImageUrl;
   return {
     shortname: item.shortname,
     nameEn: item.localizedName,
     nameRu: ruData?.name || item.localizedName,
     aliases: ruData?.aliases || [],
-    imageUrl
+    imageUrl,
+    fallbackImageUrl
   };
 });
 

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MessageSquarePlus, X, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNetwork } from '../contexts/NetworkContext';
@@ -38,20 +39,22 @@ export default function FeedbackButton() {
   return (
     <>
       <button
+        type="button"
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-6 right-6 z-40 px-4 py-2.5 bg-white dark:bg-slate-800 text-orange-500 hover:text-orange-600 dark:text-orange-400 dark:hover:text-orange-300 rounded-full shadow-lg hover:shadow-xl transition-[color,box-shadow] duration-200 flex items-center justify-center gap-2 border border-slate-200 dark:border-slate-700/60 font-semibold text-sm cursor-pointer group"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-orange-600 dark:text-orange-400 bg-orange-500/10 hover:bg-orange-500/15 border border-orange-500/25 transition-colors cursor-pointer shrink-0"
         title={t('feedback_btn')}
       >
-        <MessageSquarePlus className="w-5 h-5 text-orange-500 shrink-0 transition-transform duration-300 group-hover:scale-110" />
-        <span className="whitespace-nowrap">{t('feedback_btn')}</span>
+        <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
+        <span className="hidden lg:inline whitespace-nowrap">{t('feedback_btn')}</span>
       </button>
 
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 animate-main-fade-in">
+      {isOpen && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/75 animate-main-fade-in">
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 w-full max-w-md shadow-2xl relative flex flex-col">
             <button 
+              type="button"
               onClick={() => setIsOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
             >
               <X className="w-6 h-6" />
             </button>
@@ -71,7 +74,7 @@ export default function FeedbackButton() {
                       key={tType}
                       type="button"
                       onClick={() => setType(tType)}
-                      className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors ${type === tType ? 'bg-white dark:bg-slate-800 text-orange-500 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
+                      className={`flex-1 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer ${type === tType ? 'bg-white dark:bg-slate-800 text-orange-500 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}`}
                     >
                       {tType === 'Bug' ? t('feedback_bug') : tType === 'Idea' ? t('feedback_idea') : t('feedback_other')}
                     </button>
@@ -105,7 +108,7 @@ export default function FeedbackButton() {
                 <button 
                   type="submit"
                   disabled={isSubmitting || status !== 'online'}
-                  className="mt-2 flex items-center justify-center gap-2 w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="mt-2 flex items-center justify-center gap-2 w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {isSubmitting ? (
                     <span className="animate-spin text-xl">↻</span>
@@ -119,7 +122,8 @@ export default function FeedbackButton() {
               </form>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

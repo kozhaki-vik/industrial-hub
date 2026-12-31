@@ -78,6 +78,13 @@ function getBatteryStyle(level, isCharging) {
       iconBg: 'bg-sky-500/10 border-sky-500/25 text-sky-500'
     };
   }
+  if (level === null || level === undefined) {
+    return {
+      text: 'text-slate-400 dark:text-slate-500',
+      bar: 'bg-slate-300 dark:bg-slate-700',
+      iconBg: 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400'
+    };
+  }
   if (level > 30) {
     return {
       text: 'text-emerald-600 dark:text-emerald-400',
@@ -304,8 +311,8 @@ export default function Devices() {
   }, [t]);
 
   const getConnectionInfo = useCallback((device) => {
-    const conn = String(device.connectionType || '').toLowerCase();
-    const provider = String(device.provider || '').toLowerCase();
+    const conn = String(device.connectionType || device.connection || '').toLowerCase().trim();
+    const provider = String(device.provider || '').toLowerCase().trim();
     if (provider === 'logitech_ghub' || conn === 'companion_ghub') {
       return {
         label: t('devices_conn_ghub', 'Logitech G HUB'),
@@ -318,11 +325,27 @@ export default function Devices() {
         Icon: Radio
       };
     }
-    if (conn === 'bluetooth' || provider === 'bluetooth_pnp' || provider === 'ble_gatt') {
+    if (
+      conn === 'ble' ||
+      conn === 'ble_gatt' ||
+      conn === 'bluetooth_le' ||
+      conn === 'bluetooth le' ||
+      provider === 'ble_gatt' ||
+      provider.includes('ble')
+    ) {
       return {
-        label: provider === 'ble_gatt'
-          ? t('devices_conn_ble', 'Bluetooth LE')
-          : t('devices_conn_bluetooth', 'Bluetooth'),
+        label: t('devices_conn_ble', 'Bluetooth LE'),
+        Icon: Bluetooth
+      };
+    }
+    if (
+      conn.includes('bluetooth') ||
+      conn === 'bt' ||
+      provider === 'bluetooth_pnp' ||
+      provider.includes('bluetooth')
+    ) {
+      return {
+        label: t('devices_conn_bluetooth', 'Bluetooth'),
         Icon: Bluetooth
       };
     }
@@ -519,7 +542,9 @@ export default function Devices() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {devices.map((device) => {
                 const TypeIcon = getDeviceIcon(device.type);
-                const level = Math.max(0, Math.min(100, Math.round(Number(device.batteryLevel) || 0)));
+                const rawLevel = device.batteryLevel ?? device.battery;
+                const hasBattery = rawLevel !== null && rawLevel !== undefined && rawLevel !== '' && Number.isFinite(Number(rawLevel));
+                const level = hasBattery ? Math.max(0, Math.min(100, Math.round(Number(rawLevel)))) : null;
                 const style = getBatteryStyle(level, device.isCharging);
                 const conn = getConnectionInfo(device);
                 const ConnIcon = conn.Icon;
@@ -563,14 +588,18 @@ export default function Devices() {
 
                       <div className="text-right shrink-0">
                         <div className={`text-2xl font-extrabold tabular-nums leading-none ${style.text}`}>
-                          {level}%
+                          {hasBattery ? `${level}%` : '—'}
                         </div>
-                        {device.isCharging && (
+                        {device.isCharging ? (
                           <div className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-200 dark:border-sky-500/30">
                             <Zap className="w-3 h-3 fill-current" />
                             <span>{t('devices_charging', 'Заряжается')}</span>
                           </div>
-                        )}
+                        ) : !hasBattery ? (
+                          <div className="text-[11px] font-medium text-slate-400 dark:text-slate-500 mt-1">
+                            {t('devices_battery_unavailable', 'Недоступно')}
+                          </div>
+                        ) : null}
                       </div>
                     </div>
 
@@ -578,7 +607,7 @@ export default function Devices() {
                     <div className="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden border border-slate-200/60 dark:border-slate-700/60">
                       <div
                         className={`h-full rounded-full transition-[width,background-color] duration-500 ${style.bar}`}
-                        style={{ width: `${Math.max(3, level)}%` }}
+                        style={{ width: hasBattery ? `${Math.max(3, level)}%` : '0%' }}
                       />
                     </div>
 

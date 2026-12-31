@@ -531,8 +531,25 @@ export const NetworkProvider = ({ children }) => {
     }
   }, []);
 
+  const reconnect = useCallback(() => {
+    reconnectAttempts.current = 0;
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current);
+      reconnectTimeoutRef.current = null;
+    }
+    if (wsRef.current && wsRef.current.readyState !== WebSocket.OPEN) {
+      try {
+        wsRef.current.onclose = null;
+        wsRef.current.onerror = null;
+        wsRef.current.close();
+      } catch {}
+      wsRef.current = null;
+    }
+    connect();
+  }, [connect]);
+
   return (
-    <NetworkContext.Provider value={{ ws: wsRef.current, hwid, status, onlineCount, serverVersion, updateProgress, updateLogs, addLog, triggerUpdateCheck, triggerForceUpdate, sendTelemetry, createTicket, ticketHistory, setTicketHistory, getTicketHistory, unreadAdminCount, setUnreadAdminCount, markTicketsRead, deferredUpdatePayload }}>
+    <NetworkContext.Provider value={{ ws: wsRef.current, hwid, status, onlineCount, serverVersion, updateProgress, updateLogs, addLog, triggerUpdateCheck, triggerForceUpdate, sendTelemetry, createTicket, ticketHistory, setTicketHistory, getTicketHistory, unreadAdminCount, setUnreadAdminCount, markTicketsRead, deferredUpdatePayload, reconnect }}>
       {children}
     </NetworkContext.Provider>
   );
