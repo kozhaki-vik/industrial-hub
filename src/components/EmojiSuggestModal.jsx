@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getSafeCurrentRoute } from '../utils/safeLog';
 import { X, Send, Image as ImageIcon, Upload, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNetwork } from '../contexts/NetworkContext';
@@ -106,7 +107,7 @@ export default function EmojiSuggestModal({ isOpen, onClose }) {
 
     try {
       const message = `[Предложение нового эмодзи]\nНазвание: ${name.trim()}\nСимвол/Код: ${emojiCode.trim() || '—'}\nОписание: ${description.trim() || '—'}`;
-      const logs = `URL: ${window.location.href} | UserAgent: ${navigator.userAgent}`;
+      const logs = `Route: ${getSafeCurrentRoute()} | UserAgent: ${navigator.userAgent}`;
 
       if (!createTicket) {
         throw new Error('Сервис отправки предложений временно недоступен');

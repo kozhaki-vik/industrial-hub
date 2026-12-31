@@ -14,8 +14,20 @@ export class AccountManager {
     this.getMainWindow = getMainWindow;
     this.restoreAndShowMainWindow = restoreAndShowMainWindow;
 
-    const rawBase = process.env.IH_API_BASE_URL || DEFAULT_API_BASE_URL;
-    this.baseUrl = String(rawBase).replace(/\/+$/, '');
+    const rawEnvBase = (!this.app?.isPackaged && typeof process.env.IH_API_BASE_URL === 'string')
+      ? process.env.IH_API_BASE_URL.trim()
+      : '';
+    let resolvedBase = DEFAULT_API_BASE_URL;
+    if (rawEnvBase) {
+      try {
+        const parsed = new URL(rawEnvBase);
+        const isLocalHttp = parsed.protocol === 'http:' && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
+        if (parsed.protocol === 'https:' || isLocalHttp) {
+          resolvedBase = parsed.origin;
+        }
+      } catch {}
+    }
+    this.baseUrl = resolvedBase.replace(/\/+$/, '');
     this.sessionFilePath = path.join(this.app.getPath('userData'), 'account-session.dat');
 
     this._oauthTimer = null;
@@ -167,6 +179,7 @@ export class AccountManager {
         method,
         headers,
         body: payloadBody,
+        redirect: auth ? 'error' : 'follow',
         signal: controller.signal
       });
 

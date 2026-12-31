@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getSafeCurrentRoute } from '../utils/safeLog';
 import { useTranslation } from 'react-i18next';
 import { X, Send, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
 import { useNetwork } from '../contexts/NetworkContext';
@@ -24,7 +25,7 @@ export default function SupportTicketModal({ isOpen, onClose }) {
     
     try {
       // Gather some basic logs/context if needed
-      const logs = "Route: " + window.location.pathname;
+      const logs = "Route: " + getSafeCurrentRoute();
       await createTicket(message, logs);
       setSuccess(true);
       setTimeout(() => {

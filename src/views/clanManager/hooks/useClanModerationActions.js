@@ -1,3 +1,4 @@
+import { getCachedClanSecret } from '../../../services/clanSecret';
 import { useCallback } from 'react';
 import { showConfirm } from '../../../components/ConfirmModal';
 
@@ -298,7 +299,7 @@ export function useClanModerationActions({
     lastVoiceSaveTimeRef.current = Date.now();
     setSaveStatus('saving');
 
-    const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
+    const clanSecret = getCachedClanSecret() || undefined;
     ws.send(JSON.stringify({
       type: 'clan',
       action: 'proxy',

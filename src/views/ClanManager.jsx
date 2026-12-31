@@ -9,6 +9,7 @@ import { useNetwork } from '../contexts/NetworkContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { useDevMode } from './hooks/useDevMode';
 import { useClanNetwork } from './hooks/useClanNetwork';
+import { getCachedClanSecret } from '../services/clanSecret';
 import { RosterSkeleton } from '../components/SkeletonLoader';
 import { lockBodyScroll, unlockBodyScroll } from '../utils/scrollLock';
 import StaticTabFallback from './clanManager/components/StaticTabFallback';
@@ -94,10 +95,10 @@ export default function ClanManager() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { addNotification } = useNotification();
-  const { ws: rawWs, status: wsStatus, hwid: networkHwid, reconnect } = useNetwork();
+  const { ws: rawWs, status: wsStatus, deviceId: networkDeviceId, hwid: networkHwid, reconnect } = useNetwork();
 
-  const networkHwidRef = useRef(networkHwid);
-  useEffect(() => { networkHwidRef.current = networkHwid; }, [networkHwid]);
+  const networkHwidRef = useRef(networkDeviceId || networkHwid);
+  useEffect(() => { networkHwidRef.current = networkDeviceId || networkHwid; }, [networkDeviceId, networkHwid]);
 
   const [status, setStatus] = useState('checking');
   const [connectTimedOut, setConnectTimedOut] = useState(false);
@@ -289,7 +290,7 @@ export default function ClanManager() {
 
   const handleTakeControl = useCallback(() => {
     if (!ws || wsStatus !== 'online') return;
-    const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
+    const clanSecret = getCachedClanSecret() || undefined;
     ws.send(JSON.stringify({ type: 'clan', action: 'take_control', clan_secret: clanSecret }));
     addLog('Запрос на перехват управления программой отправлен на сервер...');
   }, [ws, wsStatus, addLog]);
@@ -375,7 +376,7 @@ export default function ClanManager() {
       };
 
       ws.addEventListener('message', onMsg);
-      const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
+      const clanSecret = getCachedClanSecret() || undefined;
       ws.send(JSON.stringify({
         type: 'clan',
         action: 'proxy',
@@ -389,7 +390,7 @@ export default function ClanManager() {
 
   const sendClanProxy = useCallback((reqId, payload) => {
     if (!ws || wsStatus !== 'online') return false;
-    const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
+    const clanSecret = getCachedClanSecret() || undefined;
     ws.send(JSON.stringify({
       type: 'clan',
       action: 'proxy',

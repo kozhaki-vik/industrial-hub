@@ -1,7 +1,7 @@
 # Privacy Policy
 
-**Effective Date:** November 14, 2026  
-**Application:** Industrial Hub (Desktop Application & Discord Bot)  
+**Effective Date:** December 31, 2026  
+**Application:** Industrial Hub (Desktop Application, Website & Discord Bot)  
 **Maintainer:** Dmytro Kondratenko (@kozhaki-vik)  
 **Hosted Version:** [https://kozhaki-vik.github.io/industrial-hub/privacy.html](https://kozhaki-vik.github.io/industrial-hub/privacy.html)  
 **Terms of Service:** [TERMS.md](TERMS.md)
@@ -10,10 +10,10 @@
 
 ## 1. Principles of Operation
 
-Industrial Hub is an open-source Windows desktop utility and community management tool designed to operate transparently and with minimal data collection. We respect user privacy and adhere strictly to the principle of data minimization:
+Industrial Hub is a Windows desktop utility (open-source client under MIT), website, and private Discord bot/API backend designed to operate transparently and with minimal data collection:
 
-- **No Personal File Inspection:** The application does not scan, read, or upload personal documents, browser history, desktop files, or user directories.
-- **No Keystroke Logging:** The application does not record, log, or transmit keystrokes or input text. Shortcut listeners operate strictly as passive Windows hotkeys for display contrast toggling.
+- **No Personal File Inspection:** The application does not scan, read, or upload personal documents, browser history, desktop files, or unrelated user directories.
+- **No Keystroke Logging:** The application does not record, log, or transmit keystrokes or input text. Global shortcuts use standard Windows `RegisterHotKey` API exclusively for display contrast toggling.
 - **No Process Injection:** The application does not attach debuggers, read foreign process memory, hook DirectX/Vulkan APIs, or inject DLLs into third-party games or applications.
 - **No Commercial Tracking or Profiling:** There are no advertising SDKs, behavioral analytics, or third-party marketing trackers included in the codebase.
 
@@ -21,50 +21,61 @@ Industrial Hub is an open-source Windows desktop utility and community managemen
 
 ## 2. Information Collected and Processed
 
-### 2.1 Technical Device Identifier & Connection Heartbeat
-- **Installation Identifier (`device-id`):** To calculate active online installations, maintain WebSocket connection state, and sync user configuration preferences (such as shared schematics or clan bookmarks), the application uses a local installation identifier (`device-id`) stored in `C:\ProgramData\IndustrialHub\device-id` (with a resilient fallback in user application storage). This identifier is generated locally without reading hardware serial numbers and without running background system scripts (such as PowerShell or WMI queries). It cannot be reversed to discover your hardware components, IP address, or user account name.
-- **Connection Heartbeat:** Periodic lightweight ping/pong messages are exchanged with the gateway server (`industrial-hub.duckdns.org`) solely to detect network disconnections and keep session state alive.
+### 2.1 Installation Identifier (`deviceId`) & Connection Heartbeat
+- **Installation Identifier (`deviceId`):** To calculate active online installations, maintain WebSocket connection state, issue DPAPI-encrypted device tokens, and coordinate multi-admin Clan Manager sessions, the client stores a persistent `deviceId` in `C:\ProgramData\IndustrialHub\device-id` (protected with restricted NTFS ACL permissions for SYSTEM, Administrators, and the current user, with a fallback in per-user AppData storage).
+  - For legacy compatibility on existing installations where no `device-id` file exists yet, Windows `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid` is read once and converted into a one-way **SHA-256 hash** (the raw `MachineGuid` value is never transmitted). If unavailable, a random UUID v4 is generated.
+  - Raw hardware serial numbers (CPU/motherboard/disk serials) are never read or transmitted.
+- **Connection Heartbeat:** Periodic lightweight ping/pong messages are exchanged with `industrial-hub.duckdns.org` solely to detect disconnections and keep WebSocket state alive.
 
-### 2.2 Optional Anonymous Diagnostics & Telemetry
-When enabled (Opt-In), the application collects non-identifying system environment details and basic route navigation events to ensure compatibility and improve application UI stability:
-- **Processor Model** (e.g., `AMD Ryzen 7 7800X3D`)
-- **Total Physical RAM** (e.g., `32 GB`)
-- **Operating System Version and Architecture** (e.g., `Windows 11 x64`)
-- **Anonymous Section Navigation:** High-level section navigation events (such as `/conveyors` or `/gamma`) without recording user inputs, form data, or keystrokes.
+### 2.2 Optional Diagnostic Telemetry (Strictly Opt-In — Off by Default)
+Diagnostic telemetry is **disabled by default**. Data is transmitted **only** if you explicitly turn on **Anonymous Diagnostic Telemetry** during Initial Setup or under **Settings → System & Diagnostics**:
+- **Operating System Name & Architecture** (e.g., `Windows 11 x64`)
+- **Processor Model & Core Count** (e.g., `AMD Ryzen 7 7800X3D`)
+- **Total Physical RAM** (rounded GB)
+- **Graphics Card Name (GPU):** queried on Windows via `Win32_VideoController` (`Name` property only)
+- **Computer Hostname (`os.hostname()`):** sent only inside the optional hardware diagnostics payload when telemetry is explicitly opted in
+- **Anonymous Section Navigation:** high-level route navigation events (such as `/conveyors` or `/gamma`) without form contents or keystrokes
 
-> [!NOTE]
-> Diagnostic telemetry explicitly **excludes** computer network hostnames (`hostname`), MAC addresses, drive serial numbers, local IP addresses, graphics card hardware queries, and user profile usernames. Both hardware diagnostics and section usage telemetry are completely suppressed when the user opts out.
+When `hub_telemetry_enabled` is unset or `"false"`, none of the diagnostic hardware or navigation payloads above are sent.
 
-### 2.3 Critical Application Crash Reporting
-- If a critical uncaught frontend error occurs (e.g. within the Clan Manager view), an anonymized error stack trace and application version number may be sent to our monitoring endpoint (`/api/crash`) to diagnose and resolve software regressions. No personal files, sensitive data, or tokens are included in crash reports.
+### 2.3 Optional Conveyor Template Sharing (Strictly Opt-In — Off by Default)
+Conveyor template sharing to the community moderation queue is **disabled by default**. Only when you explicitly enable **Share Anonymized Conveyor Templates** in **Settings** (`hub_conveyor_sharing_enabled = "true"`):
+- The client sends **only** game filter settings: template name, optional category name/ID, item shortnames, categories, and `Min / Max / Buffer` limits.
+- It **never** sends `deviceId`, `user_id`, email, IP metadata inside the payload, or personal file paths.
 
-### 2.4 User-Initiated Discord Integration
-- If you voluntarily choose to link a Discord server via the Clan Manager module, the application processes server channel identifiers, role IDs, and public member identifiers necessary to display clan rosters and manage administrative tickets.
-- No private Discord credentials, bot secrets, or user passwords are collected or stored by the client application.
+### 2.4 Critical Application Crash Reporting & Support Tickets
+- If a critical uncaught error occurs, an error stack trace, client version, and `deviceId` may be sent to `/api/crash` to diagnose regressions.
+- When you submit a support ticket or emoji suggestion, the message you enter, optional attached image, client version, and sanitized route information are transmitted to our support queue. Windows user profile paths (`C:\Users\<user>\`) are masked before sending.
 
-### 2.5 Support Tickets
-- When you submit a feedback form or support ticket, only the text message you write and basic client version metadata are transmitted to our support queue.
+### 2.5 User-Initiated Discord Integration & Bot Data
+If you voluntarily link a Discord server or use the Discord bot:
+- **Local Secret Storage:** Your `clan_secret` and device authentication tokens are encrypted on Windows via Electron `safeStorage` (**DPAPI**) and never stored in plaintext `localStorage`. On the server, only the **SHA-256 hash** (`clan_secret_hash`) is stored in SQLite.
+- **Guild & Moderation Data:** Server IDs, channel IDs, role IDs, Discord user IDs/usernames/avatars, voice session durations (non-AFK), recruitment ticket applications, and optional ticket transcripts are processed strictly to operate clan features.
+- **Steam Linking (`/link_steam`):** Optional public Steam ID and *Rust* hours played (only when voluntarily submitted).
+- The bot does **not** record private Direct Messages (DMs) or arbitrary chat content outside configured commands, economy counters, and tickets.
+
+### 2.6 Optional Website Account & Cloud Sync
+If you optionally sign in on `industrial-hub.duckdns.org` (local login/password or Google/Discord OAuth), your email/username, OAuth provider ID, display name, avatar URL, and synced conveyor templates are stored solely to synchronize your personal library across devices. Session tokens are stored as SHA-256 hashes server-side and encrypted via DPAPI on desktop.
 
 ---
 
-## 3. Telemetry Opt-Out & User Controls
+## 3. User Controls & Opt-In Management
 
-You maintain full control over diagnostic telemetry:
-1. **Initial Setup:** During the first-run onboarding wizard (`Initial Setup`), you are presented with a direct toggle to disable anonymous diagnostic telemetry before any data is sent.
-2. **Settings Menu:** You can toggle anonymous telemetry on or off at any time under **Settings → System & Diagnostics → Anonymous Diagnostic Telemetry**.
-3. **Local Storage:** When opted out (`hub_telemetry_enabled = "false"`), all hardware diagnostic payloads and route navigation telemetry are completely blocked and never transmitted to the server.
+1. **Initial Setup Wizard:** Anonymous diagnostic telemetry starts **unchecked (Off)** and is sent only if you explicitly enable it.
+2. **Settings Menu:** You can toggle **Anonymous Diagnostic Telemetry** (`hub_telemetry_enabled`) and **Share Anonymized Conveyor Templates** (`hub_conveyor_sharing_enabled`) independently at any time under **Settings**.
+3. **Device Data & Bot Removal:** Kicking or banning the Discord bot stops all processing for your guild. You may unlink your clan server at any time via **Clan Manager → Unlink** or `/hub_unlink`.
 
 ---
 
 ## 4. Data Retention and Security
 
-- **Local Storage:** All personal configuration files, binds, custom schemes, and UI themes are stored locally on your device in your user app data directory.
-- **Transport Security:** All communications with remote servers are encrypted in transit using industry-standard TLS / WSS protocols.
-- **No Third-Party Sharing:** Diagnostic data is used exclusively for application stability and compatibility improvements and is never sold, leased, or shared with third parties.
+- **Local Storage:** Personal binds, themes, and templates are stored locally in your user application data directory. Secrets (`dev_encrypted_key`, `device_token_encrypted`, `clan_secret_encrypted`, website session) use Windows DPAPI encryption.
+- **Transport Security:** All communications with remote servers use TLS / WSS encryption.
+- **No Third-Party Selling:** Collected data is never sold, leased, or shared with advertising or brokerage entities.
 
 ---
 
-## 5. Contact and Inquiries
+## 5. Contact and Deletion Requests
 
-For questions regarding this Privacy Policy or data handling practices, open an issue in the official GitHub repository:  
+For questions regarding this Privacy Policy or to request deletion of stored guild, account, or telemetry data, open an issue in the official GitHub repository:  
 [https://github.com/kozhaki-vik/industrial-hub/issues](https://github.com/kozhaki-vik/industrial-hub/issues)

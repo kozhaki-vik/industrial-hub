@@ -1,4 +1,5 @@
 import { useMemo, useCallback } from 'react';
+import { getCachedClanSecret } from '../../../services/clanSecret';
 import { showConfirm } from '../../../components/ConfirmModal';
 import { getStandardRoles } from '../utils/clanConfigUtils';
 
@@ -190,7 +191,7 @@ export function useClanRolesActions({
     const roleColor = isCustom ? '#3b82f6' : (roleColors[r.dbKey] || '#3b82f6');
 
     addLog(`${t('log_role_create', 'Создание роли в Discord: ')}"${roleName}"...`);
-    const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
+    const clanSecret = getCachedClanSecret() || undefined;
     const reqId = `create_single_role_${roleIdentifier}_${Date.now()}`;
     ws.send(JSON.stringify({
       type: 'clan',
@@ -430,7 +431,7 @@ export function useClanRolesActions({
     channelsConfig.permissions = permissions;
     queueAutoSave({ ...config, channelsConfigJson: JSON.stringify(channelsConfig) }, true);
 
-    const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
+    const clanSecret = getCachedClanSecret() || undefined;
     ws.send(JSON.stringify({
       type: 'clan',
       action: 'proxy',

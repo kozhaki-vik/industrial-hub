@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Activity, Cpu, HardDrive, Wifi, ShieldCheck, PlayCircle, BarChart3, Clock, AlertTriangle, ArrowLeft, RefreshCw, FolderOpen, Flame, Check, Copy, Key, Eye, EyeOff, Server, Lock, Trash2, DownloadCloud, Wrench, Terminal, ChevronDown, ChevronUp, ExternalLink, Snowflake, Leaf, Square } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -42,9 +42,26 @@ export default function Developer() {
   const [devKeyInput, setDevKeyInput] = useState('');
   const [showDevKey, setShowDevKey] = useState(false);
   const [hasSavedKey, setHasSavedKey] = useState(false);
+  const [devAdminRevealed, setDevAdminRevealed] = useState(false);
+  const headerClickRef = useRef({ count: 0, lastAt: 0 });
   const [adminModeEnabled, setAdminModeEnabled] = useState(getConfigKey('devAdminModeEnabled') ?? false);
   const [keyStatusMsg, setKeyStatusMsg] = useState({ text: '', type: 'info' });
   const [seasonalStatus, setSeasonalStatus] = useState({ fireworksActive: false, fireworksRemainingSec: 0, previewMode: null });
+
+  const showDiscordAdminCard = hasSavedKey || devAdminRevealed;
+
+  const handleHeaderIconClick = () => {
+    const now = Date.now();
+    if (now - headerClickRef.current.lastAt > 3000) {
+      headerClickRef.current = { count: 1, lastAt: now };
+    } else {
+      headerClickRef.current = { count: headerClickRef.current.count + 1, lastAt: now };
+    }
+    if (headerClickRef.current.count >= 7) {
+      headerClickRef.current = { count: 0, lastAt: 0 };
+      setDevAdminRevealed(true);
+    }
+  };
 
   useEffect(() => {
     if (!window.electronAPI?.seasonal) return;
@@ -60,6 +77,17 @@ export default function Developer() {
   }, []);
 
   useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.ctrlKey && e.shiftKey && e.altKey && (e.code === 'KeyD' || String(e.key || '').toLowerCase() === 'd')) {
+        e.preventDefault();
+        setDevAdminRevealed(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
     // Purge any legacy plaintext dev keys from localStorage
     try {
       localStorage.removeItem('hub_dev_key');
@@ -68,10 +96,21 @@ export default function Developer() {
 
     if (window.electronAPI?.dev?.hasKey) {
       window.electronAPI.dev.hasKey().then(has => {
-        setHasSavedKey(Boolean(has === true || has?.hasKey));
+        const keyExists = Boolean(has === true || has?.hasKey);
+        setHasSavedKey(keyExists);
+        if (!keyExists) {
+          setAdminModeEnabled(false);
+          setConfigKey('devAdminModeEnabled', false);
+        }
       }).catch(() => {
         setHasSavedKey(false);
+        setAdminModeEnabled(false);
+        setConfigKey('devAdminModeEnabled', false);
       });
+    } else {
+      setHasSavedKey(false);
+      setAdminModeEnabled(false);
+      setConfigKey('devAdminModeEnabled', false);
     }
   }, []);
 
@@ -114,11 +153,15 @@ export default function Developer() {
     } catch {}
     setDevKeyInput('');
     setHasSavedKey(false);
+    setAdminModeEnabled(false);
+    setConfigKey('devAdminModeEnabled', false);
+    setDevAdminRevealed(false);
     setKeyStatusMsg({ text: t('dev_key_deleted', 'Ключ удален'), type: 'info' });
     setTimeout(() => setKeyStatusMsg({ text: '', type: 'info' }), 3000);
   };
 
   const handleToggleAdminMode = (enabled) => {
+    if (enabled && !hasSavedKey) return;
     setAdminModeEnabled(enabled);
     setConfigKey('devAdminModeEnabled', enabled);
   };
@@ -287,6 +330,12 @@ export default function Developer() {
         >
           <ArrowLeft className="w-6 h-6 text-slate-700 dark:text-slate-300 group-hover:text-orange-500 dark:group-hover:text-orange-400 group-hover:-translate-x-1 transition-[color,transform] duration-200" />
         </button>
+        <div
+          onClick={handleHeaderIconClick}
+          className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-500 shrink-0 select-none cursor-default"
+        >
+          <Terminal className="w-5 h-5" />
+        </div>
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">{t('developer_title')}</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">{t('developer_desc')}</p>
@@ -921,7 +970,8 @@ export default function Developer() {
         {/* Discord Bot 24h Uptime Monitor (288 5-min intervals) */}
         <BotUptimeMonitor />
 
-        {/* Discord Bot Admin & Guild Management Card */}
+        {/* Discord Bot Admin & Guild Management Card (auto-shown only when DEV_MASTER_KEY is stored, or via silent trigger) */}
+        {showDiscordAdminCard && (
         <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 col-span-1 md:col-span-2 shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-3">
@@ -947,8 +997,11 @@ export default function Developer() {
               </div>
               <button
                 type="button"
+                disabled={!hasSavedKey && !adminModeEnabled}
                 onClick={() => handleToggleAdminMode(!adminModeEnabled)}
-                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                  !hasSavedKey && !adminModeEnabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                } ${
                   adminModeEnabled ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
                 }`}
               >
@@ -1042,6 +1095,7 @@ export default function Developer() {
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

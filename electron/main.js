@@ -7,7 +7,6 @@ import os from 'os';
 import crypto from 'crypto';
 import http from 'http';
 import https from 'https';
-import dns from 'dns';
 import Store from 'electron-store';
 import { AssetManager } from './assetManager.js';
 import { logger } from './logger.js';
@@ -36,6 +35,7 @@ import {
   findVerifiedForwardingTarget,
   findLatestSafeInstalledExeSync
 } from './launcherGuard.js';
+import { resolveAndValidateHost } from './ssrfGuard.js';
 
 // Allow Web Audio API playback in non-focusable seasonal overlay without user gesture
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -47,8 +47,7 @@ protocol.registerSchemesAsPrivileged([
       standard: true,
       secure: true,
       supportFetchAPI: true,
-      corsEnabled: true,
-      bypassCSP: true
+      corsEnabled: true
     }
   }
 ]);
@@ -65,7 +64,7 @@ let assetManager = null;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const isDev = process.env.NODE_ENV === 'development';
+const isDev = !app.isPackaged && process.env.NODE_ENV === 'development';
 
 const DIST_DIR = path.resolve(__dirname, '../dist');
 const SECRET_STORE_KEYS = new Set([
@@ -87,8 +86,11 @@ const ADMIN_API_DEV_ORIGIN = 'http://127.0.0.1:8080';
 
 let inMemoryDevKey = null;
 let inMemoryDeviceToken = null;
+let inMemoryClanSecret = null;
 let pendingRestartPayload = null;
 let transcriptSessionConfigured = false;
+let defaultSessionPermissionsConfigured = false;
+let deviceIdAclHardened = false;
 
 function isUncPath(p) {
   if (typeof p !== 'string') return false;
@@ -397,6 +399,23 @@ function getDecryptedDeviceToken() {
   if (inMemoryDeviceToken) return inMemoryDeviceToken;
   try {
     const stored = store.get('device_token_encrypted');
+    if (!stored) return null;
+    if (!safeStorage || !safeStorage.isEncryptionAvailable()) {
+      return null;
+    }
+    if (typeof stored === 'object' && stored.enc === 'dpapi' && typeof stored.data === 'string') {
+      return safeStorage.decryptString(Buffer.from(stored.data, 'base64')) || null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function getDecryptedClanSecret() {
+  if (inMemoryClanSecret) return inMemoryClanSecret;
+  try {
+    const stored = store.get('clan_secret_encrypted');
     if (!stored) return null;
     if (!safeStorage || !safeStorage.isEncryptionAvailable()) {
       return null;
@@ -824,14 +843,64 @@ function getFallbackDeviceIdPath() {
 
 function readDeviceIdFromFile(filePath) {
   try {
-    if (fs.existsSync(filePath)) {
-      const content = fs.readFileSync(filePath, 'utf8').trim();
-      if (content && content.length >= 8 && /^[a-zA-Z0-9_-]+$/.test(content)) {
-        return content;
-      }
+    if (!fs.existsSync(filePath)) return null;
+    const st = fs.lstatSync(filePath);
+    if (st.isSymbolicLink() || !st.isFile() || st.size > 256) {
+      return null;
+    }
+    const content = fs.readFileSync(filePath, 'utf8').trim();
+    if (content && content.length >= 8 && /^[a-zA-Z0-9_-]+$/.test(content)) {
+      return content;
     }
   } catch {}
   return null;
+}
+
+function hardenDeviceIdAcl(targetFile) {
+  if (process.platform !== 'win32' || !targetFile || deviceIdAclHardened) return;
+  try {
+    if (!fs.existsSync(targetFile)) return;
+    const st = fs.lstatSync(targetFile);
+    if (st.isSymbolicLink() || !st.isFile()) return;
+
+    const dir = path.dirname(targetFile);
+    const dirSt = fs.lstatSync(dir);
+    if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) return;
+
+    let userGrant = null;
+    try {
+      const whoamiOut = child_process.execFileSync(
+        'whoami.exe',
+        ['/user', '/fo', 'csv', '/nh'],
+        { encoding: 'utf8', windowsHide: true, timeout: 3000 }
+      ).trim();
+      const sidMatch = whoamiOut.match(/S-1-5-[0-9-]+/);
+      if (sidMatch && sidMatch[0]) {
+        userGrant = `*${sidMatch[0]}`;
+      }
+    } catch {}
+    if (!userGrant) {
+      try {
+        const uname = os.userInfo()?.username;
+        if (uname && /^[a-zA-Z0-9._ -]+$/.test(uname)) {
+          userGrant = uname;
+        }
+      } catch {}
+    }
+
+    const dirArgs = [dir, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'];
+    const fileArgs = [targetFile, '/inheritance:r', '/grant:r', '*S-1-5-18:F', '*S-1-5-32-544:F'];
+    if (userGrant) {
+      dirArgs.push(`${userGrant}:(OI)(CI)F`);
+      fileArgs.push(`${userGrant}:F`);
+    }
+
+    child_process.execFileSync('icacls.exe', dirArgs, { windowsHide: true, stdio: 'ignore', timeout: 4000 });
+    child_process.execFileSync('icacls.exe', fileArgs, { windowsHide: true, stdio: 'ignore', timeout: 4000 });
+    deviceIdAclHardened = true;
+  } catch {
+    // Non-admin accounts may not own ProgramData\IndustrialHub; never block startup
+  }
 }
 
 function saveDeviceIdToFile(filePath, id) {
@@ -840,7 +909,14 @@ function saveDeviceIdToFile(filePath, id) {
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
+    if (fs.existsSync(filePath)) {
+      const st = fs.lstatSync(filePath);
+      if (st.isSymbolicLink()) return false;
+    }
     fs.writeFileSync(filePath, id, 'utf8');
+    if (process.platform === 'win32' && filePath.toLowerCase().includes('\\programdata\\')) {
+      hardenDeviceIdAcl(filePath);
+    }
     return true;
   } catch {
     return false;
@@ -856,6 +932,7 @@ function getInstallationId() {
   // 1. Check primary file (C:\ProgramData\IndustrialHub\device-id)
   const fromPrimary = readDeviceIdFromFile(primaryPath);
   if (fromPrimary) {
+    hardenDeviceIdAcl(primaryPath);
     cachedInstallationId = fromPrimary;
     return cachedInstallationId;
   }
@@ -1303,6 +1380,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
+      webviewTag: false,
     },
   });
   mainWindow.setMenu(null); // Completely removes the top menu
@@ -1837,6 +1916,24 @@ instanceLockPromise.then(() => {
   assetManager = new AssetManager(itemsDir);
   protocol.handle('hub-asset', (req) => assetManager.handleProtocolRequest(req));
 
+  if (!defaultSessionPermissionsConfigured) {
+    defaultSessionPermissionsConfigured = true;
+    const isClipboardPermission = (p) => p === 'clipboard-sanitized-write' || p === 'clipboard-write';
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+      const requestingUrl = details?.requestingUrl || webContents?.getURL?.() || '';
+      const allowed = isClipboardPermission(permission) && isAllowedAppUrl(requestingUrl);
+      callback(allowed);
+    });
+    session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
+      if (!isClipboardPermission(permission)) return false;
+      const wcUrl = webContents?.getURL?.() || '';
+      return isAllowedAppUrl(wcUrl) || isAllowedAppUrl(requestingOrigin || '');
+    });
+    if (typeof session.defaultSession.setDevicePermissionHandler === 'function') {
+      session.defaultSession.setDevicePermissionHandler(() => false);
+    }
+  }
+
   ipcMain.handle('assets:sync', async (event) => {
     assertTrustedSender(event);
     return await assetManager.syncAssets();
@@ -1998,6 +2095,7 @@ instanceLockPromise.then(() => {
     accountManager?.clearStoredSession();
     inMemoryDevKey = null;
     inMemoryDeviceToken = null;
+    inMemoryClanSecret = null;
     const res = store.clear();
     updateMainTrayMenu();
     return res;
@@ -2043,11 +2141,20 @@ instanceLockPromise.then(() => {
     return true;
   });
 
-  handleSecureIpc('dev:signChallenge', (_event, { nonce, timestamp, hwid }) => {
+  handleSecureIpc('dev:signChallenge', (_event, payload) => {
     try {
       const rawKey = getDecryptedDevKey();
       if (!rawKey) return { success: false, error: 'No key stored' };
-      const messageToSign = `${nonce}:${timestamp}:${hwid}`;
+      const nonce = typeof payload?.nonce === 'string' ? payload.nonce.trim() : '';
+      if (!/^[a-fA-F0-9]{32,128}$/.test(nonce)) {
+        return { success: false, error: 'Invalid challenge nonce' };
+      }
+      const ts = Number(payload?.timestamp);
+      if (!Number.isSafeInteger(ts) || Math.abs(Date.now() - ts) > 5 * 60 * 1000) {
+        return { success: false, error: 'Expired or invalid challenge timestamp' };
+      }
+      const deviceId = getInstallationId();
+      const messageToSign = `${nonce}:${ts}:${deviceId}`;
       const signature = crypto.createHmac('sha256', rawKey).update(messageToSign).digest('hex');
       return { success: true, signature };
     } catch (e) {
@@ -2088,10 +2195,11 @@ instanceLockPromise.then(() => {
         targetUrl.searchParams.delete('clanSecret');
         targetUrl.searchParams.delete('devMasterKey');
         targetUrl.searchParams.delete('hwid');
+        targetUrl.searchParams.delete('deviceId');
       }
 
       const devKey = getDecryptedDevKey();
-      const requireDevKey = req.requireDevKey !== false;
+      const requireDevKey = req.requireDevKey === true;
       if (requireDevKey && !devKey) {
         return { ok: false, status: 401, error: 'Ключ разработчика (X-Dev-Master-Key) не найден.' };
       }
@@ -2100,21 +2208,34 @@ instanceLockPromise.then(() => {
         Accept: 'application/json',
         'X-Client-Type': 'desktop'
       };
-      if (devKey) {
+      if (requireDevKey && devKey) {
         headers['X-Dev-Master-Key'] = devKey;
       }
 
-      const ALLOWED_EXTRA_HEADERS = ['content-type', 'x-guild-id', 'x-slot', 'x-clan-secret'];
+      const HEADER_CANONICAL_MAP = {
+        'content-type': 'Content-Type',
+        'x-guild-id': 'X-Guild-Id',
+        'x-slot': 'X-Slot',
+        'x-clan-secret': 'X-Clan-Secret'
+      };
       if (req.headers && typeof req.headers === 'object') {
         for (const [k, v] of Object.entries(req.headers)) {
-          const lower = String(k).toLowerCase();
-          if (ALLOWED_EXTRA_HEADERS.includes(lower) && typeof v === 'string') {
-            headers[k] = v;
+          const canonical = HEADER_CANONICAL_MAP[String(k).toLowerCase()];
+          if (canonical && typeof v === 'string' && v.trim()) {
+            headers[canonical] = v;
           }
         }
       }
       if (targetUrl.pathname === '/api/upload/banner') {
-        headers['X-HWID'] = getInstallationId();
+        const deviceId = getInstallationId();
+        headers['X-Device-Id'] = deviceId;
+        headers['X-HWID'] = deviceId;
+        if (!headers['X-Clan-Secret']) {
+          const storedClanSecret = getDecryptedClanSecret();
+          if (storedClanSecret) {
+            headers['X-Clan-Secret'] = storedClanSecret;
+          }
+        }
       }
 
       let bodyPayload = undefined;
@@ -2141,6 +2262,7 @@ instanceLockPromise.then(() => {
           method,
           headers,
           body: bodyPayload,
+          redirect: 'error',
           signal: controller.signal
         });
         const text = await resp.text().catch(() => '');
@@ -2258,31 +2380,41 @@ instanceLockPromise.then(() => {
           if (url.protocol !== 'http:' && url.protocol !== 'https:') {
             return resolve({ status: 'error', time: 0, msg: 'Invalid protocol' });
           }
-          
-          const hostname = url.hostname;
-          try {
-            const { address } = await dns.promises.lookup(hostname);
-            const parts = address.split('.').map(Number);
-            const isPrivate = (parts[0] === 127 || parts[0] === 10 ||
-                    (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
-                    (parts[0] === 192 && parts[1] === 168) ||
-                    address === '::1' || address === '0.0.0.0');
-            if (isPrivate) {
-              return resolve({ status: 'error', time: 0, msg: 'Private address blocked' });
-            }
-          } catch {
-            return resolve({ status: 'error', time: 0, msg: 'DNS lookup failed' });
+          if (url.username || url.password) {
+            return resolve({ status: 'error', time: 0, msg: 'Credentials in URL blocked' });
           }
-          
+
+          let pinned;
+          try {
+            pinned = await resolveAndValidateHost(url.hostname);
+          } catch (dnsErr) {
+            return resolve({ status: 'error', time: 0, msg: dnsErr?.message || 'Private address blocked' });
+          }
+
           const protocol = url.protocol === 'https:' ? https : http;
-          
-          const req = protocol.get(currentUrlStr, {
+          const pinnedLookup = (_host, opts, cb) => {
+            if (typeof opts === 'function') {
+              return opts(null, pinned.address, pinned.family);
+            }
+            if (opts && opts.all) {
+              return cb(null, [{ address: pinned.address, family: pinned.family }]);
+            }
+            return cb(null, pinned.address, pinned.family);
+          };
+
+          const reqOpts = {
             timeout: 4000,
+            lookup: pinnedLookup,
             headers: {
               'User-Agent': 'Industrial-Hub/2.0 (Windows NT 10.0; Win64; x64)',
               'Accept': 'application/vnd.github.v3+json, application/json, text/plain, */*'
             }
-          }, (res) => {
+          };
+          if (url.protocol === 'https:') {
+            reqOpts.servername = url.hostname.replace(/^\[|\]$/g, '');
+          }
+
+          const req = protocol.get(currentUrlStr, reqOpts, (res) => {
             res.resume();
 
             // Follow HTTP redirects (301, 302, 307, 308)
@@ -3195,6 +3327,41 @@ instanceLockPromise.then(() => {
     }
   });
 
+  handleSecureIpc('network:get-clan-secret', () => {
+    return getDecryptedClanSecret() || '';
+  });
+
+  handleSecureIpc('network:save-clan-secret', (_event, rawSecret) => {
+    try {
+      if (!rawSecret || typeof rawSecret !== 'string') {
+        return { success: false, error: 'Invalid clanSecret' };
+      }
+      const trimmed = rawSecret.trim();
+      if (!trimmed || trimmed.length > 256) {
+        return { success: false, error: 'Invalid clanSecret length' };
+      }
+      if (safeStorage && safeStorage.isEncryptionAvailable()) {
+        const encrypted = safeStorage.encryptString(trimmed).toString('base64');
+        store.set('clan_secret_encrypted', { v: 1, enc: 'dpapi', data: encrypted });
+        inMemoryClanSecret = null;
+        return { success: true, method: 'dpapi' };
+      }
+      inMemoryClanSecret = trimmed;
+      store.delete('clan_secret_encrypted');
+      logger.warn('[Security] safeStorage unavailable; keeping clan_secret in memory only');
+      return { success: true, method: 'memory' };
+    } catch (e) {
+      logger.error('Failed to save clan_secret:', e?.message || e);
+      return { success: false, error: e?.message || 'Failed to save clan_secret' };
+    }
+  });
+
+  handleSecureIpc('network:clear-clan-secret', () => {
+    inMemoryClanSecret = null;
+    store.delete('clan_secret_encrypted');
+    return { success: true };
+  });
+
   handleSecureIpc('app:relaunch', () => {
     isQuitting = true;
     const options = {};
@@ -3269,7 +3436,13 @@ instanceLockPromise.then(() => {
 
       if (!transcriptSessionConfigured) {
         transcriptSessionConfigured = true;
-        viewerWin.webContents.session.webRequest.onHeadersReceived((details, callback) => {
+        const transcriptSession = viewerWin.webContents.session;
+        transcriptSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+        transcriptSession.setPermissionCheckHandler(() => false);
+        if (typeof transcriptSession.setDevicePermissionHandler === 'function') {
+          transcriptSession.setDevicePermissionHandler(() => false);
+        }
+        transcriptSession.webRequest.onHeadersReceived((details, callback) => {
           callback({
             responseHeaders: {
               ...details.responseHeaders,
@@ -4057,11 +4230,18 @@ instanceLockPromise.then(() => {
     return { success: true };
   });
 
-  handleSecureIpc('rustStats:authLogin', async (_event, rawProvider) => {
+  handleSecureIpc('rustStats:authLogin', async (_event, rawProvider, rawOptions = {}) => {
     const provider = String(rawProvider || '').trim().toLowerCase();
     if (provider !== 'rustoria' && provider !== 'rusticated') {
       return { success: false, error: 'Неподдерживаемый провайдер авторизации.' };
     }
+
+    const guildId = String(rawOptions?.guildId || '').trim();
+    if (!/^\d{16,22}$/.test(guildId)) {
+      return { success: false, error: 'Не выбран Discord-сервер для сохранения сессии.' };
+    }
+    const useDevKey = rawOptions?.useDevKey === true;
+    const useLocalApi = isDev && rawOptions?.useLocal === true;
 
     if (activeRustStatsAuthWin && !activeRustStatsAuthWin.isDestroyed()) {
       activeRustStatsAuthWin.focus();
@@ -4071,24 +4251,99 @@ instanceLockPromise.then(() => {
     const startUrl = provider === 'rustoria'
       ? 'https://rustoria.co/leaderboards'
       : 'https://rusticated.com/leaderboards';
-    const allowHosts = provider === 'rustoria'
-      ? ['rustoria.co', 'steamcommunity.com', 'steampowered.com']
-      : ['rusticated.com', 'steamcommunity.com', 'steampowered.com'];
+    const allowExactHosts = provider === 'rustoria'
+      ? new Set(['rustoria.co', 'www.rustoria.co', 'api.rustoria.co', 'steamcommunity.com', 'steampowered.com', 'store.steampowered.com', 'login.steampowered.com'])
+      : new Set(['rusticated.com', 'www.rusticated.com', 'steamcommunity.com', 'steampowered.com', 'store.steampowered.com', 'login.steampowered.com']);
+    const targetCookieHosts = provider === 'rustoria'
+      ? new Set(['rustoria.co', 'www.rustoria.co', 'api.rustoria.co'])
+      : new Set(['rusticated.com', 'www.rusticated.com']);
+    const RUSTICATED_ALLOWED_COOKIES = new Set([
+      '__Secure-next-auth.session-token',
+      'next-auth.session-token',
+      '__Secure-authjs.session-token',
+      'authjs.session-token',
+      'connect.sid',
+      'session',
+      'rusticated_session',
+      'access_token',
+      'auth_token'
+    ]);
+    const RUSTICATED_CHUNK_RE = /^(?:__Secure-)?(?:next-auth|authjs)\.session-token\.\d+$/;
     const targetDomain = provider === 'rustoria' ? 'rustoria.co' : 'rusticated.com';
 
     const isAllowedUrl = (candidate) => {
       try {
         const parsed = new URL(candidate);
-        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-        const h = parsed.hostname.toLowerCase();
-        return allowHosts.some((d) => h === d || h.endsWith(`.${d}`));
+        if (parsed.protocol !== 'https:') return false;
+        return allowExactHosts.has(parsed.hostname.toLowerCase());
       } catch {
         return false;
       }
     };
 
+    const uploadCapturedCookieToServer = async (cookieStr) => {
+      const targetBase = useLocalApi ? ADMIN_API_DEV_ORIGIN : ADMIN_API_PROD_ORIGIN;
+      const endpoint = `${targetBase}/api/bot/rust-stats-session`;
+      const deviceId = getInstallationId();
+      const headers = {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Client-Type': 'desktop',
+        'X-Guild-Id': guildId,
+        'X-Device-Id': deviceId,
+        'X-HWID': deviceId
+      };
+
+      const devKey = useDevKey && store.get('devAdminModeEnabled') === true ? getDecryptedDevKey() : null;
+      if (devKey) {
+        headers['X-Dev-Master-Key'] = devKey;
+      } else {
+        const clanSecret = getDecryptedClanSecret();
+        if (clanSecret) {
+          headers['X-Clan-Secret'] = clanSecret;
+        }
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      try {
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ guildId, provider, cookie: cookieStr }),
+          redirect: 'error',
+          signal: controller.signal
+        });
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok || !data?.success) {
+          return {
+            success: false,
+            error: data?.error || `Не удалось сохранить сессию (HTTP ${resp.status}).`
+          };
+        }
+        return {
+          success: true,
+          provider: data.provider || provider,
+          sessionAuth: data.sessionAuth || null,
+          providers: Array.isArray(data.providers) ? data.providers : []
+        };
+      } catch (err) {
+        return {
+          success: false,
+          error: err?.name === 'AbortError' ? 'Таймаут сохранения сессии на сервере.' : 'Ошибка сети при сохранении сессии.'
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
     const partitionName = `rust-stats-auth-${provider}-${Date.now()}`;
     const authSession = session.fromPartition(partitionName);
+    authSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+    authSession.setPermissionCheckHandler(() => false);
+    if (typeof authSession.setDevicePermissionHandler === 'function') {
+      authSession.setDevicePermissionHandler(() => false);
+    }
 
     const win = new BrowserWindow({
       width: 980,
@@ -4113,9 +4368,9 @@ instanceLockPromise.then(() => {
 
     return await new Promise((resolve) => {
       let settled = false;
+      let capturingUpload = false;
       let visitedSteam = false;
       let timeoutTimer = null;
-      const cfDropRe = /^(cf_|__cf|_ga|_gid|_gat|_fbp|cookieconsent|intercom)/i;
 
       const finish = async (result) => {
         if (settled) return;
@@ -4143,39 +4398,53 @@ instanceLockPromise.then(() => {
 
       activeRustStatsAuthCleanup = finish;
 
-      const isDomainMatch = (cookieDomain, baseDomain) => {
+      const isExactCookieHost = (cookieDomain) => {
         const d = String(cookieDomain || '').toLowerCase().replace(/^\./, '');
-        return d === baseDomain || d.endsWith(`.${baseDomain}`);
+        return targetCookieHosts.has(d);
       };
 
       const tryCaptureCookies = async () => {
-        if (settled || win.isDestroyed()) return;
+        if (settled || capturingUpload || win.isDestroyed()) return;
         try {
           if (provider === 'rustoria') {
             const cookies = await authSession.cookies.get({ name: 'access_token' });
-            const hit = cookies.find((c) => c && isDomainMatch(c.domain, 'rustoria.co') && typeof c.value === 'string' && c.value.length >= 20);
+            const hit = cookies.find((c) => c && c.secure === true && isExactCookieHost(c.domain) && typeof c.value === 'string' && c.value.length >= 20);
             if (hit) {
-              await finish({ success: true, provider, cookie: `access_token=${hit.value}` });
+              capturingUpload = true;
+              const uploadRes = await uploadCapturedCookieToServer(`access_token=${hit.value}`);
+              await finish(uploadRes);
             }
           } else {
             const currentUrl = win.webContents.getURL() || '';
             let host = '';
             try { host = new URL(currentUrl).hostname.toLowerCase(); } catch {}
-            if (!visitedSteam || (host !== 'rusticated.com' && !host.endsWith('.rusticated.com'))) return;
+            if (!visitedSteam || !targetCookieHosts.has(host)) return;
             const cookies = await authSession.cookies.get({});
-            const validPairs = cookies.filter((c) => c && isDomainMatch(c.domain, 'rusticated.com') && c.name && typeof c.value === 'string' && c.value.length >= 16 && !cfDropRe.test(c.name));
+            const validPairs = cookies.filter((c) =>
+              c &&
+              c.secure === true &&
+              isExactCookieHost(c.domain) &&
+              c.name &&
+              (RUSTICATED_ALLOWED_COOKIES.has(c.name) || RUSTICATED_CHUNK_RE.test(c.name)) &&
+              typeof c.value === 'string' &&
+              c.value.length >= 16
+            );
             if (validPairs.length > 0) {
+              capturingUpload = true;
               const serialized = validPairs.map((c) => `${c.name}=${c.value}`).join('; ');
-              await finish({ success: true, provider, cookie: serialized });
+              const uploadRes = await uploadCapturedCookieToServer(serialized);
+              await finish(uploadRes);
             }
           }
-        } catch {}
+        } catch {
+          capturingUpload = false;
+        }
       };
 
       const onCookieChanged = (_evt, cookie, _cause, removed) => {
-        if (removed || settled) return;
-        const dom = String(cookie?.domain || '').toLowerCase();
-        if (dom.includes(targetDomain)) {
+        if (removed || settled || capturingUpload) return;
+        const dom = String(cookie?.domain || '').toLowerCase().replace(/^\./, '');
+        if (targetCookieHosts.has(dom) || dom === targetDomain) {
           tryCaptureCookies();
         }
       };
@@ -4186,7 +4455,9 @@ instanceLockPromise.then(() => {
         if (isAllowedUrl(url)) {
           try {
             const h = new URL(url).hostname.toLowerCase();
-            if (h.includes('steamcommunity.com') || h.includes('steampowered.com')) visitedSteam = true;
+            if (h === 'steamcommunity.com' || h === 'steampowered.com' || h === 'store.steampowered.com' || h === 'login.steampowered.com') {
+              visitedSteam = true;
+            }
           } catch {}
           win.loadURL(url).catch(() => {});
         }
@@ -4200,14 +4471,31 @@ instanceLockPromise.then(() => {
         }
         try {
           const h = new URL(navUrl).hostname.toLowerCase();
-          if (h.includes('steamcommunity.com') || h.includes('steampowered.com')) visitedSteam = true;
+          if (h === 'steamcommunity.com' || h === 'steampowered.com' || h === 'store.steampowered.com' || h === 'login.steampowered.com') {
+            visitedSteam = true;
+          }
+        } catch {}
+      });
+
+      win.webContents.on('will-redirect', (navEvt, navUrl) => {
+        if (!isAllowedUrl(navUrl)) {
+          navEvt.preventDefault();
+          return;
+        }
+        try {
+          const h = new URL(navUrl).hostname.toLowerCase();
+          if (h === 'steamcommunity.com' || h === 'steampowered.com' || h === 'store.steampowered.com' || h === 'login.steampowered.com') {
+            visitedSteam = true;
+          }
         } catch {}
       });
 
       win.webContents.on('did-navigate', (_evt, navUrl) => {
         try {
           const h = new URL(navUrl).hostname.toLowerCase();
-          if (h.includes('steamcommunity.com') || h.includes('steampowered.com')) visitedSteam = true;
+          if (h === 'steamcommunity.com' || h === 'steampowered.com' || h === 'store.steampowered.com' || h === 'login.steampowered.com') {
+            visitedSteam = true;
+          }
         } catch {}
         setTimeout(() => tryCaptureCookies(), 400);
       });

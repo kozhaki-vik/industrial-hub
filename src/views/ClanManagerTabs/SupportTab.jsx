@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useNetwork } from '../../contexts/NetworkContext';
 import { getAppVersionInfo } from '../../services/diagnostics';
+import { getSafeCurrentRoute } from '../../utils/safeLog';
 
 export default function SupportTab() {
   const { t } = useTranslation();
@@ -166,7 +167,7 @@ export default function SupportTab() {
           }
         } catch {}
       }
-      const logs = `Category: ${selectedCategory} | App version: ${resolvedVersion || 'unknown'} | URL: ${window.location.href}`;
+      const logs = `Category: ${selectedCategory} | App version: ${resolvedVersion || 'unknown'} | Route: ${getSafeCurrentRoute()}`;
 
       if (typeof createTicket !== 'function') {
         throw new Error(t('clan_support_err_service_unavailable', 'Служба отправки тикетов временно недоступна'));

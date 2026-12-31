@@ -103,10 +103,11 @@ export const factoryReset = () => {
   localStorage.clear();
 
   // Set default preferences matching clean install requirements:
-  // autostart: true, start minimized: true, show update notes: false, telemetry: true
+  // autostart: true, start minimized: true, show update notes: false, telemetry & conveyor sharing: Opt-In (false)
   localStorage.setItem('industrial-hub-show-release-notes', 'false');
   localStorage.setItem('industrial-hub-start-minimized', 'true');
-  localStorage.setItem('hub_telemetry_enabled', 'true');
+  localStorage.setItem('hub_telemetry_enabled', 'false');
+  localStorage.setItem('hub_conveyor_sharing_enabled', 'false');
 
   currentConfig = {
     theme: 'dark',

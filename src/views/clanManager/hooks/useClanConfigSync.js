@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { setConfigKey } from '../../../services/store';
+import { getCachedClanSecret } from '../../../services/clanSecret';
 import { scrollToAndHighlight } from '../../../utils/formValidation';
 import { showConfirm } from '../../../components/ConfirmModal';
 
@@ -71,7 +72,7 @@ export function useClanConfigSync({
     setLoadingConfig(true);
     setError(null);
     addLog('Fetching config via proxy');
-    const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
+    const clanSecret = getCachedClanSecret() || undefined;
     ws.send(JSON.stringify({
       type: 'clan',
       action: 'proxy',
@@ -85,7 +86,7 @@ export function useClanConfigSync({
   const fetchDiscordInfo = useCallback((overrideGuildId) => {
     if (!ws || wsStatus !== 'online') return;
     const targetGid = overrideGuildId || (isDevAdminActive ? activeDevGuildIdRef.current : undefined);
-    const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
+    const clanSecret = getCachedClanSecret() || undefined;
     ws.send(JSON.stringify({
       type: 'clan',
       action: 'proxy',
@@ -123,7 +124,7 @@ export function useClanConfigSync({
     lastSaveDispatchTimeRef.current = nowTime;
     setSaveStatus('saving');
 
-    const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
+    const clanSecret = getCachedClanSecret() || undefined;
     ws.send(JSON.stringify({
       type: 'clan',
       action: 'proxy',
@@ -215,7 +216,7 @@ export function useClanConfigSync({
           } catch (err) {
             console.error('[Auto-caught Error]', err);
           }
-          ws.send(JSON.stringify({ type: 'clan', action: 'dev_auth_init', hwid: deviceId }));
+          ws.send(JSON.stringify({ type: 'clan', action: 'dev_auth_init', deviceId }));
         })();
       } else {
         addLog('Refreshing Discord guilds list...');
@@ -257,7 +258,7 @@ export function useClanConfigSync({
     if (confirmed) {
       addLog('Sending unlink request');
       hasPromptedRef.current = false;
-      const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
+      const clanSecret = getCachedClanSecret() || undefined;
       ws.send(JSON.stringify({ type: 'clan', action: 'unlink', clan_secret: clanSecret }));
     }
   }, [t, addLog, hasPromptedRef, ws]);
@@ -403,7 +404,7 @@ export function useClanConfigSync({
       queueAutoSave(updatedConfig, true);
     }
 
-    const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
+    const clanSecret = getCachedClanSecret() || undefined;
     ws.send(JSON.stringify({
       type: 'clan',
       action: 'proxy',

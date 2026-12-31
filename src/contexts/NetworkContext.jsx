@@ -16,7 +16,7 @@ const MAX_RESTART_TIMEOUT_MS = 30 * 60 * 1000;
 export const NetworkProvider = ({ children }) => {
   const { addAdminNotification } = useNotification();
   const [status, setStatus] = useState('offline'); // connecting, online, offline, restarting
-  const [hwid, setHwid] = useState(null);
+  const [deviceId, setDeviceId] = useState(null);
   const [onlineCount, setOnlineCount] = useState(0);
   const [serverVersion, setServerVersion] = useState(null);
   const [updateProgress, setUpdateProgress] = useState(null);
@@ -78,13 +78,13 @@ export const NetworkProvider = ({ children }) => {
   }, []);
 
   const getDeviceId = async () => {
-    if (hwid) return hwid;
+    if (deviceId) return deviceId;
     if (electron) {
       try {
         const id = await (electron.ipcRenderer.invoke('network:get-device-id').catch(() => electron.ipcRenderer.invoke('network:get-hwid')));
         if (id) {
           try { localStorage.setItem('hub_device_id', id); } catch {}
-          setHwid(id);
+          setDeviceId(id);
           return id;
         }
       } catch (err) {
@@ -97,10 +97,9 @@ export const NetworkProvider = ({ children }) => {
       stored = crypto.randomUUID ? crypto.randomUUID() : 'browser_' + Date.now();
       localStorage.setItem('hub_device_id', stored);
     }
-    setHwid(stored);
+    setDeviceId(stored);
     return stored;
   };
-  const getHwid = getDeviceId;
 
   const triggerUpdateCheck = useCallback(async () => {
     if (!electron) return;
@@ -236,7 +235,7 @@ export const NetworkProvider = ({ children }) => {
     ws.onopen = async () => {
       // Don't set status to online yet, wait for auth_success
       reconnectAttempts.current = 0;
-      const currentHwid = await getHwid();
+      const currentDeviceId = await getDeviceId();
       
       let clientVersion = "unknown";
       let deviceToken;
@@ -259,7 +258,7 @@ export const NetworkProvider = ({ children }) => {
       
       const authPayload = {
         type: 'auth',
-        hwid: currentHwid,
+        deviceId: currentDeviceId,
         version: clientVersion,
         supportsDeviceToken: true
       };
@@ -270,13 +269,13 @@ export const NetworkProvider = ({ children }) => {
         ws.send(JSON.stringify(authPayload));
       }
 
-      // Send hardware telemetry only if user has not disabled it (Opt-out)
-      const telemetryOptIn = localStorage.getItem('hub_telemetry_enabled') !== 'false';
+      // Send hardware telemetry strictly on explicit Opt-In (default OFF)
+      const telemetryOptIn = localStorage.getItem('hub_telemetry_enabled') === 'true';
       if (electron && telemetryOptIn) {
         try {
           const hardware = await electron.ipcRenderer.invoke('diagnostics:getHardwareInfo');
           if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'telemetry_hardware', hardware, hwid: currentHwid }));
+            ws.send(JSON.stringify({ type: 'telemetry_hardware', hardware, deviceId: currentDeviceId }));
           }
         } catch (e) {
           console.error('Failed to get hardware info for telemetry', e);
@@ -400,8 +399,8 @@ export const NetworkProvider = ({ children }) => {
     // Heartbeat every 20 seconds
     const interval = setInterval(async () => {
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        const currentHwid = await getHwid();
-        wsRef.current.send(JSON.stringify({ type: 'heartbeat', hwid: currentHwid }));
+        const currentDeviceId = await getDeviceId();
+        wsRef.current.send(JSON.stringify({ type: 'heartbeat', deviceId: currentDeviceId }));
       }
     }, 20000);
 
@@ -445,7 +444,7 @@ export const NetworkProvider = ({ children }) => {
   }, [deferredUpdatePayload]);
 
   const sendTelemetry = useCallback((data) => {
-    if (localStorage.getItem('hub_telemetry_enabled') === 'false') {
+    if (localStorage.getItem('hub_telemetry_enabled') !== 'true') {
       return;
     }
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -466,9 +465,9 @@ export const NetworkProvider = ({ children }) => {
       );
     }
 
-    let currentHwid = null;
+    let currentDeviceId = null;
     try {
-      currentHwid = await getHwid();
+      currentDeviceId = await getDeviceId();
     } catch {}
 
     if (socket.readyState !== WebSocket.OPEN) {
@@ -504,7 +503,7 @@ export const NetworkProvider = ({ children }) => {
       };
 
       socket.addEventListener('message', ticketHandler);
-      socket.send(JSON.stringify({ type: 'ticket', hwid: currentHwid, message, logs, image_data }));
+      socket.send(JSON.stringify({ type: 'ticket', deviceId: currentDeviceId, message, logs, image_data }));
 
       // Optimization: eagerly add to local history for instant feedback
       setTicketHistory(prev => [...prev, { sender: 'user', message, image_data, created_at: new Date().toISOString() }]);
@@ -516,7 +515,7 @@ export const NetworkProvider = ({ children }) => {
         reject(new Error("Превышено время ожидания ответа сервера"));
       }, 10000);
     });
-  }, [getHwid, isInRestartWindow]);
+  }, [getDeviceId, isInRestartWindow]);
 
   const getTicketHistory = useCallback(() => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -549,7 +548,7 @@ export const NetworkProvider = ({ children }) => {
   }, [connect]);
 
   return (
-    <NetworkContext.Provider value={{ ws: wsRef.current, hwid, status, onlineCount, serverVersion, updateProgress, updateLogs, addLog, triggerUpdateCheck, triggerForceUpdate, sendTelemetry, createTicket, ticketHistory, setTicketHistory, getTicketHistory, unreadAdminCount, setUnreadAdminCount, markTicketsRead, deferredUpdatePayload, reconnect }}>
+    <NetworkContext.Provider value={{ ws: wsRef.current, deviceId, hwid: deviceId, status, onlineCount, serverVersion, updateProgress, updateLogs, addLog, triggerUpdateCheck, triggerForceUpdate, sendTelemetry, createTicket, ticketHistory, setTicketHistory, getTicketHistory, unreadAdminCount, setUnreadAdminCount, markTicketsRead, deferredUpdatePayload, reconnect }}>
       {children}
     </NetworkContext.Provider>
   );

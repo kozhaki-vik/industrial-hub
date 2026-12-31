@@ -155,14 +155,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
       return () => ipcRenderer.removeListener('account:sessionExpired', wrapped);
     }
   },
+  clanSecret: {
+    get: () => ipcRenderer.invoke('network:get-clan-secret'),
+    save: (secret) => ipcRenderer.invoke('network:save-clan-secret', secret),
+    clear: () => ipcRenderer.invoke('network:clear-clan-secret')
+  },
   rustStats: {
-    authLogin: (provider) => ipcRenderer.invoke('rustStats:authLogin', provider),
+    authLogin: (provider, options) => ipcRenderer.invoke('rustStats:authLogin', provider, options),
     cancelAuth: () => ipcRenderer.invoke('rustStats:cancelAuth')
   },
   ipcRenderer: {
     invoke: (channel, ...args) => {
         const ALLOWED_CHANNELS = [
             'network:get-hwid', 'network:get-device-id', 'network:get-device-token', 'network:save-device-token',
+            'network:get-clan-secret', 'network:save-clan-secret', 'network:clear-clan-secret',
             'network:apply-exe-update', 'network:apply-deferred-update',
             'rustPath:setValidated',
             'framePacing:getStatus', 'framePacing:apply', 'framePacing:revert',

@@ -11,7 +11,7 @@
 
 ### 🖥️ Display Contrast & Gamma Calibration
 - **System-Wide Hardware Gamma Adjustment:** Calibrate monitor gamma ramps directly through the standard Windows GDI API (`SetDeviceGammaRamp`).
-- **Global Pass-Through Shortcut:** Toggle between calibrated and standard display contrast using a global hotkey via a lightweight native C# listener (`resources/native.cs`).
+- **Global Pass-Through Shortcut:** Toggle between calibrated and standard display contrast using standard Windows `RegisterHotKey` API (no low-level keyboard hooks or keystroke capture).
 - **Fail-Safe Profile Restoration:** Automatically resets monitor gamma tables back to the operating system default when exiting, minimizing, or upon unexpected process termination.
 
 ### 👥 Discord Community & Clan Management
@@ -26,12 +26,12 @@
 
 ---
 
-## 🔒 Privacy & Security
+## 🔒 Privacy, Security & Architecture Transparency
 
-Industrial Hub is designed with privacy-first architecture:
-- **No Keystroke Logging:** Hotkey detection uses passive Windows APIs exclusively for toggling display contrast.
-- **No Foreign Process Access:** Operates as a standalone utility without reading memory, injecting DLLs, or interfering with third-party software.
-- **Transparent Telemetry:** Hardware diagnostics are completely anonymous and can be disabled during initial setup or at any time in settings. For complete details, see our [Privacy Policy](PRIVACY.md).
+- **Open-Source Client vs Private Backend:** This desktop client (`industrial-hub`) and the Rust icon CDN (`industrial-hub-assets`) are open-source under the **MIT License**. The hosted cloud API (`Industrial Hub Server`) and Discord bot (`Discord_Hub`) are **private services** to protect bot tokens, infrastructure secrets, community databases, and anti-abuse controls.
+- **No Keystroke Logging & No Foreign Process Access:** Hotkey detection uses the standard Windows `RegisterHotKey` API exclusively for toggling display contrast. The app never injects DLLs, reads game memory, or installs kernel drivers.
+- **Strictly Opt-In Telemetry:** Both anonymous hardware diagnostics and anonymized conveyor template sharing are **disabled by default (Opt-In)** and can be enabled or disabled at any time in **Settings** (or during Initial Setup). See our [Privacy Policy](PRIVACY.md) for exact details.
+- **Code Signing Status:** Free code signing via SignPath.io / SignPath Foundation is our **target policy** (application pending approval). Current builds are signed with a local self-signed Authenticode certificate (`CN=Industrial Studio, O=Kozak`, SHA-1 `F275C9D48A3325871DB04B0FDFB5701BE34802B7`, SHA-256 `56946C8DD4AA4E3711C924227D269E46EC36854FA944766D93C80862A9A35B46`). Full details in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
 ---
 
@@ -72,12 +72,12 @@ Industrial Hub is designed with privacy-first architecture:
 ## 📜 Policies & Legal
 
 * **Terms of Service:** Read our [Terms of Service](TERMS.md) governing the desktop application and the Discord bot integration (also available on [GitHub Pages](https://kozhaki-vik.github.io/industrial-hub/terms.html)).
-* **Privacy Policy:** Detailed data minimization, telemetry, and Discord data processing practices are documented in our [Privacy Policy](PRIVACY.md) (also available on [GitHub Pages](https://kozhaki-vik.github.io/industrial-hub/privacy.html)).
-* **Code Signing Policy:** Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+* **Privacy Policy:** Detailed data minimization, Opt-In telemetry, `deviceId`, and Discord data processing practices are documented in our [Privacy Policy](PRIVACY.md) (also available on [GitHub Pages](https://kozhaki-vik.github.io/industrial-hub/privacy.html)).
+* **Code Signing Policy:** See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) (SignPath.io application pending; current builds signed with local self-signed Authenticode certificate).
 * **Committers and Reviewers:** [Dmytro Kondratenko (@kozhaki-vik)](https://github.com/kozhaki-vik)
 
 ---
 
 ## 📄 License
 
-This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for complete details.
+The Desktop client (`industrial-hub`) and icon repository (`industrial-hub-assets`) are licensed under the **MIT License**. See the [LICENSE](LICENSE) file for complete details.

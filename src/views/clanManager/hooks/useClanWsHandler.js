@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { getConfigKey } from '../../../services/store';
+import { hydrateClanSecret, setClanSecret, clearClanSecret } from '../../../services/clanSecret';
 import { sanitizeClanConfig } from '../utils/clanConfigUtils';
 import { reportClanErrorToTelegram } from '../utils/clanErrorReporter';
 
@@ -61,7 +62,7 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
               const signRes = await window.electronAPI.dev.signChallenge({
                 nonce: data.nonce,
                 timestamp: data.timestamp,
-                hwid: deviceId
+                deviceId
               });
               if (signRes && signRes.success && signRes.signature) {
                 ws.send(JSON.stringify({
@@ -132,13 +133,14 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
         } else if (data.type === 'clan_status_res') {
           setStatus(data.linked ? 'linked' : 'unlinked');
           if (data.clan_secret) {
-            localStorage.setItem('hub_clan_secret', data.clan_secret);
+            setClanSecret(data.clan_secret);
           } else if (!data.linked) {
-            localStorage.removeItem('hub_clan_secret');
+            clearClanSecret();
             setError(null);
           }
           if (data.current_controller) {
-            const myHwid = networkHwidRef.current || localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+            const myDeviceId = networkHwidRef.current || localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+            const ctrlDeviceId = data.current_controller?.deviceId || data.current_controller?.hwid;
             const isMe =
               typeof data.isMe === 'boolean'
                 ? data.isMe
@@ -148,7 +150,7 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
                     ? data.is_controller
                     : typeof data.current_controller?.isMe === 'boolean'
                       ? data.current_controller.isMe
-                      : Boolean(myHwid && data.current_controller?.hwid && data.current_controller.hwid === myHwid);
+                      : Boolean(myDeviceId && ctrlDeviceId && ctrlDeviceId === myDeviceId);
             setControllerState({
               activeController: data.current_controller,
               isController: isMe,
@@ -163,13 +165,14 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
           }
         } else if (data.type === 'clan_controller_takeover_started') {
           if (takeoverCountdownRef.current) clearInterval(takeoverCountdownRef.current);
-          const myHwid = networkHwidRef.current || localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+          const myDeviceId = networkHwidRef.current || localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+          const newCtrlId = data.newController?.deviceId || data.newController?.hwid;
           const isMe =
             typeof data.isMe === 'boolean'
               ? data.isMe
               : typeof data.newController?.isMe === 'boolean'
                 ? data.newController.isMe
-                : Boolean(myHwid && data.newController?.hwid && data.newController.hwid === myHwid);
+                : Boolean(myDeviceId && newCtrlId && newCtrlId === myDeviceId);
           if (!isMe) {
             let remaining = data.countdownSec || 5;
             setControllerState(prev => ({
@@ -194,7 +197,8 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
             clearInterval(takeoverCountdownRef.current);
             takeoverCountdownRef.current = null;
           }
-          const myHwid = networkHwidRef.current || localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+          const myDeviceId = networkHwidRef.current || localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+          const activeCtrlId = data.activeController?.deviceId || data.activeController?.hwid;
           const isMe =
             typeof data.isMe === 'boolean'
               ? data.isMe
@@ -202,7 +206,7 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
                 ? data.isController
                 : typeof data.activeController?.isMe === 'boolean'
                   ? data.activeController.isMe
-                  : Boolean(myHwid && data.activeController?.hwid && data.activeController.hwid === myHwid);
+                  : Boolean(myDeviceId && activeCtrlId && activeCtrlId === myDeviceId);
           setControllerState({
             activeController: data.activeController,
             isController: isMe,
@@ -212,7 +216,8 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
           addLog(`Управление переключено: ${data.activeController?.managerName || 'Администратор'}`);
         } else if (data.type === 'clan_take_control_res') {
           if (data.success && data.activeController) {
-            const myHwid = networkHwidRef.current || localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+            const myDeviceId = networkHwidRef.current || localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+            const activeCtrlId = data.activeController?.deviceId || data.activeController?.hwid;
             const isMe =
               typeof data.isMe === 'boolean'
                 ? data.isMe
@@ -220,7 +225,7 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
                   ? data.isController
                   : typeof data.activeController?.isMe === 'boolean'
                     ? data.activeController.isMe
-                    : (data.activeController?.hwid ? data.activeController.hwid === myHwid : true);
+                    : (activeCtrlId ? activeCtrlId === myDeviceId : true);
             setControllerState(prev => ({
               ...prev,
               activeController: data.activeController,
@@ -232,7 +237,7 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
         } else if (data.type === 'clan_link_res') {
           if (data.success) {
             if (data.clan_secret) {
-              localStorage.setItem('hub_clan_secret', data.clan_secret);
+              setClanSecret(data.clan_secret);
             }
             setStatus('linked');
             setGuildId(data.guildId);
@@ -242,7 +247,7 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
             setError(data.error || 'Failed to link');
           }
         } else if (data.type === 'clan_unlink_res') {
-          localStorage.removeItem('hub_clan_secret');
+          clearClanSecret();
           setStatus('unlinked');
           setGuildId(null);
           setConfig(null);
@@ -252,7 +257,7 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
           (typeof data.error === 'string' && (data.error.includes('Unauthorized') || data.error.includes('clan_secret'))) ||
           (typeof data.data?.error === 'string' && (data.data.error.includes('Unauthorized') || data.data.error.includes('clan_secret')))
         )) {
-          localStorage.removeItem('hub_clan_secret');
+          clearClanSecret();
           setStatus('unlinked');
           setError(null);
         } else if (data.type === 'clan_proxy_res' && data.reqId === 'get_config') {
@@ -788,13 +793,25 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
           console.error('[Auto-caught Error]', err);
         }
         if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: 'clan', action: 'dev_auth_init', hwid: deviceId }));
+          ws.send(JSON.stringify({ type: 'clan', action: 'dev_auth_init', deviceId }));
         }
       })();
     } else if (ws.readyState === WebSocket.OPEN) {
       ctxRef.current.addLog('Sending initial get_status request');
-      const clanSecret = localStorage.getItem('hub_clan_secret') || undefined;
-      ws.send(JSON.stringify({ type: 'clan', action: 'get_status', clan_secret: clanSecret }));
+      let cancelled = false;
+      hydrateClanSecret().then((secret) => {
+        if (!cancelled && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'clan', action: 'get_status', clan_secret: secret || undefined }));
+        }
+      }).catch(() => {
+        if (!cancelled && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'clan', action: 'get_status' }));
+        }
+      });
+      return () => {
+        cancelled = true;
+        ws.removeEventListener('message', handleMessage);
+      };
     }
 
     return () => ws.removeEventListener('message', handleMessage);

@@ -2,14 +2,22 @@ import { computeCanonicalItemsSignature } from './conveyorSync.js';
 import { getConfigKey, setConfigKey } from '../services/store';
 
 /**
- * Fire-and-forget anonymized conveyor template submission.
+ * Opt-In anonymized conveyor template submission.
  * Sends ONLY game filter settings (name, optional categoryName/categoryId, items, source).
- * Never sends user_id, email, HWID, or any personal data.
+ * Never sends user_id, email, deviceId, or any personal data.
  */
 
 const TELEMETRY_URL = 'https://industrial-hub.duckdns.org/api/conveyors/telemetry';
 const BATCH_URL = 'https://industrial-hub.duckdns.org/api/conveyors/community/submit-batch';
 const SUBMITTED_SIGS_STORE_KEY = 'submittedCommunitySignatures';
+
+export function isConveyorSharingOptIn() {
+  try {
+    return localStorage.getItem('hub_conveyor_sharing_enabled') === 'true';
+  } catch {
+    return false;
+  }
+}
 
 function sanitizeItemsForCommunity(rawItems) {
   if (!Array.isArray(rawItems)) return [];
@@ -31,6 +39,7 @@ function sanitizeItemsForCommunity(rawItems) {
 
 export async function submitConveyorTemplateTelemetry(conveyorData, categoryName = '', categoryId = '') {
   try {
+    if (!isConveyorSharingOptIn()) return null;
     if (!conveyorData || typeof conveyorData !== 'object') return null;
     const name = String(conveyorData.title || conveyorData.titleEn || conveyorData.titleUa || '').trim();
     const items = sanitizeItemsForCommunity(conveyorData.items);
@@ -69,6 +78,7 @@ export async function submitConveyorTemplateTelemetry(conveyorData, categoryName
  */
 export async function submitPersonalConveyorsBatch(templates, categories = [], getCategoryLabel = null) {
   try {
+    if (!isConveyorSharingOptIn()) return null;
     const list = Array.isArray(templates) ? templates : [];
     if (list.length === 0) return null;
 

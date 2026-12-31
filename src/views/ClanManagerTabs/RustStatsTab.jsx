@@ -104,6 +104,9 @@ export default function RustStatsTab() {
     t,
     config,
     setConfig,
+    guildId,
+    currentActiveGuildId,
+    isDevAdminActive,
     discordInfo,
     sendProxyAction,
     openExternalUrl,
@@ -343,23 +346,15 @@ export default function RustStatsTab() {
     setAuthBusyProvider(targetProvider);
     setNoticeBanner(null);
     try {
-      const authRes = await window.electronAPI.rustStats.authLogin(targetProvider);
-      if (!authRes?.success) {
-        if (!authRes?.cancelled && authRes?.error) {
-          setNoticeBanner({ type: 'error', text: authRes.error });
-        }
-        return;
-      }
-
-      const saveRes = await sendProxyAction('save_rust_stats_session', {
-        provider: targetProvider,
-        cookie: authRes.cookie
+      const targetGuild = currentActiveGuildId && currentActiveGuildId !== 'global' ? currentActiveGuildId : guildId;
+      const saveRes = await window.electronAPI.rustStats.authLogin(targetProvider, {
+        guildId: targetGuild,
+        useDevKey: Boolean(isDevAdminActive)
       });
       if (!saveRes?.success) {
-        setNoticeBanner({
-          type: 'error',
-          text: saveRes?.error || t('rust_stats_auth_save_err', 'Не удалось сохранить сессию в боте.')
-        });
+        if (!saveRes?.cancelled && saveRes?.error) {
+          setNoticeBanner({ type: 'error', text: saveRes.error });
+        }
         return;
       }
 

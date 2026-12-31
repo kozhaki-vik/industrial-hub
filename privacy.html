@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Industrial Hub - Privacy Policy</title>
-  <meta name="description" content="Privacy Policy for Industrial Hub Desktop Application and Discord Bot.">
+  <meta name="description" content="Privacy Policy for Industrial Hub Desktop Application, Website and Discord Bot.">
   <meta property="og:title" content="Industrial Hub - Privacy Policy">
-  <meta property="og:description" content="Privacy Policy for Industrial Hub Desktop Application and Discord Bot.">
+  <meta property="og:description" content="Privacy Policy for Industrial Hub Desktop Application, Website and Discord Bot.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://kozhaki-vik.github.io/industrial-hub/privacy.html">
   <link rel="icon" type="image/png" href="icon256.png">
@@ -168,62 +168,63 @@
         <img src="icon256.png" alt="Industrial Hub Logo">
         <div class="header-title">
           <h1>Industrial Hub • Privacy Policy</h1>
-          <p>Application & Discord Bot Privacy Policy</p>
+          <p>Application, Website &amp; Discord Bot Privacy Policy</p>
         </div>
       </div>
       <div class="nav-links">
         <a href="terms.html">Terms of Service</a>
         <a href="privacy.html" class="active">Privacy Policy</a>
-        <a href="https://github.com/kozhaki-vik/industrial-hub" target="_blank">GitHub Repository</a>
+        <a href="https://github.com/kozhaki-vik/industrial-hub" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
       </div>
     </header>
 
     <main class="content">
       <div class="meta-box">
-        <p><strong>Effective Date:</strong> November 14, 2026</p>
-        <p><strong>Application:</strong> Industrial Hub (Desktop Application & Discord Bot)</p>
-        <p><strong>Maintainer:</strong> Dmytro Kondratenko (<a href="https://github.com/kozhaki-vik" target="_blank">@kozhaki-vik</a>)</p>
+        <p><strong>Effective Date:</strong> December 31, 2026</p>
+        <p><strong>Application:</strong> Industrial Hub (Desktop Application, Website &amp; Discord Bot)</p>
+        <p><strong>Maintainer:</strong> Dmytro Kondratenko (<a href="https://github.com/kozhaki-vik" target="_blank" rel="noopener noreferrer">@kozhaki-vik</a>)</p>
       </div>
 
       <h2>1. Principles of Operation</h2>
       <p>
-        Industrial Hub is an open-source Windows desktop utility and community management tool designed to operate transparently and with minimal data collection. We respect user privacy and adhere strictly to data minimization:
+        Industrial Hub is a Windows desktop utility (open-source MIT client), website, and private Discord bot/API backend designed to operate transparently and with minimal data collection:
       </p>
       <ul>
-        <li><strong>No Personal File Inspection:</strong> The application does not scan, read, or upload personal documents, browser history, or user directories.</li>
-        <li><strong>No Keystroke Logging:</strong> The application does not record or transmit keystrokes or input text. Shortcut listeners operate strictly as passive Windows hotkeys for display contrast toggling.</li>
+        <li><strong>No Personal File Inspection:</strong> The application does not scan, read, or upload personal documents, browser history, or unrelated user directories.</li>
+        <li><strong>No Keystroke Logging:</strong> The application does not record or transmit keystrokes or input text. Global shortcuts use standard Windows <code>RegisterHotKey</code> API exclusively for display contrast toggling.</li>
         <li><strong>No Process Injection:</strong> The application does not attach debuggers, read foreign process memory, or inject DLLs into third-party games.</li>
         <li><strong>No Commercial Tracking:</strong> There are no advertising SDKs or third-party marketing trackers in the codebase.</li>
       </ul>
 
-      <h2>2. Discord Bot Data Collection & Processing</h2>
+      <h2>2. Discord Bot Data Collection &amp; Processing</h2>
       <p>When the Industrial Hub Discord Bot is invited to a server, it processes only the minimum data required for clan management and community automation:</p>
       <ul>
         <li><strong>Guild Identifiers:</strong> Server IDs, channel IDs, and role IDs to route tickets, assign roles, and log moderation events.</li>
         <li><strong>User Identifiers:</strong> Discord User IDs, usernames, and avatars for displaying dynamic clan rosters and leaderboard cards.</li>
         <li><strong>Voice Activity Metrics:</strong> Voice session timestamps (join/leave) and total minutes spent in non-AFK voice channels for clan participation statistics.</li>
         <li><strong>Recruitment Tickets:</strong> Content submitted voluntarily by recruits through modal application forms, and transcript logs for clan moderators.</li>
-        <li><strong>Steam & Game Linking:</strong> Public Steam ID and hours played in <em>Rust</em> (only when voluntarily submitted via <code>/link_steam</code>).</li>
+        <li><strong>Steam &amp; Game Linking:</strong> Public Steam ID and hours played in <em>Rust</em> (only when voluntarily submitted via <code>/link_steam</code>).</li>
       </ul>
       <p>
-        The Bot does <strong>not</strong> read or record private Direct Messages (DMs) or chat messages outside of configured recruitment tickets and command interactions.
+        The Bot does <strong>not</strong> read or record private Direct Messages (DMs) or arbitrary chat messages outside of configured recruitment tickets, economy counters, and command interactions.
       </p>
 
-      <h2>3. Desktop Client Telemetry & Diagnostics</h2>
+      <h2>3. Desktop Client Telemetry &amp; Diagnostics</h2>
       <ul>
-        <li><strong>Device Identifier:</strong> A locally generated installation UUID (stored in <code>C:\ProgramData\IndustrialHub\device-id</code>) is used solely to calculate active installations and maintain WebSocket state. It contains no hardware serial numbers or personal data.</li>
-        <li><strong>Optional Diagnostics (Opt-In):</strong> With user consent, non-identifying environment data (CPU model, RAM amount, OS version) is collected for compatibility troubleshooting. This can be disabled at any time in Settings.</li>
-        <li><strong>Crash Reporting:</strong> If an uncaught application error occurs, an anonymized error stack trace may be sent to our monitoring endpoint (<code>/api/crash</code>).</li>
+        <li><strong>Installation Identifier (<code>deviceId</code>):</strong> Stored locally in <code>C:\ProgramData\IndustrialHub\device-id</code> with restricted NTFS ACL permissions (with a per-user AppData fallback). For legacy migration on existing installs, Windows <code>MachineGuid</code> is read once and converted into a one-way SHA-256 hash; otherwise a random UUID v4 is generated. Raw hardware serials are never collected.</li>
+        <li><strong>Optional Diagnostics (Strictly Opt-In, Off by Default):</strong> Only when explicitly enabled by the user (<code>hub_telemetry_enabled = "true"</code>), the client sends OS version, CPU model/cores, RAM size, GPU name (<code>Win32_VideoController</code>), computer hostname (<code>os.hostname()</code>), and anonymous route usage events for stability troubleshooting.</li>
+        <li><strong>Optional Conveyor Template Sharing (Strictly Opt-In, Off by Default):</strong> Only when explicitly enabled in Settings (<code>hub_conveyor_sharing_enabled = "true"</code>), anonymized conveyor templates (name, items/categories, Min/Max/Buffer limits — no <code>deviceId</code>, email, or personal paths) are shared to improve the public preset catalog.</li>
+        <li><strong>Crash Reporting &amp; Support Tickets:</strong> If an uncaught error occurs, an error stack trace, client version, and <code>deviceId</code> may be sent to <code>/api/crash</code>. Support ticket context masks Windows user profile paths (<code>C:\Users\&lt;user&gt;\</code>).</li>
       </ul>
 
       <h2>4. Data Storage and Security</h2>
       <ul>
         <li><strong>Transport Security:</strong> All client-server-bot communications use encrypted TLS / WSS connections.</li>
-        <li><strong>Access Control:</strong> Guild management actions require cryptographic token verification (<code>clan_secret</code>) and Discord administrator permissions.</li>
-        <li><strong>No Third-Party Sharing:</strong> Collected data is never sold, leased, or shared with commercial entities.</li>
+        <li><strong>Local Encryption &amp; Hashing:</strong> Desktop secrets (<code>clan_secret</code>, device token, developer key, account session) are encrypted via Windows DPAPI (<code>safeStorage</code>). Server-side <code>clan_secret</code> values and session tokens are stored strictly as SHA-256 hashes.</li>
+        <li><strong>No Third-Party Sharing:</strong> Collected data is never sold, leased, or shared with commercial advertising entities.</li>
       </ul>
 
-      <h2>5. User Rights & Data Deletion</h2>
+      <h2>5. User Rights &amp; Data Deletion</h2>
       <p>
         Under Discord's Developer Policy and international privacy standards, users and server administrators have full rights to their data:
       </p>
@@ -236,12 +237,12 @@
       <p>
         For inquiries regarding this Privacy Policy, open an issue in the official GitHub repository:
         <br>
-        <a href="https://github.com/kozhaki-vik/industrial-hub/issues" target="_blank">https://github.com/kozhaki-vik/industrial-hub/issues</a>
+        <a href="https://github.com/kozhaki-vik/industrial-hub/issues" target="_blank" rel="noopener noreferrer">https://github.com/kozhaki-vik/industrial-hub/issues</a>
       </p>
     </main>
 
     <footer>
-      <p>&copy; 2026 Industrial Hub • Maintained by Dmytro Kondratenko (@kozhaki-vik) • Licensed under MIT</p>
+      <p>&copy; 2026 Industrial Hub • Maintained by Dmytro Kondratenko (@kozhaki-vik) • Open-source client licensed under MIT</p>
     </footer>
   </div>
 </body>

@@ -26,7 +26,7 @@ export default function InitialSetupModal({ isOpen, onComplete }) {
   });
 
   const [telemetryEnabled, setTelemetryEnabled] = useState(() => {
-    return localStorage.getItem('hub_telemetry_enabled') !== 'false';
+    return localStorage.getItem('hub_telemetry_enabled') === 'true';
   });
 
   useEffect(() => {

@@ -15,7 +15,7 @@ export const reportClanErrorToTelegram = async (errorTitle, errorDetails) => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          hwid: localStorage.getItem('hub_hwid') || 'UnknownClient',
+          deviceId: localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || 'UnknownClient',
           version,
           errorStack: fullErrorText
         })

@@ -631,6 +631,8 @@ export class SeasonalOverlayManager {
           preload: path.join(__dirname, 'seasonalOverlayPreload.js'),
           nodeIntegration: false,
           contextIsolation: true,
+          sandbox: true,
+          webviewTag: false,
           backgroundThrottling: false
         }
       };

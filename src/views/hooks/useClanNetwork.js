@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { getCachedClanSecret } from '../../services/clanSecret';
 
 export function useClanNetwork(rawWs, isDevAdminActive, activeDevGuildIdRef, guildIdRef) {
   // Transparent WebSocket wrapper that ensures all proxy calls carry the active Discord guild ID
@@ -17,7 +18,7 @@ export function useClanNetwork(rawWs, isDevAdminActive, activeDevGuildIdRef, gui
             try {
               const parsed = typeof dataStr === 'string' ? JSON.parse(dataStr) : dataStr;
               if (parsed && typeof parsed === 'object' && parsed.type === 'clan') {
-                const storedSecret = localStorage.getItem('hub_clan_secret');
+                const storedSecret = getCachedClanSecret();
                 if (storedSecret && !parsed.clan_secret) {
                   parsed.clan_secret = storedSecret;
                 }

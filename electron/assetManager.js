@@ -178,7 +178,13 @@ export class AssetManager {
       const isCategory =
         parsed.hostname.toLowerCase() === 'categories' ||
         parsed.pathname.toLowerCase().startsWith('/categories/');
-      const fileName = path.basename(decodeURIComponent(parsed.pathname));
+      let decodedPath;
+      try {
+        decodedPath = decodeURIComponent(parsed.pathname);
+      } catch {
+        return new Response('Bad request', { status: 400 });
+      }
+      const fileName = path.basename(decodedPath);
       if (!/^[a-zA-Z0-9_. -]+\.(png|jpg|webp)$/i.test(fileName)) {
         return new Response('Not found', { status: 404 });
       }
@@ -186,7 +192,24 @@ export class AssetManager {
       const baseUrl = isCategory ? CATEGORIES_BASE_URL : ASSETS_BASE_URL;
       const localPath = path.join(targetDir, fileName);
       if (fs.existsSync(localPath)) {
-        return net.fetch(pathToFileURL(localPath).toString());
+        try {
+          const st = fs.lstatSync(localPath);
+          if (st.isSymbolicLink() || !st.isFile()) {
+            return new Response('Forbidden', { status: 403 });
+          }
+          const realBase = fs.realpathSync(targetDir);
+          const realTarget = fs.realpathSync(localPath);
+          const rel = path.relative(
+            process.platform === 'win32' ? realBase.toLowerCase() : realBase,
+            process.platform === 'win32' ? realTarget.toLowerCase() : realTarget
+          );
+          if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+            return new Response('Forbidden', { status: 403 });
+          }
+          return net.fetch(pathToFileURL(realTarget).toString());
+        } catch {
+          return new Response('Forbidden', { status: 403 });
+        }
       }
 
       // Fallback: If not yet cached locally, fetch on demand from remote repository
@@ -196,6 +219,10 @@ export class AssetManager {
         remoteRes.clone().arrayBuffer().then(buf => {
           try {
             this.ensureDir(targetDir);
+            if (fs.existsSync(localPath)) {
+              const existingStat = fs.lstatSync(localPath);
+              if (existingStat.isSymbolicLink()) return;
+            }
             const tempPath = `${localPath}.tmp.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
             fs.writeFileSync(tempPath, Buffer.from(buf));
             fs.renameSync(tempPath, localPath);

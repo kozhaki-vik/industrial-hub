@@ -4,11 +4,14 @@
  * Strictly enforces 2 MB max file size and 1-image-per-slot constraint.
  */
 
+import { hydrateClanSecret } from './clanSecret';
+import { getConfigKey } from './store';
+
 const UPLOAD_API_BASE = 'https://industrial-hub.duckdns.org';
 
 async function getAuthCredentials() {
-  const clanSecret = localStorage.getItem('hub_clan_secret') || '';
-  let hwid = localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
+  const clanSecret = await hydrateClanSecret();
+  let deviceId = localStorage.getItem('hub_device_id') || localStorage.getItem('hub_hwid') || '';
 
   if (window?.electronAPI?.ipcRenderer) {
     try {
@@ -16,12 +19,20 @@ async function getAuthCredentials() {
         .invoke('network:get-device-id')
         .catch(() => window.electronAPI.ipcRenderer.invoke('network:get-hwid'));
       if (liveId) {
-        hwid = liveId;
+        deviceId = liveId;
       }
     } catch {}
   }
 
-  return { clanSecret, hwid };
+  let shouldRequireDevKey = false;
+  if (getConfigKey('devAdminModeEnabled') === true && window?.electronAPI?.dev?.hasKey) {
+    try {
+      const has = await window.electronAPI.dev.hasKey();
+      shouldRequireDevKey = Boolean(has === true || has?.hasKey);
+    } catch {}
+  }
+
+  return { clanSecret, deviceId, shouldRequireDevKey };
 }
 
 function blobToBase64(blob) {
@@ -65,7 +76,7 @@ export async function uploadBanner(file, slot = 'ads', guildId) {
 
   const normalizedGuildId = String(guildId).trim();
   const normalizedSlot = String(slot).trim().toLowerCase();
-  const { clanSecret, hwid } = await getAuthCredentials();
+  const { clanSecret, deviceId, shouldRequireDevKey } = await getAuthCredentials();
 
   const query = new URLSearchParams({
     guildId: normalizedGuildId,
@@ -79,7 +90,7 @@ export async function uploadBanner(file, slot = 'ads', guildId) {
       const res = await window.electronAPI.dev.adminFetch({
         method: 'POST',
         path: `/api/upload/banner?${query.toString()}`,
-        requireDevKey: false,
+        requireDevKey: shouldRequireDevKey,
         headers: {
           'Content-Type': file.type || 'application/octet-stream',
           'X-Guild-Id': normalizedGuildId,
@@ -124,7 +135,7 @@ export async function uploadBanner(file, slot = 'ads', guildId) {
         'X-Guild-Id': normalizedGuildId,
         'X-Slot': normalizedSlot,
         'X-Clan-Secret': clanSecret,
-        'X-HWID': hwid
+        'X-Device-Id': deviceId
       },
       body: file
     });
@@ -167,7 +178,7 @@ export async function deleteBanner(slot = 'ads', guildId) {
 
   const normalizedGuildId = String(guildId).trim();
   const normalizedSlot = String(slot).trim().toLowerCase();
-  const { clanSecret, hwid } = await getAuthCredentials();
+  const { clanSecret, deviceId, shouldRequireDevKey } = await getAuthCredentials();
 
   const query = new URLSearchParams({
     guildId: normalizedGuildId,
@@ -179,7 +190,7 @@ export async function deleteBanner(slot = 'ads', guildId) {
       const res = await window.electronAPI.dev.adminFetch({
         method: 'DELETE',
         path: `/api/upload/banner?${query.toString()}`,
-        requireDevKey: false,
+        requireDevKey: shouldRequireDevKey,
         headers: {
           'X-Guild-Id': normalizedGuildId,
           'X-Slot': normalizedSlot,
@@ -209,7 +220,7 @@ export async function deleteBanner(slot = 'ads', guildId) {
         'X-Guild-Id': normalizedGuildId,
         'X-Slot': normalizedSlot,
         'X-Clan-Secret': clanSecret,
-        'X-HWID': hwid
+        'X-Device-Id': deviceId
       }
     });
 

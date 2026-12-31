@@ -134,6 +134,8 @@ export class OverlayNotificationManager {
         preload: path.join(__dirname, 'overlayPreload.js'),
         nodeIntegration: false,
         contextIsolation: true,
+        sandbox: true,
+        webviewTag: false,
         backgroundThrottling: false
       }
     };

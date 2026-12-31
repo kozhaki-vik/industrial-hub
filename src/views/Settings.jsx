@@ -104,8 +104,10 @@ export default function Settings() {
     return val === null ? false : val === 'true';
   });
   const [telemetryEnabled, setTelemetryEnabled] = React.useState(() => {
-    const val = localStorage.getItem('hub_telemetry_enabled');
-    return val === null ? true : val !== 'false';
+    return localStorage.getItem('hub_telemetry_enabled') === 'true';
+  });
+  const [conveyorSharingEnabled, setConveyorSharingEnabled] = React.useState(() => {
+    return localStorage.getItem('hub_conveyor_sharing_enabled') === 'true';
   });
   const [showPowerOutagesTab, setShowPowerOutagesTab] = React.useState(() => {
     const hidden = getConfigKey('hidePowerOutagesTab');
@@ -141,6 +143,11 @@ export default function Settings() {
   const handleToggleTelemetry = (checked) => {
     setTelemetryEnabled(checked);
     localStorage.setItem('hub_telemetry_enabled', checked ? 'true' : 'false');
+  };
+
+  const handleToggleConveyorSharing = (checked) => {
+    setConveyorSharingEnabled(checked);
+    localStorage.setItem('hub_conveyor_sharing_enabled', checked ? 'true' : 'false');
   };
 
   React.useEffect(() => {
@@ -446,26 +453,54 @@ export default function Settings() {
 
           <div className="border-t border-slate-100 dark:border-slate-800"></div>
 
-          {/* Anonymous Telemetry Toggle (Opt-out) */}
+          {/* Anonymous Telemetry Toggle (Strictly Opt-In) */}
           <div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <Activity className="w-5 h-5 text-orange-500 opacity-70" />
                   <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
                     {t('settings_telemetry_title', 'Анонимная диагностическая телеметрия')}
                   </h3>
-                  <InfoTooltip text={t('settings_telemetry_tooltip', 'Отправляются только обезличенные характеристики ПК (CPU, RAM, ОС) для стабильности.')} size="xs" />
+                  <InfoTooltip text={t('settings_telemetry_tooltip', 'Только по вашему согласию: ОС, CPU, RAM, GPU и имя ПК (hostname) для диагностики стабильности.')} size="xs" />
                 </div>
                 <p className="text-sm text-slate-500">
-                  {t('settings_telemetry_desc', 'Анонимные данные о стабильности и совместимости')}
+                  {t('settings_telemetry_desc', 'Выключено по умолчанию. Помогает улучшать стабильность и совместимость.')}
                 </p>
               </div>
-              <label className="relative inline-flex items-center cursor-pointer select-none">
+              <label className="relative inline-flex items-center cursor-pointer select-none shrink-0">
                 <input 
                   type="checkbox" 
                   checked={telemetryEnabled} 
                   onChange={(e) => handleToggleTelemetry(e.target.checked)}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-orange-500 transition-colors"></div>
+              </label>
+            </div>
+          </div>
+
+          <div className="border-t border-slate-100 dark:border-slate-800"></div>
+
+          {/* Anonymized Conveyor Template Sharing Toggle (Strictly Opt-In) */}
+          <div>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <Globe className="w-5 h-5 text-orange-500 opacity-70" />
+                  <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                    {t('settings_conveyor_sharing_title', 'Делиться обезличенными шаблонами конвейеров')}
+                  </h3>
+                </div>
+                <p className="text-sm text-slate-500">
+                  {t('settings_conveyor_sharing_desc', 'Выключено по умолчанию. Отправляет только название, фильтры предметов и лимиты (без deviceId и личных данных).')}
+                </p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer select-none shrink-0">
+                <input 
+                  type="checkbox" 
+                  checked={conveyorSharingEnabled} 
+                  onChange={(e) => handleToggleConveyorSharing(e.target.checked)}
                   className="sr-only peer"
                 />
                 <div className="w-11 h-6 bg-slate-200 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-transform peer-checked:bg-orange-500 transition-colors"></div>
