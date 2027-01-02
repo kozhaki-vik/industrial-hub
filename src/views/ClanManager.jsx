@@ -136,7 +136,6 @@ export default function ClanManager() {
 
   const [linkCode, setLinkCode] = useState('');
   const [error, setError] = useState('');
-  const [, setLogs] = useState(['Initializing Clan Manager...']);
   const [lastLinkAttempt, setLastLinkAttempt] = useState(0);
   const [copiedCommand, setCopiedCommand] = useState(false);
 
@@ -254,8 +253,11 @@ export default function ClanManager() {
   });
   const takeoverCountdownRef = useRef(null);
 
+  const isReadOnlyRef = useRef(false);
+  isReadOnlyRef.current = Boolean(controllerState.isReadOnly);
+  const warningsFetchedForGuildRef = useRef(null);
   const addLog = useCallback((msg) => {
-    setLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] ${msg}`]);
+    if (import.meta.env.DEV) console.log(`[ClanManager] ${msg}`);
   }, []);
 
   const setActiveTab = useCallback((tab, subCategory) => {
@@ -296,6 +298,7 @@ export default function ClanManager() {
   }, [ws, wsStatus, addLog]);
 
   // AFK inactivity tracker (5 min)
+  const configSyncRef = useRef(null);
   const lastActivityRef = useRef(Date.now());
   useEffect(() => {
     const updateActivity = () => { lastActivityRef.current = Date.now(); };
@@ -304,6 +307,7 @@ export default function ClanManager() {
 
     const afkTimer = setInterval(() => {
       if (Date.now() - lastActivityRef.current >= 5 * 60 * 1000) {
+        try { configSyncRef.current?.flushSave?.(); } catch {}
         if (rawWs && rawWs.readyState === WebSocket.OPEN) {
           try { rawWs.send(JSON.stringify({ type: 'clan', action: 'session_leave' })); } catch {}
         }
@@ -415,9 +419,10 @@ export default function ClanManager() {
     setCreatingRecruitmentInvite, setCheckingRecruitmentInvite, isDevAdminActive, isDevAuthenticated,
     activeDevGuildIdRef, hasPromptedRef, latestConfigRef, saveTimerRef, lastSaveTimeRef,
     lastSaveDispatchTimeRef, lastLocalEditTimeRef, pendingConfigRef, lastSavedConfigRef,
-    lastVerifiedLinkRef, lastVerifiedRecruitmentLinkRef, saveStatus, addLog
+    lastVerifiedLinkRef, lastVerifiedRecruitmentLinkRef, saveStatus, addLog, isReadOnlyRef
   });
 
+  configSyncRef.current = configSync;
   const rolesActions = useClanRolesActions({
     t, ws, wsStatus, config, setConfig, discordInfo, creatingRoleKey, setCreatingRoleKey,
     createRoleTimeoutRef, setMovingRoles, setSaveStatus, isDevAdminActive, activeDevGuildIdRef,
@@ -501,7 +506,10 @@ export default function ClanManager() {
       }
       if (!discordInfo) configSync.fetchDiscordInfo();
       if (!dynamicVoiceData) modActions.fetchDynamicVoice();
-      modActions.fetchClanWarnings();
+      if (warningsFetchedForGuildRef.current !== currentActiveGuildId) {
+        warningsFetchedForGuildRef.current = currentActiveGuildId;
+        modActions.fetchClanWarnings();
+      }
     } else if (activeTab === 'stats') {
       if (!statsData) {
         ws.send(JSON.stringify({ type: 'clan', action: 'proxy', reqId: `get_stats_${Date.now()}`, payload: { action: 'get_stats' } }));

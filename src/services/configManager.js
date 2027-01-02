@@ -139,11 +139,14 @@ export const applyGraphicsPreset = async (presetName) => {
 
   let currentConfig = await readConfig('client.cfg') || '';
   for (const [key, value] of Object.entries(preset)) {
-    const regex = new RegExp(`^${key.replace('.', '\\.')}\\s+.*$`, 'gm');
-    if (currentConfig.match(regex)) {
-      currentConfig = currentConfig.replace(regex, `${key} "${value}"`);
+    const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`^${escapedKey}\\s+.*$`, 'gm');
+    const line = `${key} "${value}"`;
+    if (regex.test(currentConfig)) {
+      regex.lastIndex = 0;
+      currentConfig = currentConfig.replace(regex, () => line);
     } else {
-      currentConfig += `\n${key} "${value}"`;
+      currentConfig += `\n${line}`;
     }
   }
 
@@ -178,12 +181,14 @@ export const saveBind = async (key, command) => {
 
   let currentKeys = (await readConfig('keys.cfg')) || '';
   const normalizedKey = String(key).trim().toLowerCase();
-  const bindLine = `bind ${normalizedKey} "${trimmedCommand}"`;
+  const safeCommand = trimmedCommand.replace(/\r?\n/g, ' ').replace(/\\"/g, '"').replace(/"/g, '\\"');
+  const bindLine = `bind ${normalizedKey} "${safeCommand}"`;
   const escapedKey = normalizedKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const regex = new RegExp(`^\\s*bind\\s+${escapedKey}\\s+.*$`, 'igm');
 
   if (regex.test(currentKeys)) {
-    currentKeys = currentKeys.replace(regex, bindLine);
+    regex.lastIndex = 0;
+    currentKeys = currentKeys.replace(regex, () => bindLine);
   } else {
     currentKeys += `\n${bindLine}`;
   }
@@ -277,7 +282,9 @@ export const createBackup = async (name = i18n.t('binds_backup_manual', 'Руч�
   backups.push({
     id: timestamp.toString(), name, timestamp, filename, content: currentContent, isOriginal: false
   });
-  setConfigKey('keysBackups', backups);
+  const origKeys = backups.filter(b => b.isOriginal);
+  const nonOrigKeys = backups.filter(b => !b.isOriginal).slice(-19);
+  setConfigKey('keysBackups', [...origKeys, ...nonOrigKeys]);
   return true;
 };
 
@@ -298,20 +305,21 @@ export const restoreBackup = async (filename) => {
   const backup = backups.find(b => b.filename === filename);
   const rustPath = getConfigKey('rustPath');
 
+  let restored = false;
   if (window.electronAPI?.config && rustPath) {
     const backupPath = `${rustPath}/cfg/industrial_hub_backups\\${filename}`;
     const currentKeysPath = `${rustPath}/cfg/keys.cfg`;
 
     const exists = await window.electronAPI.config.fileExists(backupPath);
     if (exists) {
-      await window.electronAPI.config.copyFile(backupPath, currentKeysPath);
+      restored = Boolean(await window.electronAPI.config.copyFile(backupPath, currentKeysPath));
     } else if (backup && backup.content !== undefined) {
-      await window.electronAPI.config.writeConfig(rustPath, 'keys.cfg', backup.content);
+      restored = Boolean(await window.electronAPI.config.writeConfig(rustPath, 'keys.cfg', backup.content));
     }
   } else if (backup && backup.content !== undefined) {
-    await writeConfig('keys.cfg', backup.content);
+    restored = Boolean(await writeConfig('keys.cfg', backup.content));
   }
-  return { success: true };
+  return restored ? { success: true } : { success: false, error: 'backup_not_found' };
 };
 
 export const ensureOriginalGraphicsBackup = async () => {
@@ -380,7 +388,9 @@ export const createGraphicsBackup = async (name = i18n.t('graphics_backup_manual
   backups.push({
     id: timestamp.toString(), name, timestamp, filename, content: currentContent, isOriginal: false
   });
-  setConfigKey('graphicsBackups', backups);
+  const origGfx = backups.filter(b => b.isOriginal);
+  const nonOrigGfx = backups.filter(b => !b.isOriginal).slice(-19);
+  setConfigKey('graphicsBackups', [...origGfx, ...nonOrigGfx]);
   return true;
 };
 
@@ -401,19 +411,20 @@ export const restoreGraphicsBackup = async (filename) => {
   const backup = backups.find(b => b.filename === filename);
   const rustPath = getConfigKey('rustPath');
 
+  let restored = false;
   if (window.electronAPI?.config && rustPath) {
     const backupPath = `${rustPath}/cfg/industrial_hub_backups\\${filename}`;
     const currentClientPath = `${rustPath}/cfg/client.cfg`;
 
     const exists = await window.electronAPI.config.fileExists(backupPath);
     if (exists) {
-      await window.electronAPI.config.copyFile(backupPath, currentClientPath);
+      restored = Boolean(await window.electronAPI.config.copyFile(backupPath, currentClientPath));
     } else if (backup && backup.content !== undefined) {
-      await window.electronAPI.config.writeConfig(rustPath, 'client.cfg', backup.content);
+      restored = Boolean(await window.electronAPI.config.writeConfig(rustPath, 'client.cfg', backup.content));
     }
   } else if (backup && backup.content !== undefined) {
-    await writeConfig('client.cfg', backup.content);
+    restored = Boolean(await writeConfig('client.cfg', backup.content));
   }
-  return { success: true };
+  return restored ? { success: true } : { success: false, error: 'backup_not_found' };
 };
 

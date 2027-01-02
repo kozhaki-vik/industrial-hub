@@ -162,19 +162,19 @@ export const getLoggingEventGroups = (t) => [
 ];
 
 export const getStandardRoles = (t) => [
-  { key: 'leader', dbKey: 'leaderRoleId', defaultName: t('role_leader') || 'Лидер', label: t('clan_role_leader') || 'Лидер клана', color: '#E74C3C' },
-  { key: 'deputyLeader', dbKey: 'deputyLeaderRoleId', defaultName: t('role_deputyLeader') || 'Зам. Лидера', label: t('clan_role_deputy') || 'Заместитель лидера', color: '#E67E22' },
-  { key: 'caller', dbKey: 'callerRoleId', defaultName: t('role_caller') || 'Коллер', label: t('clan_role_caller') || 'Коллер', color: '#F1C40F' },
-  { key: 'recruiter', dbKey: 'recruiterRoleId', defaultName: t('role_recruiter') || 'Рекрутер', label: t('clan_role_recruiter') || 'Рекрутер', color: '#F39C12' },
-  { key: 'mainRoster', dbKey: 'mainRosterRoleId', defaultName: t('role_mainRoster') || 'Основной состав', label: t('clan_role_main') || 'Основной состав', color: '#3498DB' },
-  { key: 'trial', dbKey: 'trialRoleId', defaultName: t('role_trial') || 'Испытательный срок', label: t('clan_role_trial') || 'Испытательный срок', color: '#1ABC9C' },
-  { key: 'farmer', dbKey: 'farmerRoleId', defaultName: t('role_farmer') || 'Фармер', label: t('clan_role_farmer') || 'Фармер', color: '#2ECC71' },
-  { key: 'plantFarmer', dbKey: 'plantFarmerRoleId', defaultName: t('role_plantFarmer') || 'Фермер', label: t('clan_role_plantFarmer') || 'Фермер', color: '#27AE60' },
-  { key: 'electrician', dbKey: 'electricianRoleId', defaultName: t('role_electrician') || 'Электрик', label: t('clan_role_electrician') || 'Электрик', color: '#9B59B6' },
-  { key: 'builder', dbKey: 'builderRoleId', defaultName: t('role_builder') || 'Билдер', label: t('clan_role_builder') || 'Билдер', color: '#8E44AD' },
-  { key: 'pilot', dbKey: 'pilotRoleId', defaultName: t('role_pilot') || 'Пилот', label: t('clan_role_pilot') || 'Пилот', color: '#00CEC9' },
-  { key: 'sponsor', dbKey: 'sponsorRoleId', defaultName: t('role_sponsor') || 'Спонсор', label: t('clan_role_sponsor') || 'Спонсор', color: '#D35400' },
-  { key: 'vip', dbKey: 'vipRoleId', defaultName: t('role_vip') || 'VIP', label: t('clan_role_vip') || 'VIP', color: '#FFD700' },
+  { key: 'leader', dbKey: 'leaderRoleId', defaultName: t('role_leader', 'Лидер'), label: t('clan_role_leader', 'Лидер клана'), color: '#E74C3C' },
+  { key: 'deputyLeader', dbKey: 'deputyLeaderRoleId', defaultName: t('role_deputyLeader', 'Зам. Лидера'), label: t('clan_role_deputy', 'Заместитель лидера'), color: '#E67E22' },
+  { key: 'caller', dbKey: 'callerRoleId', defaultName: t('role_caller', 'Коллер'), label: t('clan_role_caller', 'Коллер'), color: '#F1C40F' },
+  { key: 'recruiter', dbKey: 'recruiterRoleId', defaultName: t('role_recruiter', 'Рекрутер'), label: t('clan_role_recruiter', 'Рекрутер'), color: '#F39C12' },
+  { key: 'mainRoster', dbKey: 'mainRosterRoleId', defaultName: t('role_mainRoster', 'Основной состав'), label: t('clan_role_main', 'Основной состав'), color: '#3498DB' },
+  { key: 'trial', dbKey: 'trialRoleId', defaultName: t('role_trial', 'Испытательный срок'), label: t('clan_role_trial', 'Испытательный срок'), color: '#1ABC9C' },
+  { key: 'farmer', dbKey: 'farmerRoleId', defaultName: t('role_farmer', 'Фармер'), label: t('clan_role_farmer', 'Фармер'), color: '#2ECC71' },
+  { key: 'plantFarmer', dbKey: 'plantFarmerRoleId', defaultName: t('role_plantFarmer', 'Фермер'), label: t('clan_role_plantFarmer', 'Фермер'), color: '#27AE60' },
+  { key: 'electrician', dbKey: 'electricianRoleId', defaultName: t('role_electrician', 'Электрик'), label: t('clan_role_electrician', 'Электрик'), color: '#9B59B6' },
+  { key: 'builder', dbKey: 'builderRoleId', defaultName: t('role_builder', 'Билдер'), label: t('clan_role_builder', 'Билдер'), color: '#8E44AD' },
+  { key: 'pilot', dbKey: 'pilotRoleId', defaultName: t('role_pilot', 'Пилот'), label: t('clan_role_pilot', 'Пилот'), color: '#00CEC9' },
+  { key: 'sponsor', dbKey: 'sponsorRoleId', defaultName: t('role_sponsor', 'Спонсор'), label: t('clan_role_sponsor', 'Спонсор'), color: '#D35400' },
+  { key: 'vip', dbKey: 'vipRoleId', defaultName: t('role_vip', 'VIP'), label: t('clan_role_vip', 'VIP'), color: '#FFD700' },
 ];
 
 export const getClanTabs = (t, { pendingAppsCount, openAdTicketsCount, activeTab }) => [

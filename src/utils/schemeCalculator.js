@@ -359,8 +359,13 @@ export function calculateSchemeMetrics(scheme, scaleOverrides = {}) {
       return a.resourceId.localeCompare(b.resourceId);
     });
 
-  // Power metrics
-  const balance = totalGeneration - totalConsumption;
+  // Power metrics (apply Rust's 80% battery charging efficiency when batteries buffer loads)
+  const rawGeneration = totalGeneration;
+  const batteryEfficiencyFactor = totalBatteryCapacityRwm > 0 ? 0.8 : 1;
+  const effectiveGeneration = totalBatteryCapacityRwm > 0
+    ? Math.floor(totalGeneration * batteryEfficiencyFactor)
+    : totalGeneration;
+  const balance = effectiveGeneration - totalConsumption;
   const status = balance > 0 ? 'surplus' : balance === 0 ? 'balanced' : 'deficit';
   const batteryOverloaded = totalBatteryCapacityRwm > 0 && totalConsumption > maxBatteryOutputRw;
   const autonomyMinutes =
@@ -379,6 +384,9 @@ export function calculateSchemeMetrics(scheme, scaleOverrides = {}) {
 
   const power = {
     totalGeneration,
+    rawGeneration,
+    effectiveGeneration,
+    batteryEfficiencyFactor,
     peakGeneration,
     totalConsumption,
     balance,
@@ -507,7 +515,7 @@ export function calculateSchemeMetrics(scheme, scaleOverrides = {}) {
     // - Autocraft: Peak active recipe input + output (~2 * max recipe output rate)
     let estimatedLoadPerMin = 0;
     if (smelting) {
-      estimatedLoadPerMin += smelting.metalPerMin * 2;
+      estimatedLoadPerMin += Math.max(smelting.metalPerMin, smelting.sulfurPerMin) * 2;
     }
     if (oil) {
       estimatedLoadPerMin += oil.crudePerMin + oil.lgfPerMin + oil.charcoalPerMin;

@@ -1261,6 +1261,8 @@ function updateMainTrayMenu() {
 // --- Gamma & Shortcut Native Logic ---
 
 let currentRegisteredAccelerator = null;
+let gammaResetDone = false;
+let gammaExecQueue = Promise.resolve();
 
 function resetDisplayGamma() {
   if (process.platform !== 'win32') return;
@@ -1269,9 +1271,11 @@ function resetDisplayGamma() {
       try { globalShortcut.unregister(currentRegisteredAccelerator); } catch {}
       currentRegisteredAccelerator = null;
     }
+    if (gammaResetDone) return;
     const helperPath = getNativeHelperPath();
     if (helperPath && fs.existsSync(helperPath)) {
       child_process.execFileSync(helperPath, ['reset', 'all'], { windowsHide: true, timeout: 3000 });
+      gammaResetDone = true;
       if (logger && logger.info) {
         logger.info('Display gamma calibration restored to Windows defaults across all displays.');
       }
@@ -1731,33 +1735,41 @@ function saveToCrashQueue(crashData) {
   }
 }
 
+let isFlushingCrashQueue = false;
+
 function flushCrashQueue() {
+  if (isFlushingCrashQueue) return;
   try {
     if (!fs.existsSync(CRASH_QUEUE_FILE)) return;
-    
+
     const data = fs.readFileSync(CRASH_QUEUE_FILE, 'utf8');
     let queue = JSON.parse(data);
-    
+
     if (!Array.isArray(queue) || queue.length === 0) return;
-    
+    isFlushingCrashQueue = true;
+
     const sendNext = () => {
       if (queue.length === 0) {
-        if (fs.existsSync(CRASH_QUEUE_FILE)) fs.unlinkSync(CRASH_QUEUE_FILE);
+        try {
+          if (fs.existsSync(CRASH_QUEUE_FILE)) fs.unlinkSync(CRASH_QUEUE_FILE);
+        } catch {}
+        isFlushingCrashQueue = false;
         return;
       }
-      
+
       const crashData = queue[0];
       const postData = JSON.stringify({
         hwid: crashData.hwid,
         version: crashData.version,
         errorStack: crashData.errorStack
       });
-      
+
       const options = {
         hostname: 'industrial-hub.duckdns.org',
         port: 443,
         path: '/api/crash',
         method: 'POST',
+        timeout: 5000,
         headers: {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(postData)
@@ -1765,19 +1777,34 @@ function flushCrashQueue() {
       };
 
       const req = https.request(options, (res) => {
+        res.resume();
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          queue.shift();
-          fs.writeFileSync(CRASH_QUEUE_FILE, JSON.stringify(queue), 'utf8');
+          try {
+            queue.shift();
+            fs.writeFileSync(CRASH_QUEUE_FILE, JSON.stringify(queue), 'utf8');
+          } catch {
+            isFlushingCrashQueue = false;
+            return;
+          }
           sendNext();
+        } else {
+          isFlushingCrashQueue = false;
         }
       });
-      req.on('error', () => {});
+      req.on('timeout', () => {
+        req.destroy();
+        isFlushingCrashQueue = false;
+      });
+      req.on('error', () => {
+        isFlushingCrashQueue = false;
+      });
       req.write(postData);
       req.end();
     };
-    
+
     sendNext();
   } catch (e) {
+    isFlushingCrashQueue = false;
     console.error('Failed to flush crash queue:', e);
   }
 }
@@ -2014,8 +2041,8 @@ instanceLockPromise.then(() => {
   let cleanupPid = null;
   let cleanupDir = null;
   for (const arg of process.argv) {
-    if (arg.startsWith('--cleanup-pid=')) cleanupPid = parseInt(arg.split('=')[1]);
-    if (arg.startsWith('--cleanup-dir=')) cleanupDir = arg.split('=')[1];
+    if (arg.startsWith('--cleanup-pid=')) cleanupPid = parseInt(arg.slice('--cleanup-pid='.length), 10);
+    if (arg.startsWith('--cleanup-dir=')) cleanupDir = arg.slice('--cleanup-dir='.length);
   }
 
   if (cleanupPid && cleanupDir) {
@@ -2069,16 +2096,29 @@ instanceLockPromise.then(() => {
     }
   }
 
-  // Cleanup old app-* folders (keep newest 3, delete older ones)
+  // Cleanup old app-* folders (keep newest 3, delete older ones; never delete running dir or symlinks)
   try {
     const rootDir = getAppRootDir();
+    const currentAppDirReal = safeRealpath(appPath);
     if (fs.existsSync(rootDir)) {
-      const folders = fs.readdirSync(rootDir).filter(f => f.startsWith('app-') && fs.statSync(path.join(rootDir, f)).isDirectory());
+      const folders = fs.readdirSync(rootDir).filter(f => {
+        if (!APP_VERSION_DIR_RE.test(f)) return false;
+        try {
+          const st = fs.lstatSync(path.join(rootDir, f));
+          return !st.isSymbolicLink() && st.isDirectory();
+        } catch {
+          return false;
+        }
+      });
       if (folders.length > 3) {
         folders.sort((a, b) => compareSemver(b.replace(/^app-/, ''), a.replace(/^app-/, '')));
         for (let i = 3; i < folders.length; i++) {
           const folder = folders[i];
           const fullPath = path.join(rootDir, folder);
+          const fullReal = safeRealpath(fullPath);
+          if (currentAppDirReal && fullReal && fullReal.toLowerCase() === currentAppDirReal.toLowerCase()) {
+            continue;
+          }
           try {
             fs.rmSync(fullPath, { recursive: true, force: true });
             console.log('Deleted old version folder:', folder);
@@ -2564,13 +2604,17 @@ instanceLockPromise.then(() => {
       let gpuName = 'Unknown';
       if (process.platform === 'win32') {
         try {
-          const { execFileSync } = await import('child_process');
-          const stdout = execFileSync('powershell.exe', [
-            '-NoProfile',
-            '-NonInteractive',
-            '-Command',
-            '(Get-CimInstance Win32_VideoController).Name'
-          ], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
+          const stdout = await new Promise((resolve, reject) => {
+            child_process.execFile('powershell.exe', [
+              '-NoProfile',
+              '-NonInteractive',
+              '-Command',
+              '(Get-CimInstance Win32_VideoController).Name'
+            ], { encoding: 'utf8', windowsHide: true, timeout: 4000 }, (err, out) => {
+              if (err && !out) return reject(err);
+              resolve(String(out || ''));
+            });
+          });
           const lines = stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
           if (lines.length > 0) {
             lines.sort((a, b) => {
@@ -3150,7 +3194,12 @@ instanceLockPromise.then(() => {
     gammaDisplayListenerAttached = true;
     screen.on('display-added', notifyGammaDisplaysChanged);
     screen.on('display-removed', notifyGammaDisplaysChanged);
-    screen.on('display-metrics-changed', notifyGammaDisplaysChanged);
+    screen.on('display-metrics-changed', (_event, _display, changedMetrics) => {
+      if (Array.isArray(changedMetrics) && changedMetrics.length === 1 && changedMetrics[0] === 'workArea') {
+        return;
+      }
+      notifyGammaDisplaysChanged();
+    });
   }
 
   const isGenericDisplayName = (name) => {
@@ -3230,14 +3279,27 @@ instanceLockPromise.then(() => {
 
     const usedElectronIds = new Set();
     const pickElectronMatch = (g, idx) => {
-      // 1. Physical origin + size match
+      // 1. Physical origin + size match (prefer dipToScreenRect for mixed-DPI multi-monitor setups)
       for (const ed of electronDisplays) {
         if (usedElectronIds.has(ed.id)) continue;
-        const sf = ed.scaleFactor || 1;
-        const px = Math.round((ed.bounds?.x || 0) * sf);
-        const py = Math.round((ed.bounds?.y || 0) * sf);
-        const pw = Math.round((ed.bounds?.width || 0) * sf);
-        const ph = Math.round((ed.bounds?.height || 0) * sf);
+        let px, py, pw, ph;
+        try {
+          if (typeof screen.dipToScreenRect === 'function' && ed.bounds) {
+            const phys = screen.dipToScreenRect(null, ed.bounds);
+            px = Math.round(phys.x);
+            py = Math.round(phys.y);
+            pw = Math.round(phys.width);
+            ph = Math.round(phys.height);
+          } else {
+            throw new Error('dipToScreenRect unavailable');
+          }
+        } catch {
+          const sf = ed.scaleFactor || 1;
+          px = Math.round((ed.bounds?.x || 0) * sf);
+          py = Math.round((ed.bounds?.y || 0) * sf);
+          pw = Math.round((ed.bounds?.width || 0) * sf);
+          ph = Math.round((ed.bounds?.height || 0) * sf);
+        }
         if (g.Width > 0 && Math.abs(px - g.Left) <= 2 && Math.abs(py - g.Top) <= 2 && Math.abs(pw - g.Width) <= 2 && Math.abs(ph - g.Height) <= 2) {
           usedElectronIds.add(ed.id);
           return ed;
@@ -3306,7 +3368,9 @@ instanceLockPromise.then(() => {
     const targetDevice = (typeof deviceName === 'string' && deviceName.trim().length > 0 && deviceName.length <= 64 && /^(\\\\\.\\DISPLAY\d+|default|all)$/i.test(deviceName.trim()))
       ? deviceName.trim()
       : 'default';
-    return new Promise((resolve) => {
+
+    // Serialize native gamma invocations so concurrent resets/applies never race out of order
+    const run = () => new Promise((resolve) => {
       try {
         const helperPath = getNativeHelperPath();
         child_process.execFile(
@@ -3321,6 +3385,9 @@ instanceLockPromise.then(() => {
               resolve({ ok: false, error: reason });
               return;
             }
+            if (numericLevel > 0) {
+              gammaResetDone = false;
+            }
             resolve({ ok: true });
           }
         );
@@ -3329,6 +3396,10 @@ instanceLockPromise.then(() => {
         resolve({ ok: false, error: err?.message || 'gamma_exception' });
       }
     });
+
+    const nextTask = gammaExecQueue.then(run, run);
+    gammaExecQueue = nextTask.catch(() => {});
+    return nextTask;
   });
 
   // Virtual-Key codes mapping to standard Electron accelerators for backward compatibility
@@ -3365,7 +3436,19 @@ instanceLockPromise.then(() => {
     'END': 'End', 'PAGEDOWN': 'PageDown', 'PGDN': 'PageDown',
     'UP': 'Up', 'UPARROW': 'Up', 'DOWN': 'Down', 'DOWNARROW': 'Down',
     'LEFT': 'Left', 'LEFTARROW': 'Left', 'RIGHT': 'Right', 'RIGHTARROW': 'Right',
-    'NUMLOCK': 'Numlock'
+    'NUMLOCK': 'Numlock',
+    'COMMA': ',', 'PERIOD': '.', 'SLASH': '/', 'PLUS': 'Plus',
+    'NUMPADADD': 'numadd', 'KEYPADPLUS': 'numadd',
+    'NUMPADSUBTRACT': 'numsub', 'KEYPADMINUS': 'numsub',
+    'NUMPADMULTIPLY': 'nummult', 'KEYPADMULTIPLY': 'nummult',
+    'NUMPADDIVIDE': 'numdiv', 'KEYPADDIVIDE': 'numdiv',
+    'NUMPADDECIMAL': 'numdec', 'KEYPADPERIOD': 'numdec',
+    'NUMPADENTER': 'Return', 'KEYPADENTER': 'Return',
+    'KEYPAD0': 'num0', 'KEYPAD1': 'num1', 'KEYPAD2': 'num2', 'KEYPAD3': 'num3', 'KEYPAD4': 'num4',
+    'KEYPAD5': 'num5', 'KEYPAD6': 'num6', 'KEYPAD7': 'num7', 'KEYPAD8': 'num8', 'KEYPAD9': 'num9',
+    'NUM0': 'num0', 'NUM1': 'num1', 'NUM2': 'num2', 'NUM3': 'num3', 'NUM4': 'num4',
+    'NUM5': 'num5', 'NUM6': 'num6', 'NUM7': 'num7', 'NUM8': 'num8', 'NUM9': 'num9',
+    'NUMDIV': 'numdiv', 'NUMMULT': 'nummult', 'NUMSUB': 'numsub', 'NUMADD': 'numadd', 'NUMDEC': 'numdec'
   };
 
   function normalizeToElectronAccelerator(raw) {
@@ -3382,11 +3465,12 @@ instanceLockPromise.then(() => {
     const str = raw.trim();
     if (!str) return null;
 
-    if (/^\d+$/.test(str)) {
+    if (/^\d{2,3}$/.test(str)) {
       return normalizeToElectronAccelerator(parseInt(str, 10));
     }
 
-    const parts = str.split('+').map(p => p.trim()).filter(Boolean);
+    const normalizedPlus = str.endsWith('++') ? `${str.slice(0, -1)}Plus` : str;
+    const parts = normalizedPlus.split('+').map(p => p.trim()).filter(Boolean);
     if (parts.length > 1) {
       const modifiers = [];
       let mainKey = '';
@@ -3905,18 +3989,37 @@ instanceLockPromise.then(() => {
 
             const totalBytes = parseInt(res.headers['content-length'] || '0', 10);
             let downloadedBytes = 0;
+            let settled = false;
             const fileStream = fs.createWriteStream(destPath, { flags: 'wx', mode: 0o600 });
+
+            const failDownload = (err) => {
+              if (settled) return;
+              settled = true;
+              try { fileStream.destroy(); } catch {}
+              try { res.destroy(); } catch {}
+              reject(err);
+            };
 
             res.on('data', (chunk) => {
               downloadedBytes += chunk.length;
               if (onProgress) onProgress(downloadedBytes, totalBytes);
             });
+            res.on('error', failDownload);
+            res.on('aborted', () => failDownload(new Error('Соединение прервано во время загрузки обновления')));
 
             res.pipe(fileStream);
             fileStream.on('finish', () => {
-              fileStream.close(() => resolve());
+              fileStream.close(() => {
+                if (settled) return;
+                if (totalBytes > 0 && downloadedBytes < totalBytes) {
+                  settled = true;
+                  return reject(new Error(`Неполная загрузка обновления (${downloadedBytes}/${totalBytes} байт)`));
+                }
+                settled = true;
+                resolve();
+              });
             });
-            fileStream.on('error', reject);
+            fileStream.on('error', failDownload);
           });
 
           req.setTimeout(60000, () => {
@@ -3934,7 +4037,12 @@ instanceLockPromise.then(() => {
         currentFile: 'app.exe'
       });
 
+      let lastProgressEmitAt = 0;
       await downloadWithRedirects(exeUrl, stagingExePath, (downloadedBytes, totalBytes) => {
+        const nowTs = Date.now();
+        const isDone = totalBytes > 0 && downloadedBytes >= totalBytes;
+        if (!isDone && (nowTs - lastProgressEmitAt) < 100) return;
+        lastProgressEmitAt = nowTs;
         if (!event.sender.isDestroyed()) {
           event.sender.send('update-progress', {
             status: 'downloading',
@@ -4033,8 +4141,23 @@ instanceLockPromise.then(() => {
           appPath,
           version: newVersion
         };
+        if (event?.sender && !event.sender.isDestroyed()) {
+          event.sender.send('update-progress', {
+            status: 'deferred',
+            version: newVersion,
+            ready: true
+          });
+        }
         return { success: true, updated: 1, total: 1, requiresRestart: true, deferredRestart: true, restartPayload: { version: newVersion, ready: true } };
       }
+
+      try { accountManager?.destroy(); } catch {}
+      try { batteryManager?.destroy(); } catch {}
+      try { seasonalOverlayManager?.destroy(); } catch {}
+      try { powerOutageMonitor?.destroy(); } catch {}
+      try { overlayManager?.destroy(); } catch {}
+      try { if (tray && !tray.isDestroyed()) tray.destroy(); } catch {}
+      resetDisplayGamma();
 
       const child = child_process.spawn(targetExePath, [
         `--cleanup-pid=${process.pid}`,
@@ -4046,13 +4169,6 @@ instanceLockPromise.then(() => {
       });
       child.unref();
 
-      try { accountManager?.destroy(); } catch {}
-      try { batteryManager?.destroy(); } catch {}
-      try { seasonalOverlayManager?.destroy(); } catch {}
-      try { powerOutageMonitor?.destroy(); } catch {}
-      try { overlayManager?.destroy(); } catch {}
-      try { if (tray && !tray.isDestroyed()) tray.destroy(); } catch {}
-      resetDisplayGamma();
       app.exit(0);
 
       return { success: true, updated: 1, total: 1, requiresRestart: true };
@@ -4114,6 +4230,14 @@ instanceLockPromise.then(() => {
 
       pendingRestartPayload = null;
       updateApplicationShortcuts(targetReal, dirReal);
+      try { accountManager?.destroy(); } catch {}
+      try { batteryManager?.destroy(); } catch {}
+      try { seasonalOverlayManager?.destroy(); } catch {}
+      try { powerOutageMonitor?.destroy(); } catch {}
+      try { overlayManager?.destroy(); } catch {}
+      try { if (tray && !tray.isDestroyed()) tray.destroy(); } catch {}
+      resetDisplayGamma();
+
       const child = child_process.spawn(targetReal, [
         `--cleanup-pid=${process.pid}`,
         `--cleanup-dir=${payload.appPath}`
@@ -4124,13 +4248,6 @@ instanceLockPromise.then(() => {
       });
       child.unref();
 
-      try { accountManager?.destroy(); } catch {}
-      try { batteryManager?.destroy(); } catch {}
-      try { seasonalOverlayManager?.destroy(); } catch {}
-      try { powerOutageMonitor?.destroy(); } catch {}
-      try { overlayManager?.destroy(); } catch {}
-      try { if (tray && !tray.isDestroyed()) tray.destroy(); } catch {}
-      resetDisplayGamma();
       app.exit(0);
       return true;
     } catch (err) {

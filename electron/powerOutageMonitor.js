@@ -317,9 +317,13 @@ export class PowerOutageMonitor {
     const enabledJustTurnedOn = !prev.remindersEnabled && next.remindersEnabled;
 
     if (locationChanged) {
+      this._configVersion = (this._configVersion || 0) + 1;
       this.lastObservedContextKey = null;
       this.lastObservedSlotsSig = null;
       this.lastSchedule = null;
+      if (this.isPolling) {
+        this._pendingRepoll = true;
+      }
     }
 
     this._syncTimers(next.remindersEnabled, { immediatePoll: enabledJustTurnedOn || (next.remindersEnabled && locationChanged) });
@@ -564,10 +568,14 @@ export class PowerOutageMonitor {
     }
 
     this.isPolling = true;
+    const reqVer = this._configVersion || 0;
     try {
       const schedule = await this.fetchSchedule(config.region, config.queue);
       if (this.destroyed) {
         return { success: false, destroyed: true };
+      }
+      if (reqVer !== (this._configVersion || 0)) {
+        return { success: false, stale: true };
       }
       this.lastSchedule = schedule;
       this.lastPollAt = new Date().toISOString();
@@ -589,11 +597,20 @@ export class PowerOutageMonitor {
 
       return { success: true, schedule, lastPollAt: this.lastPollAt };
     } catch (err) {
+      if (reqVer !== (this._configVersion || 0)) {
+        return { success: false, stale: true };
+      }
       this.lastError = err?.message || 'Failed to fetch power outage schedule';
       this._log('warn', `Poll failed for region=${config.region} queue=${config.queue}:`, this.lastError);
       return { success: false, error: this.lastError, schedule: this.lastSchedule };
     } finally {
       this.isPolling = false;
+      if (this._pendingRepoll && !this.destroyed) {
+        this._pendingRepoll = false;
+        setImmediate(() => {
+          this.pollNow({ force: true }).catch(() => {});
+        });
+      }
     }
   }
 

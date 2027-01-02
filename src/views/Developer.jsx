@@ -269,12 +269,12 @@ export default function Developer() {
       message: t('dev_reset_flames_confirm'),
       danger: true
     })) return;
-    let savedConveyors = getConfigKey('conveyorTemplates');
-    if (!savedConveyors || !Array.isArray(savedConveyors) || savedConveyors.length === 0) {
-      savedConveyors = defaultConveyors || [];
+    const savedConveyors = getConfigKey('conveyorTemplates');
+    if (Array.isArray(savedConveyors) && savedConveyors.length > 0) {
+      const updated = savedConveyors.map(c => ({ ...c, copyCount: 0 }));
+      setConfigKey('conveyorTemplates', updated);
     }
-    const updated = savedConveyors.map(c => ({ ...c, copyCount: 0 }));
-    setConfigKey('conveyorTemplates', updated);
+    setConfigKey('sharedConveyorCopyCounts', {});
     setFlamesResetSuccess(true);
     setTimeout(() => setFlamesResetSuccess(false), 3000);
   };

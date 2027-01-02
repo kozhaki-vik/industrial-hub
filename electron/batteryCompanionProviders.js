@@ -117,7 +117,7 @@ function extractHexPid(raw) {
  * Runs a single tasklist.exe call to detect EAC-protected games (Rust / EAC only,
  * ignoring Steam background utilities like Wallpaper Engine) and running vendor apps.
  */
-export async function detectProtectedGameAndVendorApps() {
+export async function detectProtectedGameAndVendorApps({ forceRefresh = false } = {}) {
   const defaultFlags = {
     logitechGHub: false,
     razerSynapse4: false,
@@ -137,7 +137,7 @@ export async function detectProtectedGameAndVendorApps() {
     };
   }
 
-  const snapshot = await getProcessStatusSnapshot();
+  const snapshot = await getProcessStatusSnapshot({ forceRefresh });
   const procs = snapshot && snapshot.procs instanceof Set ? snapshot.procs : new Set();
 
   const rustRunning = procs.has('rustclient.exe') || procs.has('rust.exe');
@@ -731,7 +731,7 @@ function parseRazerLogContent(text) {
 
   const razerNameRe = /(Razer\s+[A-Za-z0-9][A-Za-z0-9\s\-+()./]{2,48}?)(?=\s*(?:["',;\]]|}|battery|power|charging|level|status|connected|disconnected|is\s*charging|\bPID\b|\bVID\b|\s+-\s+|\s+:|$))/i;
   const pidRe = /(?:pid|productid)["'\s:=]+(?:0x)?([0-9a-fA-F]{4})\b/i;
-  const batteryRe = /(?:batteryPercentage|batteryLevel|powerLevel|battery\s*(?:level|percentage|status)?|level)["'\s:=]+(-?\d{1,3})\s*%?/i;
+  const batteryRe = /(?:batteryPercentage|batteryLevel|powerLevel|battery\s*(?:level|percentage|charge|status)?|charge\s*(?:level|percentage)?)["'\s:=]+(-?\d{1,3})\s*%?/i;
   const chargingRe = /(?:isCharging|chargingStatus|charging)["'\s:=]+(true|false|1|0|charging|discharging|notcharging|charged)/i;
   const disconnectRe = /\b(disconnected|removed|offline|unplugged\s+receiver)\b|(?:"?(?:isConnected|connected)"?\s*[:=]\s*false)/i;
 
@@ -863,6 +863,7 @@ export function queryRazerSynapseLogs({ synapseRunning = false } = {}) {
 
   const maxAgeMs = synapseRunning ? SYNAPSE_MAX_AGE_RUNNING_MS : SYNAPSE_MAX_AGE_IDLE_MS;
   const now = Date.now();
+  let firstAvailable = null;
 
   for (let i = 0; i < candidates.length; i++) {
     const c = candidates[i];
@@ -870,25 +871,33 @@ export function queryRazerSynapseLogs({ synapseRunning = false } = {}) {
     try {
       const { text } = readFileTailUtf8(c.fullPath, SYNAPSE_TAIL_BYTES);
       const devices = parseRazerLogContent(text);
-      if (devices.length > 0 || i === 0) {
-        return {
-          available: true,
-          synapseVersion: c.version,
-          logLabel: c.logLabel,
-          devices,
-          error: null
-        };
-      }
-    } catch (err) {
-      return {
-        available: false,
+      const result = {
+        available: true,
         synapseVersion: c.version,
         logLabel: c.logLabel,
-        devices: [],
-        error: err?.message || String(err)
+        devices,
+        error: null
       };
+      if (devices.length > 0) {
+        return result;
+      }
+      if (!firstAvailable) {
+        firstAvailable = result;
+      }
+    } catch (err) {
+      if (!firstAvailable) {
+        firstAvailable = {
+          available: false,
+          synapseVersion: c.version,
+          logLabel: c.logLabel,
+          devices: [],
+          error: err?.message || String(err)
+        };
+      }
     }
   }
+
+  if (firstAvailable) return firstAvailable;
 
   return {
     available: false,

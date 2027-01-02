@@ -4,6 +4,7 @@ import { getConfigKey } from '../services/store';
 import { compareSemver, isStableVersion } from './semver';
 
 let isUpdating = false;
+let inFlightCheckPromise = null;
 let isFirstCheck = true;
 let deferredVersion = null;
 
@@ -30,7 +31,12 @@ async function resolveUpdateChannel() {
 }
 
 export async function checkUpdates(addLog = () => {}, force = false, onServerVersion = null) {
-  if (isUpdating && !force) return null;
+  if (isUpdating) {
+    if (!force) return null;
+    if (inFlightCheckPromise) {
+      try { await inFlightCheckPromise; } catch {}
+    }
+  }
   
   if (!electron) {
     console.warn("SmartPatcher: Not running in Electron, updates disabled.");
@@ -40,7 +46,7 @@ export async function checkUpdates(addLog = () => {}, force = false, onServerVer
   }
 
   isUpdating = true;
-  try {
+  const runPromise = (async () => {
     addLog("Getting local app version...");
     let localVersion = '1.0.0';
     try {
@@ -232,8 +238,15 @@ export async function checkUpdates(addLog = () => {}, force = false, onServerVer
     }
 
     return null;
+  })();
+  inFlightCheckPromise = runPromise;
+  try {
+    return await runPromise;
   } finally {
     isUpdating = false;
     isFirstCheck = false;
+    if (inFlightCheckPromise === runPromise) {
+      inFlightCheckPromise = null;
+    }
   }
 }

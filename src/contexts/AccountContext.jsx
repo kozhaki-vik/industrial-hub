@@ -55,6 +55,7 @@ export function AccountProvider({ children }) {
   const lastSilentSyncAtRef = useRef(0);
   const userRef = useRef(null);
   const pendingMergeRef = useRef(null);
+  const reconcileInFlightRef = useRef(null);
   const providersRef = useRef(DEFAULT_PROVIDERS);
   const providersLoadedRef = useRef(false);
   const providersLastFetchRef = useRef(0);
@@ -147,6 +148,14 @@ export function AccountProvider({ children }) {
   // Silent seamless reconciliation on app startup, focus, and background refresh (never opens popups!)
   const reconcileOnStartup = useCallback(async (loggedInUser, { silent = true } = {}) => {
     if (!loggedInUser || !window.electronAPI?.account?.getCloudConveyors) return;
+    if (pushTimerRef.current) {
+      clearTimeout(pushTimerRef.current);
+      pushTimerRef.current = null;
+    }
+    if (reconcileInFlightRef.current) {
+      return await reconcileInFlightRef.current;
+    }
+    const run = (async () => {
     const syncedUserId = await readStoreValue('accountSyncedUserId');
     const storedLastSync = await readStoreValue('accountLastSyncedAt');
     const isDirty = Boolean(await readStoreValue('accountConveyorsDirty'));
@@ -288,6 +297,15 @@ export function AccountProvider({ children }) {
       setSyncError(errMsg);
       if (!silent) {
         addNotification(errMsg, 'error');
+      }
+    }
+    })();
+    reconcileInFlightRef.current = run;
+    try {
+      return await run;
+    } finally {
+      if (reconcileInFlightRef.current === run) {
+        reconcileInFlightRef.current = null;
       }
     }
   }, [addNotification, readLocalConveyors, saveSyncMeta, t, writeLocalConveyors]);
@@ -679,9 +697,10 @@ export function AccountProvider({ children }) {
     setSyncError(null);
 
     pushTimerRef.current = setTimeout(async () => {
-      if (!userRef.current || pendingMergeRef.current) return;
+      if (!userRef.current || userRef.current.id !== activeUser.id || pendingMergeRef.current) return;
       try {
         const res = await window.electronAPI.account.saveCloudConveyors({ templates, categories });
+        if (userRef.current?.id !== activeUser.id) return;
         if (res && res.success) {
           saveSyncMeta(activeUser.id, res.updatedAt, false);
           setIsOfflineSession(false);

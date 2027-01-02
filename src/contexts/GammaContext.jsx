@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { getConfigKey, setConfigKey, subscribeConfig } from '../services/store';
+import { getConfigKey, setConfigKey, subscribeConfig, isStoreHydrated } from '../services/store';
 import { setDisplayGamma, resetDisplayGamma, getDisplays, onDisplaysChanged } from '../services/gamma';
 import { registerGlobalShortcut, unregisterGlobalShortcut } from '../services/hotkeyService';
 
@@ -123,7 +123,9 @@ export function GammaProvider({ children }) {
         if (nextTarget && nextTarget !== currentTarget) {
           selectedDisplayRef.current = nextTarget;
           setSelectedDisplay(nextTarget);
-          setConfigKey('selectedGammaDisplay', nextTarget);
+          if (isStoreHydrated()) {
+            setConfigKey('selectedGammaDisplay', nextTarget);
+          }
         }
       }
       return normalized;
@@ -162,7 +164,7 @@ export function GammaProvider({ children }) {
   }, []);
 
   // Pure toggle function with debounce and outside-updater side effects
-  const toggleGamma = useCallback(() => {
+  const toggleGamma = useCallback(async () => {
     const now = Date.now();
     if (now - lastToggleTimeRef.current < 300) {
       return; // Debounce double-invocations or OS repeat
@@ -172,10 +174,10 @@ export function GammaProvider({ children }) {
     const nextState = !isNightVisionRef.current;
     const targetDisplay = selectedDisplayRef.current;
 
-    if (nextState) {
-      applyGammaLevel(100, targetDisplay);
-    } else {
-      applyGammaLevel(0, targetDisplay);
+    const res = await applyGammaLevel(nextState ? 100 : 0, targetDisplay);
+    if (nextState && res && res.ok === false) {
+      setIsNightVision(false);
+      return;
     }
     setIsNightVision(nextState);
   }, [applyGammaLevel]);
@@ -210,7 +212,7 @@ export function GammaProvider({ children }) {
     setConfigKey('gammaBind', value);
   }, []);
 
-  const handleSetSelectedDisplay = useCallback((disp) => {
+  const handleSetSelectedDisplay = useCallback(async (disp) => {
     if (!disp || disp === selectedDisplayRef.current) return;
     const oldDisp = selectedDisplayRef.current;
 
@@ -219,30 +221,38 @@ export function GammaProvider({ children }) {
     setSelectedDisplay(disp);
     setConfigKey('selectedGammaDisplay', disp);
 
-    // If night vision is currently active, transition smoothly:
-    // clear old monitor(s) and apply to new monitor selection
+    // If night vision is currently active, transition sequentially so reset never races apply
     if (isNightVisionRef.current) {
       if (oldDisp === 'all' && disp !== 'all') {
-        resetDisplayGamma('all');
+        await resetDisplayGamma('all');
       } else if (oldDisp && oldDisp !== 'all' && disp !== 'all') {
-        resetDisplayGamma(oldDisp);
+        await resetDisplayGamma(oldDisp);
       }
-      applyGammaLevel(100, disp);
+      if (selectedDisplayRef.current === disp && isNightVisionRef.current) {
+        const res = await applyGammaLevel(100, disp);
+        if (res && res.ok === false) {
+          setIsNightVision(false);
+        }
+      }
     } else if (oldDisp) {
-      resetDisplayGamma(oldDisp);
+      await resetDisplayGamma(oldDisp);
       setGammaError(null);
     }
   }, [applyGammaLevel]);
 
-  const enableGamma = useCallback(() => {
+  const enableGamma = useCallback(async () => {
     const disp = selectedDisplayRef.current || selectedDisplay;
-    applyGammaLevel(100, disp);
+    const res = await applyGammaLevel(100, disp);
+    if (res && res.ok === false) {
+      setIsNightVision(false);
+      return;
+    }
     setIsNightVision(true);
   }, [selectedDisplay, applyGammaLevel]);
 
-  const disableGamma = useCallback(() => {
+  const disableGamma = useCallback(async () => {
     const disp = selectedDisplayRef.current || selectedDisplay;
-    applyGammaLevel(0, disp);
+    await applyGammaLevel(0, disp);
     setIsNightVision(false);
   }, [selectedDisplay, applyGammaLevel]);
 

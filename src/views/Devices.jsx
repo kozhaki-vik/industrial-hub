@@ -549,8 +549,12 @@ export default function Devices() {
                 const conn = getConnectionInfo(device);
                 const ConnIcon = conn.Icon;
                 const isHighlighted = highlightedId === device.deviceId;
-                const trayChecked = device.trayEnabledForDevice !== false;
-                const notifyChecked = device.notifyEnabledForDevice !== false;
+                const trayChecked = Object.prototype.hasOwnProperty.call(settings.deviceTrayVisibility || {}, device.deviceId)
+                  ? settings.deviceTrayVisibility[device.deviceId] !== false
+                  : device.trayEnabledForDevice !== false;
+                const notifyChecked = Object.prototype.hasOwnProperty.call(settings.deviceNotifyEnabled || {}, device.deviceId)
+                  ? settings.deviceNotifyEnabled[device.deviceId] !== false
+                  : device.notifyEnabledForDevice !== false;
 
                 return (
                   <div

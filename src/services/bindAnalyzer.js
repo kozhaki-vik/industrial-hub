@@ -1,6 +1,16 @@
 export const bindSignatures = [
   // --- КОРОТКИЕ БИНДЫ ---
   {
+    id: 'auto_swim',
+    name: 'Авто-плавание',
+    desc: 'Всплытие и движение вперед в воде',
+    command: 'forward;sprint;jump',
+    icon: 'waves',
+    color: 'cyan',
+    isLong: false,
+    match: (cmd) => /\bjump\b/.test(cmd) && /\bforward\b/.test(cmd) && /\bsprint\b/.test(cmd)
+  },
+  {
     id: 'autorun',
     name: 'Авто-бег',
     desc: 'Бег вперед без зажатия клавиш',
@@ -29,16 +39,6 @@ export const bindSignatures = [
     color: 'amber',
     isLong: false,
     match: (cmd) => /^duck$/i.test(cmd.trim()) || /duck 1;duck 0/.test(cmd) || /~duck/.test(cmd)
-  },
-  {
-    id: 'auto_swim',
-    name: 'Авто-плавание',
-    desc: 'Всплытие и движение вперед в воде',
-    command: 'forward;sprint;jump',
-    icon: 'waves',
-    color: 'cyan',
-    isLong: false,
-    match: (cmd) => /\bjump\b/.test(cmd) && /\bforward\b/.test(cmd) && /\bsprint\b/.test(cmd)
   },
   {
     id: 'zoom_hold',
@@ -170,7 +170,7 @@ export const bindSignatures = [
     icon: 'volume-x',
     color: 'purple',
     isLong: true,
-    match: (cmd) => (/\baudio\.master\b/.test(cmd) || /\baudio\.game\b/.test(cmd)) && /\b0\b/.test(cmd) && !/\b0\.05\b/.test(cmd)
+    match: (cmd) => (/\baudio\.master\b/.test(cmd) || /\baudio\.game\b/.test(cmd)) && /(?:^|\s)0(?:\.0+)?(?:\s|;|$)/.test(cmd)
   },
   {
     id: 'quiet_mode',
@@ -240,7 +240,7 @@ export const bindSignatures = [
     icon: 'bandage',
     color: 'emerald',
     isLong: true,
-    match: (cmd) => /\b-2072273936\b/.test(cmd)
+    match: (cmd) => /(?:^|[^\d-])-2072273936\b/.test(cmd)
   },
   {
     id: 'craft_syringe',

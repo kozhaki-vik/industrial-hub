@@ -1303,9 +1303,9 @@ namespace IndustrialHubBattery {
                 for (int i = 0; i < actual; i++) {
                     if (chars[i].CharacteristicUuid.IsShortUuid && chars[i].CharacteristicUuid.Value.ShortUuid == 0x2A19) {
                         NativeWin32.BTH_LE_GATT_CHARACTERISTIC battChar = chars[i];
-                        int val = ReadCharacteristicByte(hService, ref battChar, NativeWin32.BLUETOOTH_GATT_FLAG_FORCE_READ_FROM_CACHE);
+                        int val = ReadCharacteristicByte(hService, ref battChar, NativeWin32.BLUETOOTH_GATT_FLAG_NONE);
                         if (val < 0) {
-                            val = ReadCharacteristicByte(hService, ref battChar, NativeWin32.BLUETOOTH_GATT_FLAG_NONE);
+                            val = ReadCharacteristicByte(hService, ref battChar, NativeWin32.BLUETOOTH_GATT_FLAG_FORCE_READ_FROM_CACHE);
                         }
                         return val;
                     }
@@ -2158,8 +2158,10 @@ namespace IndustrialHubBattery {
         }
 
         private BatteryDeviceInfo QueryHidppDevice(IntPtr h, HidDeviceEntry dev, byte devIdx) {
+            int outLen = Math.Max(20, (int)dev.OutputReportLength);
+            int inLen = Math.Max(20, (int)dev.InputReportLength);
             // 1. Fast-fail ping root feature 0x00, func 0x01 (getProtocolVersion)
-            byte[] pingResp = SendHidpp20(h, devIdx, 0x00, 0x01, new byte[] { 0x00, 0x00, 0xAA }, 80, 2);
+            byte[] pingResp = SendHidpp20(h, devIdx, 0x00, 0x01, new byte[] { 0x00, 0x00, 0xAA }, 80, 2, outLen, inLen);
             if (pingResp == null || pingResp.Length < 7) return null;
             if (pingResp[2] == 0x8F || pingResp[2] == 0xFF) return null; // Error / offline / HID++ 1.0 only
             if (pingResp[4] < 2) return null; // Protocol < 2.0
@@ -2168,9 +2170,9 @@ namespace IndustrialHubBattery {
             bool isCharging = false;
 
             // 2. Try UNIFIED_BATTERY (0x1004)
-            byte featUnified = GetFeatureIndex(h, devIdx, 0x1004);
+            byte featUnified = GetFeatureIndex(h, devIdx, 0x1004, outLen, inLen);
             if (featUnified != 0) {
-                byte[] resp = SendHidpp20(h, devIdx, featUnified, 0x01, null, 150, 4);
+                byte[] resp = SendHidpp20(h, devIdx, featUnified, 0x01, null, 150, 4, outLen, inLen);
                 if (resp != null && resp.Length >= 7) {
                     int soc = resp[4];
                     byte levelMask = resp[5];
@@ -2190,9 +2192,9 @@ namespace IndustrialHubBattery {
 
             // 3. Fallback: BATTERY_VOLTAGE (0x1001) — supports both Li-ion and AA 1.5V (e.g. G305)
             if (batteryPct < 0) {
-                byte featVoltage = GetFeatureIndex(h, devIdx, 0x1001);
+                byte featVoltage = GetFeatureIndex(h, devIdx, 0x1001, outLen, inLen);
                 if (featVoltage != 0) {
-                    byte[] resp = SendHidpp20(h, devIdx, featVoltage, 0x00, null, 150, 4);
+                    byte[] resp = SendHidpp20(h, devIdx, featVoltage, 0x00, null, 150, 4, outLen, inLen);
                     if (resp != null && resp.Length >= 7) {
                         int mv = (resp[4] << 8) | resp[5];
                         byte flags = resp[6];
@@ -2209,9 +2211,9 @@ namespace IndustrialHubBattery {
 
             // 4. Fallback: BATTERY_STATUS (0x1000)
             if (batteryPct < 0) {
-                byte featStatus = GetFeatureIndex(h, devIdx, 0x1000);
+                byte featStatus = GetFeatureIndex(h, devIdx, 0x1000, outLen, inLen);
                 if (featStatus != 0) {
-                    byte[] resp = SendHidpp20(h, devIdx, featStatus, 0x00, null, 150, 4);
+                    byte[] resp = SendHidpp20(h, devIdx, featStatus, 0x00, null, 150, 4, outLen, inLen);
                     if (resp != null && resp.Length >= 7) {
                         int lvl = resp[4];
                         byte st = resp[6];
@@ -2225,9 +2227,9 @@ namespace IndustrialHubBattery {
 
             // 5. Fallback: ADC_MEASUREMENT (0x1F20) — Lightspeed headsets (G733, G535, G Pro X Wireless, G935)
             if (batteryPct < 0) {
-                byte featAdc = GetFeatureIndex(h, devIdx, 0x1F20);
+                byte featAdc = GetFeatureIndex(h, devIdx, 0x1F20, outLen, inLen);
                 if (featAdc != 0) {
-                    byte[] resp = SendHidpp20(h, devIdx, featAdc, 0x00, null, 150, 4);
+                    byte[] resp = SendHidpp20(h, devIdx, featAdc, 0x00, null, 150, 4, outLen, inLen);
                     if (resp != null && resp.Length >= 7) {
                         int mv = (resp[4] << 8) | resp[5];
                         byte st = resp[6];
@@ -2246,16 +2248,16 @@ namespace IndustrialHubBattery {
             string devType = "other";
 
             // 6. Query DEVICE_NAME_AND_TYPE (0x0005)
-            byte featName = GetFeatureIndex(h, devIdx, 0x0005);
+            byte featName = GetFeatureIndex(h, devIdx, 0x0005, outLen, inLen);
             if (featName != 0) {
-                byte[] countResp = SendHidpp20(h, devIdx, featName, 0x00, null, 120, 3);
+                byte[] countResp = SendHidpp20(h, devIdx, featName, 0x00, null, 120, 3, outLen, inLen);
                 if (countResp != null && countResp.Length >= 5) {
                     int nameLen = countResp[4];
                     if (nameLen > 0 && nameLen <= 64) {
                         StringBuilder sb = new StringBuilder();
                         int offset = 0;
                         while (offset < nameLen) {
-                            byte[] chunkResp = SendHidpp20(h, devIdx, featName, 0x01, new byte[] { (byte)offset }, 120, 3);
+                            byte[] chunkResp = SendHidpp20(h, devIdx, featName, 0x01, new byte[] { (byte)offset }, 120, 3, outLen, inLen);
                             if (chunkResp == null || chunkResp.Length < 5) break;
                             int take = Math.Min(16, nameLen - offset);
                             for (int b = 0; b < take && (4 + b) < chunkResp.Length; b++) {
@@ -2270,7 +2272,7 @@ namespace IndustrialHubBattery {
                     }
                 }
 
-                byte[] typeResp = SendHidpp20(h, devIdx, featName, 0x02, null, 120, 3);
+                byte[] typeResp = SendHidpp20(h, devIdx, featName, 0x02, null, 120, 3, outLen, inLen);
                 if (typeResp != null && typeResp.Length >= 5) {
                     byte t = typeResp[4];
                     if (t == 0 || t == 2) devType = "keyboard";
@@ -2304,21 +2306,21 @@ namespace IndustrialHubBattery {
             return info;
         }
 
-        private byte GetFeatureIndex(IntPtr h, byte devIdx, ushort featureId) {
-            byte[] resp = SendHidpp20(h, devIdx, 0x00, 0x00, new byte[] { (byte)(featureId >> 8), (byte)(featureId & 0xFF) }, 120, 3);
+        private byte GetFeatureIndex(IntPtr h, byte devIdx, ushort featureId, int outLen, int inLen) {
+            byte[] resp = SendHidpp20(h, devIdx, 0x00, 0x00, new byte[] { (byte)(featureId >> 8), (byte)(featureId & 0xFF) }, 120, 3, outLen, inLen);
             if (resp == null || resp.Length < 5) return 0;
             if (resp[2] == 0x8F || resp[2] == 0xFF) return 0;
             return resp[4];
         }
 
-        private byte[] SendHidpp20(IntPtr h, byte devIdx, byte featureIdx, byte funcId, byte[] args, int timeoutMs, int maxAttempts) {
-            byte[] pkt = new byte[20];
+        private byte[] SendHidpp20(IntPtr h, byte devIdx, byte featureIdx, byte funcId, byte[] args, int timeoutMs, int maxAttempts, int outLen, int inLen) {
+            byte[] pkt = new byte[Math.Max(20, outLen)];
             pkt[0] = 0x11; // Long HID++ report
             pkt[1] = devIdx;
             pkt[2] = featureIdx;
             pkt[3] = (byte)((funcId << 4) | (SW_ID & 0x0F));
             if (args != null) {
-                int count = Math.Min(args.Length, 16);
+                int count = Math.Min(args.Length, pkt.Length - 4);
                 Array.Copy(args, 0, pkt, 4, count);
             }
 
@@ -2326,7 +2328,7 @@ namespace IndustrialHubBattery {
             if (!NativeWin32.OverlappedWrite(h, pkt, timeoutMs)) return null;
 
             Stopwatch deadline = Stopwatch.StartNew();
-            byte[] rx = new byte[20];
+            byte[] rx = new byte[Math.Max(20, inLen)];
             for (int attempt = 0; attempt < maxAttempts; attempt++) {
                 int remaining = timeoutMs - (int)deadline.ElapsedMilliseconds;
                 if (remaining <= 0) break;
@@ -3382,7 +3384,10 @@ namespace IndustrialHubBattery {
                     if (devType == "other") devType = "mouse";
 
                     BatteryDeviceInfo info = new BatteryDeviceInfo();
-                    info.DeviceId = DeviceClassifier.NormalizeId(string.Format("hid:3554:{0:x4}", dev.ProductId));
+                    string compxId = !string.IsNullOrEmpty(dev.SerialNumber)
+                        ? string.Format("hid:3554:{0:x4}:{1}", dev.ProductId, dev.SerialNumber.Trim())
+                        : string.Format("hid:3554:{0:x4}", dev.ProductId);
+                    info.DeviceId = DeviceClassifier.NormalizeId(compxId);
                     info.Name = resolvedName;
                     info.Type = devType;
                     info.BatteryLevel = pct;

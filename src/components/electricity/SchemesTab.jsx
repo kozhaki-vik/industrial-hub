@@ -32,6 +32,7 @@ import {
   deleteCustomScheme,
 } from '../../services/schemesService';
 import { useNotification } from '../../contexts/NotificationContext';
+import { showConfirm } from '../ConfirmModal';
 import SchemeCanvas from './SchemeCanvas';
 import SchemeCalculatorPanel from './SchemeCalculatorPanel';
 import SchemePhotoImportModal from './SchemePhotoImportModal';
@@ -296,7 +297,14 @@ export default function SchemesTab() {
   );
 
   const handleDeleteMine = useCallback(
-    (id) => {
+    async (id) => {
+      const confirmed = await showConfirm({
+        title: t('elec_schemes_delete_mine', 'Удалить из Моих схем'),
+        message: t('elec_schemes_delete_confirm', 'Удалить выбранную схему? Это действие необратимо.'),
+        confirmText: t('delete', 'Удалить'),
+        danger: true,
+      });
+      if (!confirmed) return;
       const updated = deleteCustomScheme(id);
       setSavedSchemes(updated);
       if (selectedSchemeKey === `custom:${id}`) {
@@ -339,6 +347,13 @@ export default function SchemesTab() {
 
   const handleDeleteCatalog = useCallback(
     async (id) => {
+      const confirmed = await showConfirm({
+        title: t('elec_schemes_delete_catalog', 'Удалить из каталога VPS'),
+        message: t('elec_schemes_delete_catalog_confirm', 'Удалить схему из общего каталога VPS для всех пользователей?'),
+        confirmText: t('delete', 'Удалить'),
+        danger: true,
+      });
+      if (!confirmed) return;
       setDeletingId(id);
       try {
         const res = await deleteSchemeFromCatalog(id);

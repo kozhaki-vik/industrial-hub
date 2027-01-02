@@ -177,8 +177,8 @@ if (localeMaps.ru && localeMaps.ua && localeMaps.en) {
             }
         }
     }
-    // Check forbidden standalone words in locale values (Latin & Cyrillic word boundaries)
-    const forbiddenWordRe = /(?:^|[^\p{L}\p{N}_])(Vision|AI|ИИ|ШІ)(?:$|[^\p{L}\p{N}_])/u;
+    // Check forbidden standalone words in locale values (Latin & Cyrillic word boundaries, case-insensitive)
+    const forbiddenWordRe = /(?:^|[^\p{L}\p{N}_])(Vision|AI|ИИ|ШІ)(?:$|[^\p{L}\p{N}_])/iu;
     for (const [lang, map] of Object.entries(localeMaps)) {
         for (const [key, val] of map.entries()) {
             if (typeof val === 'string' && forbiddenWordRe.test(val)) {
@@ -310,7 +310,7 @@ if (fs.existsSync(serverRoot) && fs.existsSync(botRoot)) {
         }
     }
 
-    // $serverFiles / $botFiles drift check
+    // $serverFiles / $botFiles bidirectional drift check
     const serverList = parsePsArray(deployTxt, 'serverFiles');
     const botList = parsePsArray(deployTxt, 'botFiles');
     if (serverList) {
@@ -321,6 +321,11 @@ if (fs.existsSync(serverRoot) && fs.existsSync(botRoot)) {
         for (const rel of actualServer) {
             if (!serverList.has(rel)) {
                 fail(`[deploy-drift] Server file missing from $serverFiles: ${rel}`);
+            }
+        }
+        for (const rel of serverList) {
+            if (!fs.existsSync(path.join(serverRoot, rel))) {
+                fail(`[deploy-drift] Stale entry in $serverFiles does not exist on disk: ${rel}`);
             }
         }
     } else {
@@ -336,8 +341,37 @@ if (fs.existsSync(serverRoot) && fs.existsSync(botRoot)) {
                 fail(`[deploy-drift] Bot file missing from $botFiles: ${rel}`);
             }
         }
+        for (const rel of botList) {
+            if (!fs.existsSync(path.join(botRoot, rel))) {
+                fail(`[deploy-drift] Stale entry in $botFiles does not exist on disk: ${rel}`);
+            }
+        }
     } else {
         fail('[deploy-drift] Could not parse $botFiles in deploy_to_vps.ps1');
+    }
+
+    // Industrial Hub Web checks (GPU CSS, cursor, lock sync)
+    const webRoot = path.join(workspaceRoot, 'Industrial Hub Web');
+    if (fs.existsSync(webRoot)) {
+        checkLockSync(webRoot, 'Industrial Hub Web');
+        const webFiles = walkFiles(path.join(webRoot, 'src'), {
+            exts: new Set(['.js', '.jsx', '.ts', '.tsx', '.css'])
+        });
+        for (const wf of webFiles) {
+            const wtxt = readUtf8(wf);
+            const relW = path.relative(workspaceRoot, wf).replace(/\\/g, '/');
+            for (const rule of [
+                { name: 'animate-pulse', re: /\banimate-pulse\b/ },
+                { name: 'backdrop-blur', re: /\bbackdrop-blur\b/ },
+                { name: 'shadowBlur', re: /\bshadowBlur\b/ },
+                { name: 'cursor-help', re: /\bcursor-help\b/ },
+                { name: 'cursor: help', re: /cursor\s*:\s*help\b/i }
+            ]) {
+                if (rule.re.test(wtxt)) {
+                    fail(`[web-style] Forbidden "${rule.name}" in ${relW}`);
+                }
+            }
+        }
     }
 
     // Shared data parity check (items_ru, rustItemLabels, defaultConveyors, itemsDB, PRIVACY/TERMS)

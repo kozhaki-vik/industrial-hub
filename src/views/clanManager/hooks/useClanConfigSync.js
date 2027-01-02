@@ -60,7 +60,8 @@ export function useClanConfigSync({
   lastVerifiedLinkRef,
   lastVerifiedRecruitmentLinkRef,
   saveStatus,
-  addLog
+  addLog,
+  isReadOnlyRef
 }) {
   const fetchConfig = useCallback((overrideGuildId) => {
     if (!ws || wsStatus !== 'online') {
@@ -98,6 +99,7 @@ export function useClanConfigSync({
   }, [ws, wsStatus, isDevAdminActive, activeDevGuildIdRef]);
 
   const flushSave = useCallback(() => {
+    if (isReadOnlyRef?.current) return;
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -137,9 +139,10 @@ export function useClanConfigSync({
       }
     }));
     addLog('Auto-saving config (batched)...');
-  }, [ws, wsStatus, saveStatus, setSaveStatus, isDevAdminActive, activeDevGuildIdRef, saveTimerRef, pendingConfigRef, latestConfigRef, lastSavedConfigRef, lastSaveTimeRef, lastSaveDispatchTimeRef, addLog]);
+  }, [ws, wsStatus, saveStatus, setSaveStatus, isDevAdminActive, activeDevGuildIdRef, saveTimerRef, pendingConfigRef, latestConfigRef, lastSavedConfigRef, lastSaveTimeRef, lastSaveDispatchTimeRef, addLog, isReadOnlyRef]);
 
   const queueAutoSave = useCallback((newConfig, immediate = false) => {
+    if (isReadOnlyRef?.current) return;
     lastLocalEditTimeRef.current = Date.now();
     setConfig(newConfig);
     latestConfigRef.current = newConfig;
@@ -166,7 +169,7 @@ export function useClanConfigSync({
         flushSave();
       }, delay);
     }
-  }, [lastLocalEditTimeRef, setConfig, latestConfigRef, pendingConfigRef, setSaveStatus, lastSaveTimeRef, saveTimerRef, flushSave]);
+  }, [lastLocalEditTimeRef, setConfig, latestConfigRef, pendingConfigRef, setSaveStatus, lastSaveTimeRef, saveTimerRef, flushSave, isReadOnlyRef]);
 
   const autoSaveConfig = useCallback((updatedConfig, immediate = true) => {
     queueAutoSave(updatedConfig, immediate);

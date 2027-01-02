@@ -180,7 +180,8 @@ export class SeasonalOverlayManager {
   }
 
   start() {
-    if (this.destroyed) return;
+    if (this.destroyed || this.started) return;
+    this.started = true;
     screen.on('display-added', this._onDisplayChange);
     screen.on('display-removed', this._onDisplayChange);
     screen.on('display-metrics-changed', this._onDisplayChange);

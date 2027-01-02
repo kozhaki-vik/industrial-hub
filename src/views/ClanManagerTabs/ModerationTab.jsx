@@ -133,6 +133,17 @@ export default function ModerationTab() {
                 queueAutoSave({ ...config, moderationConfigJson: JSON.stringify(updated) }, immediate);
               };
 
+              const handleUpdateWarnFields = (patch, immediate = true) => {
+                const updated = {
+                  ...modCfg,
+                  warnings: {
+                    ...warns,
+                    ...patch
+                  }
+                };
+                queueAutoSave({ ...config, moderationConfigJson: JSON.stringify(updated) }, immediate);
+              };
+
               const handleAddBadWord = (word) => {
                 const clean = (word || '').trim().toLowerCase();
                 if (!clean) return;
@@ -171,7 +182,8 @@ export default function ModerationTab() {
                 const updated = {
                   ...modCfg,
                   antiMention: { ...am, ignoreRoles: current },
-                  badWords: { ...bw, ignoreRoles: current }
+                  badWords: { ...bw, ignoreRoles: current },
+                  warnings: { ...warns, ignoreRoles: current }
                 };
                 queueAutoSave({ ...config, moderationConfigJson: JSON.stringify(updated) }, true);
               };
@@ -642,14 +654,11 @@ export default function ModerationTab() {
                       } else if (val === 'ban') {
                         handleUpdateWarn('action', 'ban', true);
                       } else if (val === 'timeout_1440') {
-                        handleUpdateWarn('action', 'timeout', false);
-                        handleUpdateWarn('durationMinutes', 1440, true);
+                        handleUpdateWarnFields({ action: 'timeout', durationMinutes: 1440 }, true);
                       } else if (val === 'timeout_10080') {
-                        handleUpdateWarn('action', 'timeout', false);
-                        handleUpdateWarn('durationMinutes', 10080, true);
+                        handleUpdateWarnFields({ action: 'timeout', durationMinutes: 10080 }, true);
                       } else {
-                        handleUpdateWarn('action', 'timeout', false);
-                        handleUpdateWarn('durationMinutes', 60, true);
+                        handleUpdateWarnFields({ action: 'timeout', durationMinutes: 60 }, true);
                       }
                     }}
                     className="w-full px-3.5 py-2 border border-slate-200 dark:border-slate-700 rounded-xl dark:bg-slate-800/50 dark:text-white text-xs focus:ring-2 focus:ring-orange-500/50 outline-none cursor-pointer"

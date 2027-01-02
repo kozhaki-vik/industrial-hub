@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Wrench } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { checkUpdates } from '../utils/SmartPatcher';
@@ -9,8 +9,7 @@ export default function SplashScreen({ onComplete }) {
   const [updateStatus, setUpdateStatus] = useState(null);
   const [progressData, setProgressData] = useState(null);
   const [downloadSpeed, setDownloadSpeed] = useState(0); // bytes per second
-  // eslint-disable-next-line no-unused-vars
-  const [lastTick, setLastTick] = useState({ bytes: 0, time: 0 });
+  const lastTickRef = useRef(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -53,16 +52,16 @@ export default function SplashScreen({ onComplete }) {
         }
         setProgressData(data);
 
-        setLastTick((prev) => {
-          const now = Date.now();
-          if (now - prev.time > 1000) {
-            const bytesDiff = data.downloadedBytes - prev.bytes;
-            const timeDiffSec = (now - prev.time) / 1000;
-            setDownloadSpeed(bytesDiff / timeDiffSec);
-            return { bytes: data.downloadedBytes, time: now };
-          }
-          return prev;
-        });
+        const now = Date.now();
+        const bytes = Number(data?.downloadedBytes) || 0;
+        if (!lastTickRef.current) {
+          lastTickRef.current = { bytes, time: now };
+        } else if (now - lastTickRef.current.time > 1000) {
+          const bytesDiff = Math.max(0, bytes - lastTickRef.current.bytes);
+          const timeDiffSec = (now - lastTickRef.current.time) / 1000;
+          setDownloadSpeed(bytesDiff / timeDiffSec);
+          lastTickRef.current = { bytes, time: now };
+        }
       });
     }
 

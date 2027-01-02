@@ -34,7 +34,26 @@ export default function Gamma() {
   const [recordingError, setRecordingError] = useState(null);
   const recorderRef = useRef(null);
 
+  const SAFE_SINGLE_GAMMA_KEYS = new Set([
+    'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12',
+    'END', 'HOME', 'INSERT', 'INS', 'DELETE', 'DEL', 'PAGEUP', 'PGUP', 'PAGEDOWN', 'PGDN',
+    'UP', 'UPARROW', 'DOWN', 'DOWNARROW', 'LEFT', 'LEFTARROW', 'RIGHT', 'RIGHTARROW',
+    'PRINTSCREEN', 'PRTSC', 'SCROLLLOCK', 'SCRLK', 'PAUSE', 'BREAK', 'PAUSE/BREAK',
+    'KEYPAD0', 'KEYPAD1', 'KEYPAD2', 'KEYPAD3', 'KEYPAD4', 'KEYPAD5', 'KEYPAD6', 'KEYPAD7', 'KEYPAD8', 'KEYPAD9',
+    'KEYPADDIVIDE', 'KEYPADMULTIPLY', 'KEYPADMINUS', 'KEYPADPLUS', 'KEYPADPERIOD', 'KEYPADENTER',
+    'NUM0', 'NUM1', 'NUM2', 'NUM3', 'NUM4', 'NUM5', 'NUM6', 'NUM7', 'NUM8', 'NUM9',
+    'NUMDIV', 'NUMMULT', 'NUMSUB', 'NUMADD', 'NUMDEC'
+  ]);
+
   const handleKeyClick = (key) => {
+    if (!key || typeof key !== 'string') return;
+    const upper = key.trim().toUpperCase();
+    if (!upper.includes('+') && !SAFE_SINGLE_GAMMA_KEYS.has(upper)) {
+      setRecordingError(t('gamma_requires_modifier_tip'));
+      setRecordedShortcut(null);
+      setIsShortcutModalOpen(true);
+      return;
+    }
     setGammaBind(key);
   };
 

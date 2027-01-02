@@ -468,6 +468,17 @@ export class BatteryManager {
         this.pollNow().catch(() => {});
       } else {
         this._clearPollTimer();
+        this._stopGameResumeWatcher();
+        if (this.initialTimer) {
+          clearTimeout(this.initialTimer);
+          this.initialTimer = null;
+        }
+        if (this.resumeTimer) {
+          clearTimeout(this.resumeTimer);
+          this.resumeTimer = null;
+        }
+        this.pausedByGame = false;
+        this.pausedGameName = null;
       }
     }
 
@@ -607,8 +618,12 @@ export class BatteryManager {
     this.isScanning = true;
     this.pollPromise = this._executePoll()
       .finally(() => {
+        const wasScanning = this.isScanning;
         this.isScanning = false;
         this.pollPromise = null;
+        if (wasScanning && !this.destroyed) {
+          this._broadcastUpdate();
+        }
       });
 
     return await this.pollPromise;
@@ -620,6 +635,7 @@ export class BatteryManager {
       this.lastUpdatedAt = new Date().toISOString();
       this.lastError = null;
       this.hasCompletedFirstPoll = true;
+      this.isScanning = false;
       this.syncTrays();
       this._broadcastUpdate();
       this._scheduleNextPoll();
@@ -633,7 +649,7 @@ export class BatteryManager {
       runningVendorApps: []
     };
     try {
-      envStatus = await detectProtectedGameAndVendorApps();
+      envStatus = await detectProtectedGameAndVendorApps({ forceRefresh: true });
     } catch (err) {
       this._log('warn', 'Failed to detect running game/vendor apps before battery poll:', err?.message || err);
     }
@@ -769,6 +785,7 @@ export class BatteryManager {
       this.lastError = collectedErrors[0];
     }
 
+    this.isScanning = false;
     this._evaluateLowBatteryAlerts(this._getEnrichedDevices());
     this.syncTrays();
     this._scheduleNextPoll();

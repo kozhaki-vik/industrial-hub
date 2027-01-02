@@ -155,9 +155,12 @@ export function isValidHex(hex) {
  * Normalizes input to 6-digit uppercase hex with leading '#'
  */
 export function normalizeHex(hex) {
-  if (!hex) return '#000000';
+  if (!hex || typeof hex !== 'string') return '#000000';
   let str = hex.trim();
   if (!str.startsWith('#')) str = '#' + str;
+  if (!/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(str)) {
+    return '#000000';
+  }
   if (str.length === 4) {
     str = '#' + str[1] + str[1] + str[2] + str[2] + str[3] + str[3];
   }

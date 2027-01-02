@@ -86,8 +86,9 @@ const VoteTemplateCard = React.memo(function VoteTemplateCard({
     setUploadingBanner(true);
     setUploadError('');
 
+    const slotName = tpl?.id ? `vote_${String(tpl.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)}` : `vote_${index}`;
     try {
-      const res = await uploadBanner(file, 'votes', effectiveGuildId);
+      const res = await uploadBanner(file, slotName, effectiveGuildId);
       if (res.success && res.url) {
         await new Promise((resolve, reject) => {
           const img = new Image();
@@ -124,7 +125,9 @@ const VoteTemplateCard = React.memo(function VoteTemplateCard({
     onUpdate(index, 'banner', '', true);
     if (cur && cur.includes('/uploads/banners/')) {
       try {
-        await deleteBanner('votes', effectiveGuildId);
+        const match = cur.match(/\/uploads\/banners\/[^/?#]+_([^./?#]+)\./);
+        const slotToDelete = match ? match[1] : 'votes';
+        await deleteBanner(slotToDelete, effectiveGuildId);
       } catch (err) {
         console.warn('[VotesTab] Could not delete banner from server disk:', err.message);
       }
@@ -188,7 +191,7 @@ const VoteTemplateCard = React.memo(function VoteTemplateCard({
           <select
             disabled={isReadOnly}
             className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/30 cursor-pointer font-medium disabled:opacity-60"
-            value={tpl.day || t('clan_thursday', 'Четверг')}
+            value={tpl.day || 'Четверг'}
             onChange={e => onUpdate(index, 'day', e.target.value, true)}
           >
             <option value="Понедельник">{t('clan_monday', 'Понедельник')}</option>

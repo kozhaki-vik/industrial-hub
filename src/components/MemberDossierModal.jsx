@@ -161,6 +161,9 @@ function MemberDossierModal({
 
       setGlobalData(null);
       setGlobalSearchError(null);
+      setSelectedTargetGuildId('');
+      setLeaderMessageText('');
+      setLeaderMessageSuccess(false);
       setSaveSuccess(false);
       setSaveError(null);
       setLeaderMessageText('');

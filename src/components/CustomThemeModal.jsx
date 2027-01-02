@@ -285,7 +285,7 @@ export default function CustomThemeModal({ isOpen, onClose }) {
                     className="px-2.5 py-1 rounded-lg font-medium opacity-60 hover:opacity-100 transition-opacity"
                     style={{ color: colors.text }}
                   >
-                    Серверы
+                    {t('nav_binds', 'Бинды')}
                   </span>
                   <span 
                     className="px-2.5 py-1 rounded-lg font-medium opacity-60 hover:opacity-100 transition-opacity"
@@ -509,8 +509,9 @@ export default function CustomThemeModal({ isOpen, onClose }) {
                             if (isValidHex(e.target.value)) {
                               handleColorChange(field.key, e.target.value);
                             } else {
-                              // Reset to valid color
-                              setColors({ ...colors, [field.key]: currentColor });
+                              const fallbackHex = normalizeHex(customTheme?.[field.key] || DEFAULT_CUSTOM_THEME[field.key]);
+                              setColors(prev => ({ ...prev, [field.key]: fallbackHex }));
+                              applyLivePreview({ ...colors, [field.key]: fallbackHex });
                             }
                           }}
                           className="w-full font-mono text-xs font-semibold px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-orange-500 shadow-xs"

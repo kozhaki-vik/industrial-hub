@@ -30,7 +30,8 @@ export function computeCanonicalItemsSignature(items) {
     const min = clampItemInt(item.min ?? item.MinAmountInInput ?? item.Min);
     const max = clampItemInt(item.max ?? item.MaxAmountInOutput ?? item.Max);
     const buffer = clampItemInt(item.buffer ?? item.BufferAmount ?? item.Buffer);
-    entries.add(`${key}|${min}|${max}|${buffer}`);
+    const bp = item.isBlueprint || item.IsBlueprint ? 1 : 0;
+    entries.add(`${key}|${min}|${max}|${buffer}|${bp}`);
   }
   return Array.from(entries).sort().join(';');
 }
@@ -130,6 +131,8 @@ function canonicalContentForCompare(tpl) {
     id: String(tpl.id || ''),
     sourceCatalogId: tpl.sourceCatalogId ? String(tpl.sourceCatalogId) : '',
     title: String(tpl.title || '').trim(),
+    titleEn: String(tpl.titleEn || '').trim(),
+    titleUa: String(tpl.titleUa || '').trim(),
     categoryId: String(tpl.categoryId || 'uncategorized'),
     itemsSig: computeCanonicalItemsSignature(tpl.items)
   };
@@ -139,6 +142,8 @@ function templateContentSignature(tpl) {
   if (!tpl || typeof tpl !== 'object') return '';
   return JSON.stringify({
     title: String(tpl.title || '').trim(),
+    titleEn: String(tpl.titleEn || '').trim(),
+    titleUa: String(tpl.titleUa || '').trim(),
     categoryId: String(tpl.categoryId || 'uncategorized'),
     itemsSig: computeCanonicalItemsSignature(tpl.items)
   });
@@ -256,7 +261,7 @@ export function mergeConveyorData(localTemplates, localCategories, cloudTemplate
     if (localSig === cloudSig) {
       mergedTemplates[existingIdx] = {
         ...localTpl,
-        isFavorite: false,
+        isFavorite: Boolean(localTpl.isFavorite || cloudTpl.isFavorite),
         copyCount: Math.max(Number(localTpl.copyCount) || 0, Number(cloudTpl.copyCount) || 0)
       };
       continue;
@@ -270,7 +275,7 @@ export function mergeConveyorData(localTemplates, localCategories, cloudTemplate
         mergedTemplates[existingIdx] = {
           ...cloudTpl,
           items: Array.isArray(cloudTpl.items) ? cloudTpl.items.map((i) => ({ ...i })) : [],
-          isFavorite: false,
+          isFavorite: Boolean(localTpl.isFavorite || cloudTpl.isFavorite),
           copyCount: Math.max(Number(localTpl.copyCount) || 0, Number(cloudTpl.copyCount) || 0)
         };
         continue;
@@ -278,7 +283,7 @@ export function mergeConveyorData(localTemplates, localCategories, cloudTemplate
       if (cloudSig === defSig && localSig !== defSig) {
         mergedTemplates[existingIdx] = {
           ...localTpl,
-          isFavorite: false,
+          isFavorite: Boolean(localTpl.isFavorite || cloudTpl.isFavorite),
           copyCount: Math.max(Number(localTpl.copyCount) || 0, Number(cloudTpl.copyCount) || 0)
         };
         continue;

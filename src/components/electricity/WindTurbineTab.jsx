@@ -30,6 +30,7 @@ const POWER_PRESETS = [
 export default function WindTurbineTab() {
   const { t } = useTranslation();
   const [targetPower, setTargetPower] = useState(80);
+  const [targetPowerDraft, setTargetPowerDraft] = useState('80');
   const [terrain, setTerrain] = useState('plain');
 
   const calc = useMemo(
@@ -37,15 +38,20 @@ export default function WindTurbineTab() {
     [targetPower, terrain]
   );
 
+  const commitPowerValue = (raw) => {
+    const parsed = parseInt(String(raw || '').trim(), 10);
+    const next = Number.isFinite(parsed) ? clamp(parsed, 15, 150) : 80;
+    setTargetPower(next);
+    setTargetPowerDraft(String(next));
+  };
+
   const handleNumberChange = (e) => {
     const raw = e.target.value;
-    if (raw === '') {
-      setTargetPower(20);
-      return;
-    }
+    setTargetPowerDraft(raw);
+    if (raw === '') return;
     const parsed = parseInt(raw, 10);
-    if (!Number.isNaN(parsed)) {
-      setTargetPower(clamp(parsed, 15, 150));
+    if (!Number.isNaN(parsed) && parsed >= 15 && parsed <= 150) {
+      setTargetPower(parsed);
     }
   };
 
@@ -91,10 +97,12 @@ export default function WindTurbineTab() {
               <input
                 id="wind-target-power"
                 type="number"
-                min={20}
+                min={15}
                 max={150}
-                value={targetPower}
+                value={targetPowerDraft}
                 onChange={handleNumberChange}
+                onBlur={(e) => commitPowerValue(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') commitPowerValue(e.currentTarget.value); }}
                 className="w-24 pl-3 pr-9 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-right font-mono font-black text-base text-slate-900 dark:text-white focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 transition-colors"
               />
               <span className="absolute right-3 text-xs font-bold text-slate-400 pointer-events-none">
@@ -110,7 +118,11 @@ export default function WindTurbineTab() {
               max={125}
               step={1}
               value={clamp(targetPower, 20, 125)}
-              onChange={(e) => setTargetPower(Number(e.target.value))}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setTargetPower(next);
+                setTargetPowerDraft(String(next));
+              }}
               className="w-full accent-orange-500 cursor-pointer"
             />
             <div className="flex justify-between text-[11px] font-mono text-slate-400">

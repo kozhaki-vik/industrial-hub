@@ -164,6 +164,15 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
 
   const [selectedItems, setSelectedItems] = useState(getInitialItems());
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  useEffect(() => {
+    if (!searchQuery) {
+      setDebouncedSearchQuery('');
+      return;
+    }
+    const timer = setTimeout(() => setDebouncedSearchQuery(searchQuery), 150);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
   const [leftTab, setLeftTab] = useState('items'); // 'items' | 'categories'
   const [draggedKey, setDraggedKey] = useState(null);
   const [isTrashOver, setIsTrashOver] = useState(false);
@@ -186,8 +195,8 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
   const maxLimit = 30;
   
   const filteredItems = useMemo(() => {
-    if (!searchQuery) return itemsDB;
-    const lowerQ = searchQuery.toLowerCase();
+    if (!debouncedSearchQuery) return itemsDB;
+    const lowerQ = debouncedSearchQuery.toLowerCase();
     
     const scored = itemsDB.map(item => ({
       item,
@@ -195,7 +204,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
     })).filter(x => x.score > 0);
     
     return scored.sort((a, b) => b.score - a.score).map(x => x.item);
-  }, [searchQuery, lang]);
+  }, [debouncedSearchQuery, lang]);
 
   const getEntryKey = (entry) => (entry?.targetCategory ? `cat:${entry.targetCategory}` : `item:${entry?.itemShortname || ''}`);
 
@@ -557,15 +566,17 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
       if (similarity < 0.5) newCopyCount = 0;
     }
 
+    const initialDisplayTitle = getInitialTitle().trim();
+    const titleWasEdited = !initialData || trimmedTitle !== initialDisplayTitle;
     const savedTemplate = {
       id: initialData?.id || `tpl_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      title: !isEn && !isUa ? trimmedTitle : (initialData?.title || trimmedTitle),
-      titleEn: isEn ? trimmedTitle : initialData?.titleEn,
-      titleUa: isUa ? trimmedTitle : initialData?.titleUa,
+      title: titleWasEdited ? trimmedTitle : (initialData?.title || trimmedTitle),
+      titleEn: titleWasEdited ? (isEn ? trimmedTitle : undefined) : initialData?.titleEn,
+      titleUa: titleWasEdited ? (isUa ? trimmedTitle : undefined) : initialData?.titleUa,
       categoryId: categoryId,
       items: cleanedItems,
       isFavorite: initialData?.isFavorite || false,
-      sortOrder: initialData?.sortOrder || 0,
+      sortOrder: initialData?.sortOrder ?? 0,
       copyCount: newCopyCount
     };
     if (initialData?.sourceCatalogId) {
@@ -581,6 +592,7 @@ export default function ConveyorEditorModal({ t, lang, initialData, onClose, onS
   const updateItemLimit = (entryKey, field, value) => {
     if (value !== '' && !/^\d+$/.test(value)) return;
     value = value.replace(/^0+/, '');
+    if (value !== '' && Number(value) > 1000000) value = '1000000';
     setSelectedItems(prev => prev.map(i => {
       if (getEntryKey(i) === entryKey) return { ...i, [field]: value };
       return i;

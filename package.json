@@ -1,7 +1,7 @@
 {
     "name": "industrial-hub",
     "private": false,
-    "version": "2.24.72",
+    "version": "2.24.73",
     "author": "Kozhaki",
     "license": "MIT",
     "description": "Industrial Hub - Desktop Companion Application",
@@ -14,7 +14,7 @@
         "compile:native": "node scripts/compile-native.js",
         "build": "npm run compile:native && vite build",
         "lint": "oxlint",
-        "test": "node --test tests/*.test.mjs",
+        "test": "node --test tests/*.test.mjs && node scripts/test-security-03.mjs && node scripts/test-frame-pacing.mjs",
         "sync:shared": "node scripts/sync-shared-data.mjs",
         "check:shared": "node scripts/sync-shared-data.mjs --check",
         "preview": "vite preview"

@@ -10,6 +10,7 @@ const TASKLIST_MAX_BUFFER = 4 * 1024 * 1024;
 let helperPathGetter = null;
 let cachedSnapshot = null;
 let inFlightPromise = null;
+let inFlightForced = false;
 
 export function configureProcessMonitor({ getHelperPath } = {}) {
   if (typeof getHelperPath === 'function') {
@@ -115,6 +116,7 @@ async function fetchViaFallback() {
     procs,
     runningAppId,
     source: 'fallback',
+    failed: Boolean(tasklistRes.error && !stdout),
     timestamp: Date.now()
   };
 }
@@ -129,21 +131,28 @@ export async function getProcessStatusSnapshot({ forceRefresh = false } = {}) {
     };
   }
 
-  if (!forceRefresh && cachedSnapshot && (Date.now() - cachedSnapshot.timestamp) < CACHE_TTL_MS) {
+  if (!forceRefresh && cachedSnapshot && !cachedSnapshot.failed && (Date.now() - cachedSnapshot.timestamp) < CACHE_TTL_MS) {
     return cachedSnapshot;
   }
 
-  if (inFlightPromise) {
+  if (inFlightPromise && (!forceRefresh || inFlightForced)) {
     return await inFlightPromise;
   }
+  if (forceRefresh && inFlightPromise) {
+    await inFlightPromise.catch(() => {});
+  }
 
+  inFlightForced = forceRefresh;
   inFlightPromise = (async () => {
     const nativeSnap = await fetchViaNativeHelper();
     const snap = nativeSnap || await fetchViaFallback();
-    cachedSnapshot = snap;
+    if (!snap.failed) {
+      cachedSnapshot = snap;
+    }
     return snap;
   })().finally(() => {
     inFlightPromise = null;
+    inFlightForced = false;
   });
 
   return await inFlightPromise;

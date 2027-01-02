@@ -38,27 +38,54 @@ export class AssetManager {
     }
   }
 
-  async downloadBuffer(url) {
+  async downloadBuffer(url, redirectsLeft = 5) {
+    if (redirectsLeft < 0) {
+      throw new Error(`Too many redirects for ${url}`);
+    }
+    let parsedUrl;
     try {
-      const res = await net.fetch(url, { headers: { 'User-Agent': 'Industrial-Hub-Client' } });
+      parsedUrl = new URL(url);
+    } catch {
+      throw new Error(`Invalid URL: ${url}`);
+    }
+    if (parsedUrl.protocol !== 'https:') {
+      throw new Error(`Disallowed protocol for asset download: ${parsedUrl.protocol}`);
+    }
+    try {
+      const res = await net.fetch(parsedUrl.href, {
+        headers: { 'User-Agent': 'Industrial-Hub-Client' },
+        signal: AbortSignal.timeout(15000)
+      });
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status} for ${url}`);
+        throw new Error(`HTTP ${res.status} for ${parsedUrl.href}`);
       }
       return Buffer.from(await res.arrayBuffer());
     } catch (err) {
       return new Promise((resolve, reject) => {
-        https.get(url, { headers: { 'User-Agent': 'Industrial-Hub-Client' } }, (res) => {
+        const req = https.get(parsedUrl.href, { headers: { 'User-Agent': 'Industrial-Hub-Client' } }, (res) => {
           if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
             res.resume();
-            return resolve(this.downloadBuffer(res.headers.location));
+            let nextUrl;
+            try {
+              nextUrl = new URL(res.headers.location, parsedUrl.href).href;
+            } catch {
+              return reject(new Error(`Invalid redirect URL: ${res.headers.location}`));
+            }
+            return this.downloadBuffer(nextUrl, redirectsLeft - 1).then(resolve).catch(reject);
           }
           if (res.statusCode !== 200) {
-            return reject(new Error(`HTTP ${res.statusCode} for ${url}`));
+            res.resume();
+            return reject(new Error(`HTTP ${res.statusCode} for ${parsedUrl.href}`));
           }
           const chunks = [];
           res.on('data', c => chunks.push(c));
           res.on('end', () => resolve(Buffer.concat(chunks)));
-        }).on('error', reject);
+          res.on('error', reject);
+        });
+        req.setTimeout(15000, () => {
+          req.destroy(new Error(`Timeout downloading ${parsedUrl.href}`));
+        });
+        req.on('error', reject);
       });
     }
   }

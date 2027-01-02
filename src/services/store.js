@@ -83,19 +83,30 @@ export const getConfigKey = (key) => {
   return currentConfig[key];
 };
 
+let storeHydrated = !window.electronAPI?.store;
+export const isStoreHydrated = () => storeHydrated;
+
 // Start async load
 (async () => {
   if (window.electronAPI?.store) {
-    const all = await window.electronAPI.store.getAll();
-    if (all && Object.keys(all).length > 0) {
-      currentConfig = { ...currentConfig, ...all };
-      if (typeof all.hidePowerOutagesTab === 'boolean') {
-        try {
-          localStorage.setItem('industrial-hub-hide-power-outages', all.hidePowerOutagesTab ? 'true' : 'false');
-        } catch {}
+    try {
+      const all = await window.electronAPI.store.getAll();
+      if (all && Object.keys(all).length > 0) {
+        currentConfig = { ...currentConfig, ...all };
+        if (typeof all.hidePowerOutagesTab === 'boolean') {
+          try {
+            localStorage.setItem('industrial-hub-hide-power-outages', all.hidePowerOutagesTab ? 'true' : 'false');
+          } catch {}
+        }
+        storeHydrated = true;
+        emitConfigUpdated(all);
+        return;
       }
-      emitConfigUpdated(all);
+    } catch (err) {
+      console.error('[Store] Failed to hydrate config:', err);
     }
+    storeHydrated = true;
+    emitConfigUpdated({});
   }
 })();
 

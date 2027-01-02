@@ -282,7 +282,7 @@ export default function SeasonalEffects() {
   }, [status, settings.enabled, t]);
 
   const HeaderIcon = status.fireworksActive
-    ? Sparkles
+    ? Flame
     : status.effectiveEffect === 'leaves'
     ? Leaf
     : Snowflake;

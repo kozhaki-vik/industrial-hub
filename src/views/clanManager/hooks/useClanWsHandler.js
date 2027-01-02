@@ -346,8 +346,8 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
                 setConfig(prev => {
                   if (!prev) return sanitized;
                   return {
-                    ...sanitized,
                     ...prev,
+                    ...sanitized,
                     configAuditLogJson: sanitized.configAuditLogJson || prev.configAuditLogJson,
                     managerUserId: sanitized.managerUserId || prev.managerUserId
                   };
@@ -492,6 +492,7 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
             });
             if (data.data.channels && data.data.channels.length > 0) {
               setDiscordInfo(prev => ({
+                ...(prev || {}),
                 roles: prev?.roles || [],
                 channels: data.data.channels
               }));
@@ -598,7 +599,7 @@ export function useClanWsHandler({ ws, wsStatus, isDevAdminActive, ctx }) {
           setCreatingLogChannel(false);
           if (!data.error && data.data && data.data.success) {
             if (data.data.channels) {
-              setDiscordInfo(prev => ({ roles: prev?.roles || [], channels: data.data.channels }));
+              setDiscordInfo(prev => ({ ...(prev || {}), roles: prev?.roles || [], channels: data.data.channels }));
             }
             if (data.data.channel) {
               const newChannelId = data.data.channel.id;

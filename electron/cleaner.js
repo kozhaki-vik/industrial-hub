@@ -91,7 +91,7 @@ async function findGameNameByAppId(appId, rustPathOverride = null) {
  * Checks whether Rust (rustclient.exe / Rust.exe) or ANY Steam game (HKCU\Software\Valve\Steam\RunningAppID != 0)
  * is currently running.
  */
-export async function isAnySteamGameRunning(rustPathOverride = null) {
+export async function isAnySteamGameRunning(rustPathOverride = null, { forceRefresh = false } = {}) {
   if (process.platform !== 'win32') {
     return {
       running: false,
@@ -101,7 +101,7 @@ export async function isAnySteamGameRunning(rustPathOverride = null) {
     };
   }
 
-  const snapshot = await getProcessStatusSnapshot();
+  const snapshot = await getProcessStatusSnapshot({ forceRefresh });
   const procs = snapshot && snapshot.procs instanceof Set ? snapshot.procs : new Set();
   const rustProcRunning = procs.has('rustclient.exe') || procs.has('rust.exe');
   const runningAppId = snapshot && Number.isFinite(Number(snapshot.runningAppId)) && Number(snapshot.runningAppId) > 0
@@ -225,12 +225,24 @@ function isDriveRoot(targetPath) {
   return resolved.toLowerCase() === parsed.root.toLowerCase();
 }
 
+function canonicalizeWinPath(rawPath) {
+  if (!rawPath || typeof rawPath !== 'string') return '';
+  try {
+    if (typeof fs.realpathSync?.native === 'function') {
+      return fs.realpathSync.native(rawPath).replace(/[\\/]+$/, '');
+    }
+  } catch {
+    // Fall back to path.resolve below
+  }
+  return path.resolve(rawPath).replace(/[\\/]+$/, '');
+}
+
 export function getProtectedTempDirs() {
   const dirs = [];
   const pushUnique = (dir) => {
     if (!dir || typeof dir !== 'string') return;
     try {
-      const resolved = path.resolve(dir).replace(/[\\/]+$/, '');
+      const resolved = canonicalizeWinPath(dir);
       if (!resolved) return;
       const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
       if (!dirs.some((d) => (process.platform === 'win32' ? d.toLowerCase() : d) === key)) {
@@ -253,7 +265,7 @@ export function isPathProtected(candidatePath, protectedDirs = getProtectedTempD
   if (!candidatePath || !Array.isArray(protectedDirs) || protectedDirs.length === 0) return false;
   let normCand;
   try {
-    normCand = path.resolve(candidatePath).replace(/[\\/]+$/, '');
+    normCand = canonicalizeWinPath(candidatePath);
   } catch {
     return false;
   }
@@ -265,7 +277,7 @@ export function isPathProtected(candidatePath, protectedDirs = getProtectedTempD
     if (!rawProt) continue;
     let normProt;
     try {
-      normProt = path.resolve(rawProt).replace(/[\\/]+$/, '');
+      normProt = canonicalizeWinPath(rawProt);
     } catch {
       continue;
     }
@@ -362,6 +374,16 @@ async function clearDirectoryContents(dirPath, { filterFn = null, removeEmptyDir
   const now = Date.now();
 
   const walkAndDelete = async (currentDir, isRoot) => {
+    let initialDirMtimeMs = null;
+    if (!isRoot && removeEmptyDirs && minDirAgeMs > 0) {
+      try {
+        const preStat = await fs.promises.lstat(currentDir);
+        initialDirMtimeMs = preStat.mtimeMs;
+      } catch {
+        initialDirMtimeMs = null;
+      }
+    }
+
     let entries;
     try {
       entries = await fs.promises.readdir(currentDir, { withFileTypes: true });
@@ -424,8 +446,10 @@ async function clearDirectoryContents(dirPath, { filterFn = null, removeEmptyDir
         const remaining = await fs.promises.readdir(currentDir);
         if (remaining.length === 0) {
           if (minDirAgeMs > 0) {
-            const dirStat = await fs.promises.lstat(currentDir);
-            if (now - dirStat.mtimeMs < minDirAgeMs) return;
+            const refMtime = initialDirMtimeMs !== null
+              ? initialDirMtimeMs
+              : (await fs.promises.lstat(currentDir)).mtimeMs;
+            if (now - refMtime < minDirAgeMs) return;
           }
           await fs.promises.rmdir(currentDir);
         }
@@ -530,7 +554,7 @@ export async function emptyRecycleBin(nativeHelperPath) {
 
 function getSafeTempDir() {
   try {
-    const tmp = path.resolve(os.tmpdir());
+    const tmp = canonicalizeWinPath(os.tmpdir());
     if (!tmp || isDriveRoot(tmp)) return null;
     const lower = tmp.toLowerCase();
     if (!lower.includes('temp') && !lower.includes('tmp')) return null;
@@ -826,7 +850,7 @@ export async function scanStorage({ rustPath, nativeHelperPath }) {
 }
 
 export async function cleanRustMaps({ rustPath }) {
-  const gameStatus = await isAnySteamGameRunning(rustPath);
+  const gameStatus = await isAnySteamGameRunning(rustPath, { forceRefresh: true });
   if (gameStatus.running) {
     return { success: false, blockedByGame: true, gameStatus };
   }
@@ -850,7 +874,7 @@ export async function cleanRustMaps({ rustPath }) {
 }
 
 export async function cleanRustWorkshop({ rustPath }) {
-  const gameStatus = await isAnySteamGameRunning(rustPath);
+  const gameStatus = await isAnySteamGameRunning(rustPath, { forceRefresh: true });
   if (gameStatus.running) {
     return { success: false, blockedByGame: true, gameStatus };
   }
@@ -883,7 +907,7 @@ export async function cleanRecycleBin({ rustPath, nativeHelperPath }) {
 }
 
 export async function cleanSafeCache({ rustPath, ids }) {
-  const gameStatus = await isAnySteamGameRunning(rustPath);
+  const gameStatus = await isAnySteamGameRunning(rustPath, { forceRefresh: true });
   if (gameStatus.running) {
     return { success: false, blockedByGame: true, gameStatus };
   }

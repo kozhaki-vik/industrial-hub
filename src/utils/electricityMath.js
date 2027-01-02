@@ -149,6 +149,31 @@ export function calculateWindTurbine({ targetPower = 80, terrain = 'plain' } = {
   const maxGuaranteedForTerrain = maxAtCap.minPower;
   const turbinesNeeded = exceedsSingleTurbine ? Math.ceil(safeTarget / maxGuaranteedForTerrain) : 1;
 
+  if (exceedsSingleTurbine && turbinesNeeded > 1) {
+    const perTurbineTarget = Math.ceil(safeTarget / turbinesNeeded);
+    let perTurbineFloors = MAX_FLOORS;
+    for (let f = MIN_FLOORS; f <= MAX_FLOORS; f += 1) {
+      if (getPowerAtFloors(f, validTerrain).minPower >= perTurbineTarget) {
+        perTurbineFloors = f;
+        break;
+      }
+    }
+    const perOut = getPowerAtFloors(perTurbineFloors, validTerrain);
+    return {
+      recommendedFloors: perTurbineFloors,
+      towerHeightMeters: perTurbineFloors * METERS_PER_FLOOR,
+      rotorHeightMeters: perTurbineFloors * METERS_PER_FLOOR + MAST_HEIGHT_M,
+      minPower: perOut.minPower,
+      avgPower: perOut.avgPower,
+      maxPower: perOut.maxPower,
+      netMinPower: Math.max(0, perOut.minPower - 1),
+      exceedsSingleTurbine,
+      maxGuaranteedForTerrain,
+      turbinesNeeded,
+      windLevel: perOut.minPower >= 95 ? 'high' : perOut.minPower >= 60 ? 'medium' : 'low',
+    };
+  }
+
   return {
     recommendedFloors,
     towerHeightMeters: recommendedFloors * METERS_PER_FLOOR,

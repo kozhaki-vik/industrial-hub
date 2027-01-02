@@ -89,6 +89,7 @@ function AppMain() {
           <Route path="/devices" element={<Devices />} />
           <Route path="/seasonal" element={<SeasonalEffects />} />
           <Route path="/faq" element={<FaqPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
     </div>

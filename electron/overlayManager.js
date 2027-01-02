@@ -200,9 +200,20 @@ export class OverlayNotificationManager {
       });
     });
 
-    await win.loadFile(path.join(__dirname, 'overlay.html'));
-    await this.readyPromise;
-    return win;
+    try {
+      await win.loadFile(path.join(__dirname, 'overlay.html'));
+      await this.readyPromise;
+      return win;
+    } catch (err) {
+      if (this.overlayWindow === win) {
+        this.overlayWindow = null;
+        this.readyPromise = null;
+      }
+      try {
+        if (!win.isDestroyed()) win.destroy();
+      } catch {}
+      throw err;
+    }
   }
 
   _showSystemNotification(item) {

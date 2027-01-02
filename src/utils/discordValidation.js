@@ -225,7 +225,7 @@ export function validateButtonLabel(label) {
   if (length > DISCORD_LIMITS.BUTTON_LABEL_MAX) {
     return {
       isValid: false,
-      error: `Превышен лимит названия кнопки: ${length}/${DISCORD_LABEL_MAX || 80} символов (максимум 80).`,
+      error: `Превышен лимит названия кнопки: ${length}/${DISCORD_LIMITS.BUTTON_LABEL_MAX} символов (максимум 80).`,
       length,
       max: DISCORD_LIMITS.BUTTON_LABEL_MAX
     };

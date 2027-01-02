@@ -102,7 +102,19 @@ const DISPLAY_KEY_NAMES = {
   'ALT': 'Alt',
   'SHIFT': 'Shift',
   'COMMANDORCONTROL': 'Ctrl',
-  'CONTROL': 'Ctrl'
+  'CONTROL': 'Ctrl',
+  'PLUS': 'Plus',
+  'NUMADD': 'Num +',
+  'NUMSUB': 'Num -',
+  'NUMMULT': 'Num *',
+  'NUMDIV': 'Num /',
+  'NUMDEC': 'Num .',
+  'KEYPADPLUS': 'Num +',
+  'KEYPADMINUS': 'Num -',
+  'KEYPADMULTIPLY': 'Num *',
+  'KEYPADDIVIDE': 'Num /',
+  'KEYPADPERIOD': 'Num .',
+  'KEYPADENTER': 'Num Enter'
 };
 
 // Format any bind into badges array for UI: e.g. "Ctrl+Alt+G" -> ["Ctrl", "Alt", "G"]
@@ -110,7 +122,8 @@ export const formatBindDisplay = (bind) => {
   if (!bind) return [];
   if (typeof bind !== 'string') return [String(bind)];
 
-  const parts = bind.split('+').map(p => p.trim()).filter(Boolean);
+  const normalized = bind.endsWith('++') ? `${bind.slice(0, -1)}Plus` : bind;
+  const parts = normalized.split('+').map(p => p.trim()).filter(Boolean);
   return parts.map(p => {
     const upper = p.toUpperCase();
     if (DISPLAY_KEY_NAMES[upper]) return DISPLAY_KEY_NAMES[upper];
@@ -127,6 +140,11 @@ export const normalizeEventKey = (e) => {
   if (code.startsWith('Key')) return code.slice(3).toUpperCase();
   if (code.startsWith('Digit')) return code.slice(5);
   if (code.startsWith('Numpad') && /^Numpad\d$/.test(code)) return 'Num' + code.slice(6);
+  if (code === 'NumpadAdd') return 'numadd';
+  if (code === 'NumpadSubtract') return 'numsub';
+  if (code === 'NumpadMultiply') return 'nummult';
+  if (code === 'NumpadDivide') return 'numdiv';
+  if (code === 'NumpadDecimal') return 'numdec';
   if (/^F\d{1,2}$/i.test(key)) return key.toUpperCase();
 
   const codeMap = {

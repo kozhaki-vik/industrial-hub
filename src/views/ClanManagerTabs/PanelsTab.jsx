@@ -47,6 +47,8 @@ export default function PanelsTab() {
   const [uploading, setUploading] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const [draft, setDraft] = useState(createEmptyDraft);
+  const draftIdRef = useRef(null);
+  draftIdRef.current = draft?.id || null;
   const fileInputRef = useRef(null);
 
   const textChannels = useMemo(() => {
@@ -59,7 +61,7 @@ export default function PanelsTab() {
       const res = await sendProxyAction('get_custom_panels');
       if (res?.success && Array.isArray(res.panels)) {
         setPanels(res.panels);
-        if (res.panels.length > 0 && !draft.id) {
+        if (res.panels.length > 0 && !draftIdRef.current) {
           setDraft({ ...createEmptyDraft(), ...res.panels[0] });
         }
       }

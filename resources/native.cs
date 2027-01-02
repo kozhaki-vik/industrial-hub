@@ -45,6 +45,7 @@ public class DisplayInfo {
 public class DisplayEnumerator {
     private const uint DISPLAY_DEVICE_ATTACHED_TO_DESKTOP = 0x00000001;
     private const uint DISPLAY_DEVICE_PRIMARY_DEVICE = 0x00000004;
+    private const uint DISPLAY_DEVICE_MIRRORING_DRIVER = 0x00000008;
     private const uint MONITORINFOF_PRIMARY = 0x00000001;
     private const int PROCESS_PER_MONITOR_DPI_AWARE = 2;
 
@@ -195,7 +196,8 @@ public class DisplayEnumerator {
                     adapterMap[name] = adapterStr;
                 }
 
-                if ((adapter.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) != 0) {
+                if ((adapter.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) != 0 &&
+                    (adapter.StateFlags & DISPLAY_DEVICE_MIRRORING_DRIVER) == 0) {
                     if (seen.Add(name)) {
                         var info = new DisplayInfo();
                         info.DeviceName = name;
@@ -501,6 +503,7 @@ public class ProcessStatusController {
     public static void Run() {
         var matched = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool snapOk = false;
 
         IntPtr snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if (snapshot != IntPtr.Zero && snapshot != INVALID_HANDLE_VALUE) {
@@ -508,6 +511,7 @@ public class ProcessStatusController {
                 var pe = new PROCESSENTRY32W();
                 pe.dwSize = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32W));
                 if (Process32FirstW(snapshot, ref pe)) {
+                    snapOk = true;
                     do {
                         string exe = DisplayEnumerator.CleanDeviceName(pe.szExeFile);
                         if (!string.IsNullOrEmpty(exe) && TargetProcesses.Contains(exe)) {
@@ -525,7 +529,7 @@ public class ProcessStatusController {
 
         int runningAppId = ReadSteamRunningAppId();
         var sb = new StringBuilder(128);
-        sb.Append("{\"ok\":true,\"runningAppId\":");
+        sb.Append(snapOk ? "{\"ok\":true,\"runningAppId\":" : "{\"ok\":false,\"runningAppId\":");
         sb.Append(runningAppId);
         sb.Append(",\"matched\":[");
         for (int i = 0; i < matched.Count; i++) {

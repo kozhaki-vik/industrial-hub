@@ -38,6 +38,7 @@ export const NetworkProvider = ({ children }) => {
   const restartingUntilRef = useRef(0);
   const restartingTimerRef = useRef(null);
   const isApplyingDeferredRef = useRef(false);
+  const deviceIdRef = useRef(null);
 
   const applyDeferredPayload = useCallback((payload) => {
     setDeferredUpdatePayload((prev) => {
@@ -81,19 +82,27 @@ export const NetworkProvider = ({ children }) => {
     if (window.electronAPI && window.electronAPI.ipcRenderer && window.electronAPI.ipcRenderer.onUpdateProgress) {
       cleanupIpc = window.electronAPI.ipcRenderer.onUpdateProgress((data) => {
         setUpdateProgress(data);
+        if (data && data.status === 'deferred' && data.version) {
+          applyDeferredPayload({ version: data.version, ready: true });
+        }
       });
     }
     return () => {
       if (cleanupIpc) cleanupIpc();
     };
-  }, []);
+  }, [applyDeferredPayload]);
 
   const getDeviceId = async () => {
-    if (deviceId) return deviceId;
+    if (deviceIdRef.current) return deviceIdRef.current;
+    if (deviceId) {
+      deviceIdRef.current = deviceId;
+      return deviceId;
+    }
     if (electron) {
       try {
         const id = await (electron.ipcRenderer.invoke('network:get-device-id').catch(() => electron.ipcRenderer.invoke('network:get-hwid')));
         if (id) {
+          deviceIdRef.current = id;
           try { localStorage.setItem('hub_device_id', id); } catch {}
           setDeviceId(id);
           return id;
@@ -108,6 +117,7 @@ export const NetworkProvider = ({ children }) => {
       stored = crypto.randomUUID ? crypto.randomUUID() : 'browser_' + Date.now();
       localStorage.setItem('hub_device_id', stored);
     }
+    deviceIdRef.current = stored;
     setDeviceId(stored);
     return stored;
   };
@@ -426,11 +436,19 @@ export const NetworkProvider = ({ children }) => {
         const isRustOpen = await electron.config.isRustRunning();
         if (!isRustOpen && !isApplyingDeferredRef.current) {
           isApplyingDeferredRef.current = true;
-          clearInterval(rustWatcher);
           addLog("Rust was closed. Automatically applying deferred update...");
           const applied = await electron.ipcRenderer.invoke('network:apply-deferred-update', deferredUpdatePayload);
-          if (!applied) {
+          if (applied) {
+            clearInterval(rustWatcher);
+          } else {
             isApplyingDeferredRef.current = false;
+            try {
+              const pending = await electron.ipcRenderer.invoke('network:get-deferred-update');
+              if (!pending) {
+                setDeferredUpdatePayload(null);
+                clearInterval(rustWatcher);
+              }
+            } catch {}
           }
         }
       } catch (e) {

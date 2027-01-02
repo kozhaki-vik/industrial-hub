@@ -77,30 +77,77 @@ $headers = @{
     "User-Agent" = "Industrial-Hub-Release-Script"
 }
 
-# 1. Sign all files with our certificate if needed
-$signtool = Join-Path $env:LOCALAPPDATA "electron-builder\Cache\winCodeSign\winCodeSign-2.6.0\windows-10\x64\signtool.exe"
+# 1. Sign all files with our certificate if needed (discover signtool dynamically and fail closed)
+$signtool = $null
+$winCodeSignBase = Join-Path $env:LOCALAPPDATA "electron-builder\Cache\winCodeSign"
+if (Test-Path -LiteralPath $winCodeSignBase) {
+    $signtool = Get-ChildItem -Path $winCodeSignBase -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match 'x64\\signtool\.exe$' } |
+        Sort-Object FullName -Descending |
+        Select-Object -First 1 -ExpandProperty FullName
+}
+if (-not $signtool) {
+    $sdkBase = "C:\Program Files (x86)\Windows Kits\10\bin"
+    if (Test-Path -LiteralPath $sdkBase) {
+        $signtool = Get-ChildItem -Path $sdkBase -Recurse -Filter "signtool.exe" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'x64\\signtool\.exe$' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+    }
+}
+$expectedThumbprint = "F275C9D48A3325871DB04B0FDFB5701BE34802B7"
+$allowedSigStatuses = @("Valid", "UnknownError", "UntrustedRoot")
+
 foreach ($f in $allFiles) {
     if (-not (Test-Path $f)) {
         Write-Error "File not found: $f"
         exit 1
     }
     if ($f -match '\.(exe|dll|sys)$') {
-        $sig = (Get-AuthenticodeSignature -LiteralPath $f).SignerCertificate.Thumbprint
-        if (-not $sig -or $sig -ne "F275C9D48A3325871DB04B0FDFB5701BE34802B7") {
+        $sigObj = Get-AuthenticodeSignature -LiteralPath $f
+        $sigThumb = if ($sigObj.SignerCertificate) { $sigObj.SignerCertificate.Thumbprint } else { $null }
+        $sigOk = ($sigThumb -eq $expectedThumbprint) -and ($allowedSigStatuses -contains [string]$sigObj.Status)
+        if (-not $sigOk) {
+            if ($sigThumb -eq $expectedThumbprint -and [string]$sigObj.Status -eq "HashMismatch") {
+                Write-Error "Corrupted file detected (HashMismatch): $f"
+                exit 1
+            }
             Write-Host "Signing $f with Industrial Studio certificate..."
-            if (Test-Path $signtool) {
-                & $signtool sign /sha1 F275C9D48A3325871DB04B0FDFB5701BE34802B7 /fd sha256 /tr http://timestamp.digicert.com /td sha256 (Resolve-Path $f).Path
-                if ($LASTEXITCODE -ne 0) {
-                    Write-Error "Code signing failed for $f"
-                    exit 1
-                }
-            } else {
-                Write-Warning "Signtool not found at $signtool. Skipping signature."
+            if (-not $signtool -or -not (Test-Path -LiteralPath $signtool)) {
+                Write-Error "signtool.exe not found; refusing to upload unsigned binary: $f"
+                exit 1
+            }
+            & $signtool sign /sha1 $expectedThumbprint /fd sha256 /tr http://timestamp.digicert.com /td sha256 (Resolve-Path $f).Path
+            if ($LASTEXITCODE -ne 0) {
+                Write-Error "Code signing failed for $f"
+                exit 1
+            }
+            $recheck = Get-AuthenticodeSignature -LiteralPath $f
+            $recheckThumb = if ($recheck.SignerCertificate) { $recheck.SignerCertificate.Thumbprint } else { $null }
+            if (($recheckThumb -ne $expectedThumbprint) -or (-not ($allowedSigStatuses -contains [string]$recheck.Status))) {
+                Write-Error "Post-sign verification failed for $f (status=$($recheck.Status), thumb=$recheckThumb)"
+                exit 1
             }
         } else {
-            Write-Host "File $f is already signed with valid certificate."
+            Write-Host "File $f is already signed with valid certificate (status=$($sigObj.Status))."
         }
     }
+}
+
+# 1c. Generate SHA256SUMS.txt covering all release artifacts
+$exeForSums = $allFiles | Where-Object { $_ -match '\.(exe|zip)$' }
+if ($exeForSums.Count -gt 0) {
+    $sumsDir = Split-Path -Parent (Resolve-Path ($exeForSums | Select-Object -First 1)).Path
+    $sumsPath = Join-Path $sumsDir "SHA256SUMS.txt"
+    $sumLines = foreach ($sf in $exeForSums) {
+        $resolvedSf = (Resolve-Path $sf).Path
+        $hashHex = (Get-FileHash -LiteralPath $resolvedSf -Algorithm SHA256).Hash.ToLower()
+        $assetDotName = ([System.IO.Path]::GetFileName($resolvedSf)) -replace ' ', '.'
+        "$hashHex  $assetDotName"
+    }
+    [System.IO.File]::WriteAllLines($sumsPath, $sumLines, [System.Text.UTF8Encoding]::new($false))
+    $allFiles += $sumsPath
+    Write-Host "Generated SHA256SUMS.txt ($($sumLines.Count) entries)."
 }
 
 # 1b. For stable releases ONLY (X.Y.0, not prerelease), package signed Setup.exe into an unencrypted .zip
@@ -137,14 +184,24 @@ if ((-not $effectivePreRelease) -and (-not $SkipSetupZip)) {
     Write-Host "Skipping Setup ZIP packaging (prerelease=$effectivePreRelease, skipSetupZip=$SkipSetupZip)."
 }
 
-# 2. Check if release already exists on $Repo
+# 2. Check if release already exists on $Repo (including drafts)
 Write-Host "Checking for existing release $tagName on $Repo..."
 $existingRelease = $null
 try {
     $existingRelease = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/tags/$tagName" -Method Get -Headers $headers -ErrorAction Stop
     Write-Host "Found existing release ID: $($existingRelease.id)"
 } catch {
-    # 404 means does not exist yet
+    $statusCode = $null
+    try { $statusCode = [int]$_.Exception.Response.StatusCode } catch {}
+    if ($statusCode -and $statusCode -ne 404) {
+        Write-Error "Failed to query GitHub release $tagName (HTTP $statusCode): $_"
+        exit 1
+    }
+    # Check drafts as well
+    try {
+        $allRels = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=30" -Method Get -Headers $headers -ErrorAction Stop
+        $existingRelease = $allRels | Where-Object { $_.tag_name -eq $tagName } | Select-Object -First 1
+    } catch {}
 }
 
 $releaseId = $null
@@ -154,13 +211,13 @@ if ($existingRelease) {
     $releaseId = $existingRelease.id
     $uploadBaseUrl = $existingRelease.upload_url.Split('{')[0]
 } else {
-    Write-Host "Creating release $tagName on $Repo (prerelease=$effectivePreRelease)..."
+    Write-Host "Creating DRAFT release $tagName on $Repo (will publish after all uploads succeed)..."
     $createPayload = @{
         tag_name = $tagName
         target_commitish = "main"
         name = $releaseName
         body = $releaseBody
-        draft = $false
+        draft = $true
         prerelease = [bool]$effectivePreRelease
     } | ConvertTo-Json
 
@@ -207,10 +264,11 @@ foreach ($f in $allFiles) {
     }
 }
 
-# 4. Update release prerelease and body if needed
+# 4. Publish release (draft=false) only after ALL assets uploaded cleanly
 $effectivePreRelease = [bool]$IsPreRelease -or ($Version -match '^\d+\.\d+\.([1-9]\d*)$')
 $patchPayload = @{
     name = $releaseName
+    draft = $false
     prerelease = [bool]$effectivePreRelease
 }
 if ($releaseBody) {
