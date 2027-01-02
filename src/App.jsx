@@ -105,6 +105,7 @@ function App() {
   const [showInitialSetupModal, setShowInitialSetupModal] = useState(false);
   useEffect(() => {
     initAnalytics();
+    window.electronAPI?.assets?.sync?.().catch(() => {});
     const savedLang = localStorage.getItem('industrial-hub-lang');
     if (savedLang) {
       setConfigKey('language', savedLang);

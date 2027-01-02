@@ -9,6 +9,7 @@ import { useGamma } from '../contexts/GammaContext';
 import { formatBindDisplay, isCombination, parseKeyEvent } from '../utils/keyboardMap';
 import SupportTicketModal from '../components/SupportTicketModal';
 import InfoTooltip from '../components/InfoTooltip';
+import RustItemIcon from '../components/RustItemIcon';
 
 export default function Gamma() {
   const { t } = useTranslation();
@@ -142,7 +143,7 @@ export default function Gamma() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 bg-orange-100 dark:bg-orange-900/30 text-orange-500 rounded-xl flex items-center justify-center shrink-0">
-              <Monitor className="w-6 h-6" />
+              <RustItemIcon shortname="nightvisiongoggles" fallbackIcon={Monitor} className="w-8 h-8" />
             </div>
             <div>
               <div className="flex items-center gap-2">

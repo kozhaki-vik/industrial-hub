@@ -45,42 +45,49 @@ export default function Dashboard() {
           title={t('conveyors_title')}
           description={t('conveyors_desc')}
           icon={LayoutDashboard}
+          rustIcon="industrial.conveyor"
           onClick={() => navigate('/conveyors')}
         />
         <Card 
           title={t('electricity_title')}
           description={t('electricity_desc')}
           icon={Zap}
+          rustIcon="wiretool"
           onClick={() => navigate('/electricity')}
         />
         <Card 
           title={t('clan_title')}
           description={t('clan_desc')}
           icon={Users}
+          rustIcon="clantable"
           onClick={() => navigate('/clan')}
         />
         <Card 
           title={t('gamma_title')}
           description={t('gamma_desc')}
           icon={Monitor}
+          rustIcon="nightvisiongoggles"
           onClick={() => navigate('/gamma')}
         />
         <Card 
           title={t('binds_title')}
           description={t('binds_desc')}
           icon={Keyboard}
+          rustIcon="computerstation"
           onClick={() => navigate('/binds')}
         />
         <Card 
           title={t('graphics_title')}
           description={t('graphics_desc')}
           icon={MonitorPlay}
+          rustIcon="tool.camera"
           onClick={() => navigate('/graphics')}
         />
         <Card 
           title={t('cleaner_title')}
           description={t('cleaner_desc')}
           icon={HardDrive}
+          rustIcon="hammer"
           onClick={() => navigate('/cleaner')}
         />
         {!hidePowerOutagesTab && (
@@ -89,6 +96,7 @@ export default function Dashboard() {
             titleAddon={<UaFlag className="w-5 h-3.5" />}
             description={t('power_outages_card_desc')}
             icon={PlugZap}
+            rustIcon="electric.battery.rechargable.large"
             onClick={() => navigate('/power-outages')}
           />
         )}
@@ -96,12 +104,14 @@ export default function Dashboard() {
           title={t('devices_title')}
           description={t('devices_card_desc')}
           icon={BatteryCharging}
+          rustIcon="rf_pager"
           onClick={() => navigate('/devices')}
         />
         <Card
           title={t('seasonal_title')}
           description={t('seasonal_card_desc')}
           icon={Snowflake}
+          rustIcon="snowmachine"
           onClick={() => navigate('/seasonal')}
         />
       </div>

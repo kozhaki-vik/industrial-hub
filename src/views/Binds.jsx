@@ -17,6 +17,7 @@ import { showConfirm } from '../components/ConfirmModal';
 import { useNotification } from '../contexts/NotificationContext';
 import InfoTooltip from '../components/InfoTooltip';
 import { ConfigSectionSkeleton } from '../components/SkeletonLoader';
+import RustItemIcon from '../components/RustItemIcon';
 
 const getColorClasses = (color) => {
   const map = {
@@ -40,32 +41,32 @@ const getColorClasses = (color) => {
 
 const getBindIcon = (icon) => {
   switch (icon) {
-    case 'run': return <Zap className="w-5 h-5" />;
-    case 'pickaxe': return <Pickaxe className="w-5 h-5" />;
+    case 'run': return <RustItemIcon shortname="boots.frog" fallbackIcon={Zap} className="w-6 h-6" />;
+    case 'pickaxe': return <RustItemIcon shortname="pickaxe" fallbackIcon={Pickaxe} className="w-6 h-6" />;
     case 'crouch':
     case 'arrow-down': return <ArrowDown className="w-5 h-5" />;
-    case 'waves': return <Waves className="w-5 h-5" />;
+    case 'waves': return <RustItemIcon shortname="diving.fins" fallbackIcon={Waves} className="w-6 h-6" />;
     case 'zoom':
-    case 'eye': return <Eye className="w-5 h-5" />;
-    case 'crosshair': return <Crosshair className="w-5 h-5" />;
-    case 'map': return <Map className="w-5 h-5" />;
+    case 'eye': return <RustItemIcon shortname="tool.binoculars" fallbackIcon={Eye} className="w-6 h-6" />;
+    case 'crosshair': return <RustItemIcon shortname="rifle.ak" fallbackIcon={Crosshair} className="w-6 h-6" />;
+    case 'map': return <RustItemIcon shortname="map" fallbackIcon={Map} className="w-6 h-6" />;
     case 'cursor': return <MousePointer className="w-5 h-5" />;
     case 'cancel': return <Ban className="w-5 h-5" />;
-    case 'skull': return <Skull className="w-5 h-5" />;
-    case 'respawn': return <RotateCcw className="w-5 h-5" />;
+    case 'skull': return <RustItemIcon shortname="skull.human" fallbackIcon={Skull} className="w-6 h-6" />;
+    case 'respawn': return <RustItemIcon shortname="sleepingbag" fallbackIcon={RotateCcw} className="w-6 h-6" />;
     case 'log-out': return <LogOut className="w-5 h-5" />;
-    case 'trash': return <Trash2 className="w-5 h-5" />;
-    case 'shield': return <ShieldAlert className="w-5 h-5" />;
+    case 'trash': return <RustItemIcon shortname="hammer" fallbackIcon={Trash2} className="w-6 h-6" />;
+    case 'shield': return <RustItemIcon shortname="metal.facemask" fallbackIcon={ShieldAlert} className="w-6 h-6" />;
     case 'activity': return <Activity className="w-5 h-5" />;
-    case 'volume-x': return <VolumeX className="w-5 h-5" />;
-    case 'volume-low': return <Volume2 className="w-5 h-5" />;
+    case 'volume-x': return <RustItemIcon shortname="megaphone" fallbackIcon={VolumeX} className="w-6 h-6" />;
+    case 'volume-low': return <RustItemIcon shortname="megaphone" fallbackIcon={Volume2} className="w-6 h-6" />;
     case 'mic-off': return <MicOff className="w-5 h-5" />;
     case 'refresh-ccw': return <RefreshCcw className="w-5 h-5" />;
     case 'monitor-off': return <EyeOff className="w-5 h-5" />;
     case 'lookatradius': return <Maximize2 className="w-5 h-5" />;
-    case 'water': return <Droplets className="w-5 h-5" />;
-    case 'bandage': return <HeartPulse className="w-5 h-5" />;
-    case 'syringe': return <Syringe className="w-5 h-5" />;
+    case 'water': return <RustItemIcon shortname="waterjug" fallbackIcon={Droplets} className="w-6 h-6" />;
+    case 'bandage': return <RustItemIcon shortname="bandage" fallbackIcon={HeartPulse} className="w-6 h-6" />;
+    case 'syringe': return <RustItemIcon shortname="syringe.medical" fallbackIcon={Syringe} className="w-6 h-6" />;
     default: return <BookOpen className="w-5 h-5" />;
   }
 };

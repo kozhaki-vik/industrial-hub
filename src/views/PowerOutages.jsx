@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import RustItemIcon from '../components/RustItemIcon';
 import UaFlag from '../components/UaFlag';
 import InfoTooltip from '../components/InfoTooltip';
 import { PowerOutagesSkeleton, LoadingStatusBadge } from '../components/SkeletonLoader';
@@ -645,7 +646,7 @@ export default function PowerOutages() {
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="w-11 h-11 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-500 shrink-0">
-            <PlugZap className="w-6 h-6" />
+            <RustItemIcon shortname="electric.battery.rechargable.large" fallbackIcon={PlugZap} className="w-7 h-7" />
           </div>
           <div>
             <div className="flex items-center gap-2.5">

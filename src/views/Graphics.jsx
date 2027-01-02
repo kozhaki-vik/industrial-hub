@@ -11,6 +11,7 @@ import { useNotification } from '../contexts/NotificationContext';
 import InfoTooltip from '../components/InfoTooltip';
 import FramePacingPanel from '../components/FramePacingPanel';
 import { ConfigSectionSkeleton } from '../components/SkeletonLoader';
+import RustItemIcon from '../components/RustItemIcon';
 
 export default function Graphics() {
   const { t } = useTranslation();
@@ -237,7 +238,7 @@ export default function Graphics() {
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-4 mb-4">
             <div className="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-500 rounded-xl flex items-center justify-center shrink-0">
-              <MonitorPlay className="w-6 h-6" />
+              <RustItemIcon shortname="tool.camera" fallbackIcon={MonitorPlay} className="w-8 h-8" />
             </div>
             <div>
               <div className="flex items-center gap-2">

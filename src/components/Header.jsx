@@ -6,6 +6,7 @@ import { useNetwork } from '../contexts/NetworkContext';
 import { useAccount } from '../contexts/AccountContext';
 import TicketChatModal from './TicketChatModal';
 import FeedbackButton from './FeedbackButton';
+import RustItemIcon from './RustItemIcon';
 
 export default function Header() {
   const { t } = useTranslation();
@@ -52,7 +53,7 @@ export default function Header() {
       <div className={`flex items-center gap-2 w-full ${isClanRoute ? 'px-2' : 'max-w-7xl 2xl:max-w-[1800px] mx-auto'}`}>
         <NavLink to="/" className="flex items-center gap-2.5 hover:opacity-85 transition-opacity shrink-0">
           <div className="w-7 h-7 rounded-lg bg-orange-500 flex items-center justify-center shrink-0">
-            <Wrench className="w-4 h-4 text-white" />
+            <RustItemIcon shortname="industrial.conveyor" fallbackIcon={Wrench} className="w-5 h-5" fallbackClassName="text-white" />
           </div>
           <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">{t('app_title')}</h1>
         </NavLink>
@@ -62,19 +63,19 @@ export default function Header() {
             to="/" 
             className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
           >
-            <LayoutDashboard className="w-3.5 h-3.5 shrink-0" /> {t('nav_dashboard')}
+            <RustItemIcon shortname="cupboard.tool" fallbackIcon={LayoutDashboard} className="w-4 h-4 shrink-0" /> {t('nav_dashboard')}
           </NavLink>
           <NavLink 
             to="/settings" 
             className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
           >
-            <Settings className="w-3.5 h-3.5 shrink-0" /> {t('nav_settings')}
+            <RustItemIcon shortname="gears" fallbackIcon={Settings} className="w-4 h-4 shrink-0" /> {t('nav_settings')}
           </NavLink>
           <NavLink 
             to="/faq" 
             className={({ isActive }) => `text-xs sm:text-sm font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${isActive ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
           >
-            <HelpCircle className="w-3.5 h-3.5 shrink-0" /> {t('nav_faq', 'FAQ')}
+            <RustItemIcon shortname="note" fallbackIcon={HelpCircle} className="w-4 h-4 shrink-0" /> {t('nav_faq', 'FAQ')}
           </NavLink>
         </nav>
 

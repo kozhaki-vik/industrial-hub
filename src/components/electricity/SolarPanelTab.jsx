@@ -8,11 +8,39 @@ import {
   describeArc,
   describeSector,
   clamp,
+  normalizeAngle,
 } from '../../utils/electricityMath';
+import RustItemIcon from '../RustItemIcon';
+import rustIslandMapImg from '../../assets/rust/rust-island-map.jpg';
 
 const MAP_SIZE = 400;
-const MAP_PAD = 32;
-const INNER_SIZE = MAP_SIZE - MAP_PAD * 2; // 336
+const MAP_PAD = 28;
+const INNER_SIZE = MAP_SIZE - MAP_PAD * 2; // 344
+
+const MAP_MONUMENT_PINS = [
+  { id: 'oil_large', x: 0.87, y: -0.72, label: 'L-OIL', color: '#ef4444' },
+  { id: 'oil_small', x: -0.84, y: 0.72, label: 'S-OIL', color: '#f97316' },
+  { id: 'dome', x: 0.14, y: -0.22, label: 'DOME', color: '#eab308' },
+  { id: 'airfield', x: -0.34, y: 0.25, label: 'AIR', color: '#38bdf8' },
+  { id: 'silo', x: 0.48, y: 0.08, label: 'SILO', color: '#a855f7' },
+];
+
+const COMPASS_CARDINAL_LABELS = {
+  0: 'N',
+  45: 'NE',
+  90: 'E',
+  135: 'SE',
+  180: 'S',
+  225: 'SW',
+  270: 'W',
+  315: 'NW',
+};
+
+function signedAngleDelta(targetDeg, originDeg) {
+  let d = normalizeAngle(targetDeg - originDeg);
+  if (d > 180) d -= 360;
+  return d;
+}
 
 export default function SolarPanelTab() {
   const { t } = useTranslation();
@@ -27,6 +55,21 @@ export default function SolarPanelTab() {
     () => calculateSolarRecommendation({ x: coords.x, y: coords.y, goal, panelCount }),
     [coords.x, coords.y, goal, panelCount]
   );
+
+  const recommendedBattery = useMemo(() => {
+    if (panelCount >= 3) {
+      return {
+        shortname: 'electric.battery.rechargable.large',
+        labelKey: 'elec_solar_rec_battery_large',
+        fallback: 'Большая батарея (100 rW)',
+      };
+    }
+    return {
+      shortname: 'electric.battery.rechargable.medium',
+      labelKey: 'elec_solar_rec_battery_medium',
+      fallback: 'Средняя батарея (50 rW)',
+    };
+  }, [panelCount]);
 
   const updateCoordsFromPointer = (e) => {
     if (!svgRef.current) return;
@@ -61,10 +104,12 @@ export default function SolarPanelTab() {
   // Marker position in SVG map coordinates
   const markerX = MAP_PAD + ((coords.x + 1) / 2) * INNER_SIZE;
   const markerY = MAP_PAD + ((coords.y + 1) / 2) * INNER_SIZE;
+  const markerLeftPct = (markerX / MAP_SIZE) * 100;
+  const markerTopPct = (markerY / MAP_SIZE) * 100;
 
   // Mini directional cone on map
-  const mapConePath = describeSector(markerX, markerY, 34, result.startAngle, result.endAngle);
-  const mapCenterTip = polarToCartesian(markerX, markerY, 36, result.centerAngle);
+  const mapConePath = describeSector(markerX, markerY, 44, result.startAngle, result.endAngle);
+  const mapCenterTip = polarToCartesian(markerX, markerY, 46, result.centerAngle);
 
   // Compass geometry (260x260)
   const COMP_CX = 130;
@@ -76,6 +121,28 @@ export default function SolarPanelTab() {
   const endRay = polarToCartesian(COMP_CX, COMP_CY, COMP_R + 4, result.endAngle);
   const startLabelPos = polarToCartesian(COMP_CX, COMP_CY, COMP_R + 20, result.startAngle);
   const endLabelPos = polarToCartesian(COMP_CX, COMP_CY, COMP_R + 20, result.endAngle);
+
+  // In-game Rust top-bar HUD compass strip (±75° window around centerAngle)
+  const hudStrip = useMemo(() => {
+    const halfWindow = 75;
+    const ticks = [];
+    const baseStep = Math.floor((result.centerAngle - halfWindow) / 5) * 5;
+    for (let deg = baseStep; deg <= result.centerAngle + halfWindow + 5; deg += 5) {
+      const wrapped = normalizeAngle(deg);
+      const delta = signedAngleDelta(wrapped, result.centerAngle);
+      if (delta < -halfWindow || delta > halfWindow) continue;
+      const pct = ((delta + halfWindow) / (halfWindow * 2)) * 100;
+      const cardinal = COMPASS_CARDINAL_LABELS[wrapped] || null;
+      const isMajor = wrapped % 15 === 0;
+      ticks.push({ deg: wrapped, pct, cardinal, isMajor });
+    }
+    const bandHalf = (result.sectorWidth / 2 / (halfWindow * 2)) * 100;
+    return {
+      ticks,
+      bandLeftPct: clamp(50 - bandHalf, 0, 100),
+      bandWidthPct: clamp(bandHalf * 2, 4, 100),
+    };
+  }, [result.centerAngle, result.sectorWidth]);
 
   // Semicircular efficiency gauge (220x124)
   const GAUGE_CX = 110;
@@ -124,13 +191,13 @@ export default function SolarPanelTab() {
         <div className="bg-slate-50 dark:bg-slate-950/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-orange-500 shrink-0" />
+              <RustItemIcon shortname="map" fallbackIcon={MapPin} className="w-5 h-5" />
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
                 {t('elec_solar_map_title')}
               </h3>
             </div>
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-500/10 border border-orange-500/25 text-orange-600 dark:text-orange-400 text-xs font-bold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-500/10 border border-orange-500/25 text-orange-600 dark:text-orange-400 text-xs font-bold font-mono">
                 {t('elec_solar_grid_square')}: {result.gridSquare}
               </span>
               <button
@@ -149,8 +216,8 @@ export default function SolarPanelTab() {
             {t('elec_solar_map_hint')}
           </p>
 
-          {/* Interactive SVG Rust Island Map */}
-          <div className="relative w-full max-w-[460px] mx-auto aspect-square select-none">
+          {/* Interactive Rust Procedural Island Map */}
+          <div className="relative w-full max-w-[460px] mx-auto aspect-square select-none rounded-xl overflow-hidden border border-slate-700/80 shadow-inner bg-[#12202c]">
             <svg
               ref={svgRef}
               viewBox={`0 0 ${MAP_SIZE} ${MAP_SIZE}`}
@@ -158,99 +225,56 @@ export default function SolarPanelTab() {
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              className="w-full h-full rounded-xl border border-slate-300/80 dark:border-slate-700/80 shadow-inner cursor-crosshair touch-none"
+              className="w-full h-full cursor-crosshair touch-none block"
             >
               <defs>
-                <radialGradient id="rust-ocean-light" cx="50%" cy="50%" r="65%">
-                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.30" />
-                  <stop offset="100%" stopColor="#0284c7" stopOpacity="0.45" />
+                <radialGradient id="rust-map-vignette" cx="50%" cy="50%" r="65%">
+                  <stop offset="68%" stopColor="#08121c" stopOpacity="0" />
+                  <stop offset="100%" stopColor="#08121c" stopOpacity="0.48" />
                 </radialGradient>
-                <radialGradient id="rust-ocean-dark" cx="50%" cy="50%" r="65%">
-                  <stop offset="0%" stopColor="#0c4a6e" stopOpacity="0.75" />
-                  <stop offset="100%" stopColor="#082f49" stopOpacity="0.95" />
-                </radialGradient>
-                <clipPath id="rust-island-clip">
-                  <path d="M 108 78 C 145 52, 225 48, 278 68 C 320 84, 344 130, 342 182 C 340 232, 326 286, 286 318 C 242 350, 168 354, 118 326 C 72 300, 56 244, 60 186 C 64 134, 76 100, 108 78 Z" />
+                <clipPath id="rust-map-inner-clip">
+                  <rect x={MAP_PAD} y={MAP_PAD} width={INNER_SIZE} height={INNER_SIZE} rx="4" />
                 </clipPath>
               </defs>
 
-              {/* Ocean backdrop */}
-              <rect width={MAP_SIZE} height={MAP_SIZE} className="fill-sky-100 dark:fill-slate-900" />
-              <rect width={MAP_SIZE} height={MAP_SIZE} fill="url(#rust-ocean-light)" className="dark:hidden" />
-              <rect width={MAP_SIZE} height={MAP_SIZE} fill="url(#rust-ocean-dark)" className="hidden dark:block" />
+              {/* Outer tactical dark Rust frame */}
+              <rect width={MAP_SIZE} height={MAP_SIZE} fill="#12202c" />
 
-              {/* Shallow shoreline halo */}
-              <path
-                d="M 102 72 C 144 44, 228 40, 284 62 C 328 79, 352 128, 350 183 C 348 236, 333 292, 291 325 C 244 358, 165 362, 112 332 C 64 305, 48 246, 52 185 C 56 130, 69 94, 102 72 Z"
-                className="fill-sky-300/40 dark:fill-cyan-500/15"
-              />
-
-              {/* Island base + biomes */}
-              <g clipPath="url(#rust-island-clip)">
-                {/* Temperate grass base */}
-                <rect x="40" y="40" width="320" height="320" className="fill-emerald-200/90 dark:fill-emerald-950/90" />
-
-                {/* Northern Snow biome */}
-                <path
-                  d="M 40 40 L 360 40 L 360 140 C 300 156, 240 132, 182 146 C 126 158, 86 136, 40 148 Z"
-                  className="fill-slate-100/95 dark:fill-slate-300/25"
+              {/* Real Rust-style satellite island map */}
+              <g clipPath="url(#rust-map-inner-clip)">
+                <image
+                  href={rustIslandMapImg}
+                  x={MAP_PAD}
+                  y={MAP_PAD}
+                  width={INNER_SIZE}
+                  height={INNER_SIZE}
+                  preserveAspectRatio="xMidYMid slice"
                 />
-
-                {/* Southern/SE Desert biome */}
-                <path
-                  d="M 150 265 C 215 245, 285 235, 360 220 L 360 365 L 115 365 C 122 320, 128 282, 150 265 Z"
-                  className="fill-amber-200/85 dark:fill-amber-900/45"
-                />
-
-                {/* Subtle inland lake */}
-                <ellipse cx="165" cy="182" rx="18" ry="12" className="fill-sky-300/75 dark:fill-sky-900/80" />
-
-                {/* Topographic contour rings */}
-                <path
-                  d="M 135 128 C 178 106, 244 106, 276 136 C 306 164, 304 226, 272 260 C 236 296, 164 294, 128 262 C 96 232, 96 156, 135 128 Z"
-                  fill="none"
-                  className="stroke-slate-600/20 dark:stroke-slate-300/15"
-                  strokeWidth="1.2"
-                />
-                <path
-                  d="M 164 156 C 194 142, 232 146, 250 172 C 266 196, 260 232, 232 248 C 202 264, 164 256, 150 232 C 136 206, 140 170, 164 156 Z"
-                  fill="none"
-                  className="stroke-slate-600/20 dark:stroke-slate-300/15"
-                  strokeWidth="1.2"
-                />
-
-                {/* Stylized Rust ring road */}
-                <path
-                  d="M 122 140 C 155 96, 252 94, 290 138 C 322 176, 316 250, 274 286 C 228 322, 148 318, 114 274 C 84 234, 92 178, 122 140 Z"
-                  fill="none"
-                  className="stroke-stone-500/45 dark:stroke-amber-200/25"
-                  strokeWidth="2.5"
-                  strokeDasharray="6 4"
+                <rect
+                  x={MAP_PAD}
+                  y={MAP_PAD}
+                  width={INNER_SIZE}
+                  height={INNER_SIZE}
+                  fill="url(#rust-map-vignette)"
                 />
               </g>
 
-              {/* Island shore outline */}
+              {/* Subtle East -> West sun trajectory arc */}
               <path
-                d="M 108 78 C 145 52, 225 48, 278 68 C 320 84, 344 130, 342 182 C 340 232, 326 286, 286 318 C 242 350, 168 354, 118 326 C 72 300, 56 244, 60 186 C 64 134, 76 100, 108 78 Z"
+                d={`M ${MAP_PAD + INNER_SIZE - 8} ${MAP_SIZE / 2} Q ${MAP_SIZE / 2} ${MAP_PAD + INNER_SIZE * 0.28} ${MAP_PAD + 8} ${MAP_SIZE / 2}`}
                 fill="none"
-                className="stroke-amber-700/45 dark:stroke-slate-400/35"
-                strokeWidth="2"
-              />
-
-              {/* Subtle East -> West sun arc reference */}
-              <path
-                d="M 358 200 Q 200 135 42 200"
-                fill="none"
-                className="stroke-amber-500/45 dark:stroke-amber-400/35"
+                stroke="#fbbf24"
+                strokeOpacity="0.55"
                 strokeWidth="1.5"
                 strokeDasharray="4 4"
               />
-              <circle cx="352" cy="198" r="4.5" className="fill-amber-400" />
-              <circle cx="48" cy="198" r="4" className="fill-amber-500/70" />
+              <circle cx={MAP_PAD + INNER_SIZE - 8} cy={MAP_SIZE / 2} r="4.5" fill="#fbbf24" stroke="#0f172a" strokeWidth="1" />
+              <circle cx={MAP_PAD + 8} cy={MAP_SIZE / 2} r="4" fill="#f59e0b" fillOpacity="0.85" stroke="#0f172a" strokeWidth="1" />
 
-              {/* 10x10 Rust map grid */}
+              {/* 10x10 Rust tactical map grid */}
               {Array.from({ length: 11 }).map((_, idx) => {
                 const pos = MAP_PAD + (idx * INNER_SIZE) / 10;
+                const isBorder = idx === 0 || idx === 10;
                 return (
                   <g key={`grid-${idx}`}>
                     <line
@@ -258,16 +282,18 @@ export default function SolarPanelTab() {
                       y1={MAP_PAD}
                       x2={pos}
                       y2={MAP_SIZE - MAP_PAD}
-                      className="stroke-slate-700/20 dark:stroke-slate-200/15"
-                      strokeWidth={idx === 0 || idx === 10 ? 1.2 : 0.75}
+                      stroke="#f8fafc"
+                      strokeOpacity={isBorder ? 0.45 : 0.18}
+                      strokeWidth={isBorder ? 1.2 : 0.7}
                     />
                     <line
                       x1={MAP_PAD}
                       y1={pos}
                       x2={MAP_SIZE - MAP_PAD}
                       y2={pos}
-                      className="stroke-slate-700/20 dark:stroke-slate-200/15"
-                      strokeWidth={idx === 0 || idx === 10 ? 1.2 : 0.75}
+                      stroke="#f8fafc"
+                      strokeOpacity={isBorder ? 0.45 : 0.18}
+                      strokeWidth={isBorder ? 1.2 : 0.7}
                     />
                   </g>
                 );
@@ -280,9 +306,9 @@ export default function SolarPanelTab() {
                   <text
                     key={`col-${letter}`}
                     x={cx}
-                    y={MAP_PAD - 8}
+                    y={MAP_PAD - 7}
                     textAnchor="middle"
-                    className="fill-slate-600 dark:fill-slate-400 text-[9px] font-bold"
+                    className="fill-slate-300 text-[9px] font-bold font-mono"
                   >
                     {letter}
                   </text>
@@ -296,10 +322,40 @@ export default function SolarPanelTab() {
                     x={MAP_PAD - 10}
                     y={cy}
                     textAnchor="middle"
-                    className="fill-slate-600 dark:fill-slate-400 text-[9px] font-bold"
+                    className="fill-slate-300 text-[9px] font-bold font-mono"
                   >
                     {idx + 1}
                   </text>
+                );
+              })}
+
+              {/* Subtle Rust monument markers */}
+              {MAP_MONUMENT_PINS.map((m) => {
+                const mx = MAP_PAD + ((m.x + 1) / 2) * INNER_SIZE;
+                const my = MAP_PAD + ((m.y + 1) / 2) * INNER_SIZE;
+                return (
+                  <g key={m.id} className="pointer-events-none">
+                    <circle cx={mx} cy={my} r="4" fill={m.color} fillOpacity="0.9" stroke="#0f172a" strokeWidth="1" />
+                    <rect
+                      x={mx - 15}
+                      y={my + 6}
+                      width="30"
+                      height="10"
+                      rx="3"
+                      fill="#0f172a"
+                      fillOpacity="0.72"
+                    />
+                    <text
+                      x={mx}
+                      y={my + 13.5}
+                      textAnchor="middle"
+                      fill="#f8fafc"
+                      fontSize="6.5"
+                      fontWeight="700"
+                    >
+                      {m.label}
+                    </text>
+                  </g>
                 );
               })}
 
@@ -307,57 +363,61 @@ export default function SolarPanelTab() {
               <circle
                 cx={MAP_SIZE / 2}
                 cy={MAP_SIZE / 2}
-                r="4"
+                r="5"
                 fill="none"
-                className="stroke-slate-600/40 dark:stroke-slate-300/35"
+                stroke="#f8fafc"
+                strokeOpacity="0.4"
                 strokeWidth="1"
               />
+              <line x1={MAP_SIZE / 2 - 8} y1={MAP_SIZE / 2} x2={MAP_SIZE / 2 + 8} y2={MAP_SIZE / 2} stroke="#f8fafc" strokeOpacity="0.3" strokeWidth="0.9" />
+              <line x1={MAP_SIZE / 2} y1={MAP_SIZE / 2 - 8} x2={MAP_SIZE / 2} y2={MAP_SIZE / 2 + 8} stroke="#f8fafc" strokeOpacity="0.3" strokeWidth="0.9" />
 
               {/* Cardinal Direction Badges */}
               <g>
-                <rect x="188" y="4" width="24" height="16" rx="5" className="fill-orange-500" />
-                <text x="200" y="15.5" textAnchor="middle" className="fill-white text-[10px] font-extrabold">
+                <rect x="188" y="3" width="24" height="14" rx="4" className="fill-orange-500" />
+                <text x="200" y="13" textAnchor="middle" className="fill-white text-[9px] font-extrabold font-mono">
                   N
                 </text>
 
-                <rect x="188" y="380" width="24" height="16" rx="5" className="fill-slate-800/80 dark:fill-slate-700" />
-                <text x="200" y="391.5" textAnchor="middle" className="fill-white text-[10px] font-bold">
+                <rect x="188" y="383" width="24" height="14" rx="4" fill="#1e293b" stroke="#475569" strokeWidth="0.7" />
+                <text x="200" y="393" textAnchor="middle" className="fill-slate-200 text-[9px] font-bold font-mono">
                   S
                 </text>
 
-                <rect x="376" y="192" width="20" height="16" rx="5" className="fill-slate-800/80 dark:fill-slate-700" />
-                <text x="386" y="203.5" textAnchor="middle" className="fill-white text-[10px] font-bold">
+                <rect x="380" y="193" width="17" height="14" rx="4" fill="#1e293b" stroke="#475569" strokeWidth="0.7" />
+                <text x="388.5" y="203" textAnchor="middle" className="fill-slate-200 text-[9px] font-bold font-mono">
                   E
                 </text>
 
-                <rect x="4" y="192" width="20" height="16" rx="5" className="fill-slate-800/80 dark:fill-slate-700" />
-                <text x="14" y="203.5" textAnchor="middle" className="fill-white text-[10px] font-bold">
+                <rect x="3" y="193" width="17" height="14" rx="4" fill="#1e293b" stroke="#475569" strokeWidth="0.7" />
+                <text x="11.5" y="203" textAnchor="middle" className="fill-slate-200 text-[9px] font-bold font-mono">
                   W
                 </text>
               </g>
 
-              {/* Base Marker + Optimal Azimuth Cone on Map */}
-              <g>
-                <path d={mapConePath} className="fill-amber-400/35 stroke-amber-500/70" strokeWidth="1" />
+              {/* Base Optimal Azimuth Cone on Map */}
+              <g className="pointer-events-none">
+                <path d={mapConePath} fill="#fbbf24" fillOpacity="0.34" stroke="#f59e0b" strokeWidth="1.2" />
                 <line
                   x1={markerX}
                   y1={markerY}
                   x2={mapCenterTip.x}
                   y2={mapCenterTip.y}
-                  className="stroke-amber-500 dark:stroke-amber-400"
-                  strokeWidth="2"
+                  stroke="#fef08a"
+                  strokeWidth="2.4"
                   strokeLinecap="round"
                 />
-                <circle cx={markerX} cy={markerY} r="11" className="fill-orange-500/20" />
-                <circle
-                  cx={markerX}
-                  cy={markerY}
-                  r="6.5"
-                  className="fill-orange-500 stroke-white dark:stroke-slate-900"
-                  strokeWidth="2"
-                />
+                <circle cx={markerX} cy={markerY} r="14" fill="#f97316" fillOpacity="0.22" stroke="#fb923c" strokeWidth="1" />
               </g>
             </svg>
+
+            {/* Real Rust Tool Cupboard (TC) base pin overlay */}
+            <div
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-slate-950/90 border-2 border-orange-500 flex items-center justify-center shadow-md"
+              style={{ left: `${markerLeftPct}%`, top: `${markerTopPct}%` }}
+            >
+              <RustItemIcon shortname="cupboard.tool" className="w-5 h-5" />
+            </div>
           </div>
         </div>
 
@@ -378,13 +438,13 @@ export default function SolarPanelTab() {
                 }`}
               >
                 <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
                     goal === 'max_output'
-                      ? 'bg-orange-500 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                      ? 'bg-orange-500/15 border-orange-500/40 text-orange-500'
+                      : 'bg-slate-100 dark:bg-slate-800 border-slate-200/70 dark:border-slate-700/70 text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  <Zap className="w-4 h-4" />
+                  <RustItemIcon shortname="electric.solarpanel.large" fallbackIcon={Zap} className="w-6 h-6" />
                 </div>
                 <div>
                   <div className="text-sm font-bold leading-tight">{t('elec_solar_goal_max')}</div>
@@ -404,13 +464,13 @@ export default function SolarPanelTab() {
                 }`}
               >
                 <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
                     goal === 'stable_charge'
-                      ? 'bg-orange-500 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                      ? 'bg-orange-500/15 border-orange-500/40 text-orange-500'
+                      : 'bg-slate-100 dark:bg-slate-800 border-slate-200/70 dark:border-slate-700/70 text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  <ShieldCheck className="w-4 h-4" />
+                  <RustItemIcon shortname="electric.battery.rechargable.medium" fallbackIcon={ShieldCheck} className="w-6 h-6" />
                 </div>
                 <div>
                   <div className="text-sm font-bold leading-tight">{t('elec_solar_goal_stable')}</div>
@@ -422,66 +482,135 @@ export default function SolarPanelTab() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-200/70 dark:border-slate-800">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {t('elec_solar_panels_count')}
-            </span>
-            <div className="flex items-center gap-1.5">
-              {[1, 2, 3, 4].map((count) => (
-                <button
-                  key={count}
-                  type="button"
-                  onClick={() => setPanelCount(count)}
-                  className={`w-9 h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    panelCount === count
-                      ? 'bg-orange-500 text-white shadow-xs'
-                      : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-orange-400'
-                  }`}
-                >
-                  {count}x
-                </button>
-              ))}
+          <div className="space-y-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 inline-flex items-center gap-1.5">
+                <RustItemIcon shortname="electric.solarpanel.large" className="w-4 h-4" />
+                {t('elec_solar_panels_count')}
+              </span>
+              <div className="flex items-center gap-1.5">
+                {[1, 2, 3, 4].map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    onClick={() => setPanelCount(count)}
+                    className={`w-10 h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      panelCount === count
+                        ? 'bg-orange-500 text-white shadow-xs'
+                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-orange-400'
+                    }`}
+                  >
+                    {count}x
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Recommended Rust pairing badges */}
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-semibold">
+                <RustItemIcon shortname={recommendedBattery.shortname} className="w-4 h-4" />
+                <span>{t(recommendedBattery.labelKey, recommendedBattery.fallback)}</span>
+              </span>
+              {panelCount >= 2 && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 font-semibold">
+                  <RustItemIcon shortname="electrical.combiner" className="w-4 h-4" />
+                  <span>
+                    {panelCount - 1}× {t('elec_solar_root_combiner_badge', 'Объединитель (Root Combiner)')}
+                  </span>
+                </span>
+              )}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Right column: Optimal Angle Callout + Compass + Semicircular Indicator + Tips */}
+      {/* Right column: Optimal Angle Callout + HUD Compass Strip + 360° Compass + Gauge + Tips */}
       <div className="xl:col-span-6 space-y-4">
-        {/* Primary Result Banner */}
-        <div className="bg-amber-50/70 dark:bg-slate-900 rounded-2xl border border-amber-200/80 dark:border-amber-500/25 p-5">
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-              <Compass className="w-4 h-4" />
-              {t('elec_solar_optimal_direction')}
-            </span>
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-white/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-amber-200/60 dark:border-slate-700">
-              {zoneLabel}
-            </span>
+        {/* Primary Result Banner + In-Game Rust Top-Bar Compass HUD */}
+        <div className="bg-amber-50/70 dark:bg-slate-900 rounded-2xl border border-amber-200/80 dark:border-amber-500/25 p-5 space-y-4">
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                <RustItemIcon shortname="compass" fallbackIcon={Compass} className="w-5 h-5" />
+                {t('elec_solar_optimal_direction')}
+              </span>
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-white/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-amber-200/60 dark:border-slate-700">
+                {zoneLabel}
+              </span>
+            </div>
+
+            <div className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white mt-1">
+              {result.startAngle}° – {result.endAngle}°
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <span>
+                {cardinalLabel} ({result.cardinalKey.toUpperCase()})
+              </span>
+              <span className="text-slate-300 dark:text-slate-700">•</span>
+              <span>
+                {t('elec_solar_center_angle')}: <strong className="text-slate-900 dark:text-white">{result.centerAngle}°</strong>
+              </span>
+              <span className="text-slate-300 dark:text-slate-700">•</span>
+              <span>
+                {t('elec_solar_sector_width')}: <strong className="text-slate-900 dark:text-white">{result.sectorWidth}°</strong>
+              </span>
+            </div>
           </div>
 
-          <div className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white mt-1">
-            {result.startAngle}° – {result.endAngle}°
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 text-xs font-medium text-slate-600 dark:text-slate-300">
-            <span>
-              {cardinalLabel} ({result.cardinalKey.toUpperCase()})
-            </span>
-            <span className="text-slate-300 dark:text-slate-700">•</span>
-            <span>
-              {t('elec_solar_center_angle')}: <strong className="text-slate-900 dark:text-white">{result.centerAngle}°</strong>
-            </span>
-            <span className="text-slate-300 dark:text-slate-700">•</span>
-            <span>
-              {t('elec_solar_sector_width')}: <strong className="text-slate-900 dark:text-white">{result.sectorWidth}°</strong>
-            </span>
+          {/* In-Game Rust Top-Bar Tactical Compass Strip */}
+          <div className="rounded-xl bg-[#111820] border border-slate-700/80 px-3 pt-2 pb-2.5 space-y-1">
+            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+              <span>{t('elec_solar_hud_compass_label', 'Компас HUD (как в Rust)')}</span>
+              <span className="text-amber-400 font-bold">{result.centerAngle}° {result.cardinalKey.toUpperCase()}</span>
+            </div>
+            <div className="relative h-10 overflow-hidden select-none">
+              {/* Optimal sector band */}
+              <div
+                className="absolute top-1 bottom-1 rounded-sm bg-emerald-500/20 border-x border-emerald-400/70"
+                style={{ left: `${hudStrip.bandLeftPct}%`, width: `${hudStrip.bandWidthPct}%` }}
+              />
+              {/* Ticks */}
+              {hudStrip.ticks.map((tk) => (
+                <div
+                  key={`hud-${tk.deg}`}
+                  className="absolute top-0 bottom-0 flex flex-col items-center -translate-x-1/2"
+                  style={{ left: `${tk.pct}%` }}
+                >
+                  <div
+                    className={`w-[1px] ${
+                      tk.cardinal
+                        ? 'h-3 bg-amber-300'
+                        : tk.isMajor
+                          ? 'h-2.5 bg-slate-300/80'
+                          : 'h-1.5 bg-slate-500/70'
+                    }`}
+                  />
+                  {(tk.cardinal || tk.isMajor) && (
+                    <span
+                      className={`mt-1 text-[9px] font-mono leading-none ${
+                        tk.cardinal
+                          ? tk.cardinal === 'N'
+                            ? 'text-orange-400 font-black'
+                            : 'text-amber-200 font-extrabold'
+                          : 'text-slate-400 font-semibold'
+                      }`}
+                    >
+                      {tk.cardinal || tk.deg}
+                    </span>
+                  )}
+                </div>
+              ))}
+              {/* Center aim chevron */}
+              <div className="absolute left-1/2 -translate-x-1/2 bottom-0 w-0 h-0 border-l-[5px] border-r-[5px] border-b-[6px] border-l-transparent border-r-transparent border-b-orange-500" />
+            </div>
           </div>
         </div>
 
         {/* Compass + Semicircular Efficiency Gauge */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* 360° Compass */}
+          {/* 360° Compass with Solar Panel Center Icon */}
           <div className="bg-slate-50 dark:bg-slate-950/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col items-center">
             <div className="w-full flex items-center justify-between mb-1">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -492,136 +621,145 @@ export default function SolarPanelTab() {
               </span>
             </div>
 
-            <svg viewBox="0 0 260 260" className="w-full max-w-[240px] h-auto">
-              {/* Outer compass ring */}
-              <circle
-                cx={COMP_CX}
-                cy={COMP_CY}
-                r={COMP_R}
-                className="fill-white dark:fill-slate-900 stroke-slate-200 dark:stroke-slate-700"
-                strokeWidth="2"
-              />
-              <circle
-                cx={COMP_CX}
-                cy={COMP_CY}
-                r={COMP_R - 22}
-                fill="none"
-                className="stroke-slate-200/70 dark:stroke-slate-800"
-                strokeWidth="1"
-                strokeDasharray="3 3"
-              />
+            <div className="relative w-full max-w-[240px] aspect-square">
+              <svg viewBox="0 0 260 260" className="w-full h-full">
+                {/* Outer compass ring */}
+                <circle
+                  cx={COMP_CX}
+                  cy={COMP_CY}
+                  r={COMP_R}
+                  className="fill-white dark:fill-slate-900 stroke-slate-200 dark:stroke-slate-700"
+                  strokeWidth="2"
+                />
+                <circle
+                  cx={COMP_CX}
+                  cy={COMP_CY}
+                  r={COMP_R - 22}
+                  fill="none"
+                  className="stroke-slate-200/70 dark:stroke-slate-800"
+                  strokeWidth="1"
+                  strokeDasharray="3 3"
+                />
 
-              {/* Highlighted Optimal Sector Wedge */}
-              <path d={sectorPath} className="fill-amber-400/25 dark:fill-amber-400/20" />
+                {/* Highlighted Optimal Sector Wedge */}
+                <path d={sectorPath} className="fill-amber-400/25 dark:fill-amber-400/20" />
 
-              {/* Thick Optimal Range Arc */}
-              <path
-                d={arcPath}
-                fill="none"
-                className="stroke-amber-500 dark:stroke-amber-400"
-                strokeWidth="7"
-                strokeLinecap="round"
-              />
+                {/* Thick Optimal Range Arc */}
+                <path
+                  d={arcPath}
+                  fill="none"
+                  className="stroke-amber-500 dark:stroke-amber-400"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                />
 
-              {/* Boundary Dashed Rays */}
-              <line
-                x1={COMP_CX}
-                y1={COMP_CY}
-                x2={startRay.x}
-                y2={startRay.y}
-                className="stroke-amber-600/70 dark:stroke-amber-400/70"
-                strokeWidth="1.2"
-                strokeDasharray="3 3"
-              />
-              <line
-                x1={COMP_CX}
-                y1={COMP_CY}
-                x2={endRay.x}
-                y2={endRay.y}
-                className="stroke-amber-600/70 dark:stroke-amber-400/70"
-                strokeWidth="1.2"
-                strokeDasharray="3 3"
-              />
-
-              {/* Ticks */}
-              {compassTicks.map(({ deg, isMajor, isMid, p1, p2 }) => (
+                {/* Boundary Dashed Rays */}
                 <line
-                  key={`tick-${deg}`}
-                  x1={p1.x}
-                  y1={p1.y}
-                  x2={p2.x}
-                  y2={p2.y}
-                  className={
-                    isMajor
-                      ? 'stroke-slate-500 dark:stroke-slate-400'
-                      : isMid
-                        ? 'stroke-slate-400/80 dark:stroke-slate-500'
-                        : 'stroke-slate-300 dark:stroke-slate-700'
-                  }
-                  strokeWidth={isMajor ? 1.8 : 1}
+                  x1={COMP_CX}
+                  y1={COMP_CY}
+                  x2={startRay.x}
+                  y2={startRay.y}
+                  className="stroke-amber-600/70 dark:stroke-amber-400/70"
+                  strokeWidth="1.2"
+                  strokeDasharray="3 3"
                 />
-              ))}
-
-              {/* Cardinal Letters inside rim */}
-              <text x={COMP_CX} y={COMP_CY - COMP_R + 22} textAnchor="middle" className="fill-orange-500 text-xs font-black">
-                N
-              </text>
-              <text x={COMP_CX + COMP_R - 18} y={COMP_CY + 4} textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 text-xs font-bold">
-                E
-              </text>
-              <text x={COMP_CX} y={COMP_CY + COMP_R - 14} textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 text-xs font-bold">
-                S
-              </text>
-              <text x={COMP_CX - COMP_R + 18} y={COMP_CY + 4} textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 text-xs font-bold">
-                W
-              </text>
-
-              {/* Start & End Angle Callout Labels */}
-              <text
-                x={startLabelPos.x}
-                y={startLabelPos.y + 3}
-                textAnchor="middle"
-                className="fill-amber-700 dark:fill-amber-300 text-[10px] font-extrabold font-mono"
-              >
-                {result.startAngle}°
-              </text>
-              <text
-                x={endLabelPos.x}
-                y={endLabelPos.y + 3}
-                textAnchor="middle"
-                className="fill-amber-700 dark:fill-amber-300 text-[10px] font-extrabold font-mono"
-              >
-                {result.endAngle}°
-              </text>
-
-              {/* Rotating Center Pointer */}
-              <g
-                style={{
-                  transform: `rotate(${result.centerAngle}deg)`,
-                  transformOrigin: `${COMP_CX}px ${COMP_CY}px`,
-                }}
-                className="transition-transform duration-300 ease-out"
-              >
-                <polygon
-                  points={`${COMP_CX},${COMP_CY - 58} ${COMP_CX - 7},${COMP_CY - 8} ${COMP_CX + 7},${COMP_CY - 8}`}
-                  className="fill-orange-500"
+                <line
+                  x1={COMP_CX}
+                  y1={COMP_CY}
+                  x2={endRay.x}
+                  y2={endRay.y}
+                  className="stroke-amber-600/70 dark:stroke-amber-400/70"
+                  strokeWidth="1.2"
+                  strokeDasharray="3 3"
                 />
-                <polygon
-                  points={`${COMP_CX},${COMP_CY + 24} ${COMP_CX - 5},${COMP_CY + 4} ${COMP_CX + 5},${COMP_CY + 4}`}
-                  className="fill-slate-300 dark:fill-slate-600"
-                />
-              </g>
 
-              {/* Center Hub */}
-              <circle
-                cx={COMP_CX}
-                cy={COMP_CY}
-                r="10"
-                className="fill-white dark:fill-slate-900 stroke-orange-500"
-                strokeWidth="3"
-              />
-              <circle cx={COMP_CX} cy={COMP_CY} r="3.5" className="fill-amber-400" />
-            </svg>
+                {/* Ticks */}
+                {compassTicks.map(({ deg, isMajor, isMid, p1, p2 }) => (
+                  <line
+                    key={`tick-${deg}`}
+                    x1={p1.x}
+                    y1={p1.y}
+                    x2={p2.x}
+                    y2={p2.y}
+                    className={
+                      isMajor
+                        ? 'stroke-slate-500 dark:stroke-slate-400'
+                        : isMid
+                          ? 'stroke-slate-400/80 dark:stroke-slate-500'
+                          : 'stroke-slate-300 dark:stroke-slate-700'
+                    }
+                    strokeWidth={isMajor ? 1.8 : 1}
+                  />
+                ))}
+
+                {/* Cardinal Letters inside rim */}
+                <text x={COMP_CX} y={COMP_CY - COMP_R + 22} textAnchor="middle" className="fill-orange-500 text-xs font-black">
+                  N
+                </text>
+                <text x={COMP_CX + COMP_R - 18} y={COMP_CY + 4} textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 text-xs font-bold">
+                  E
+                </text>
+                <text x={COMP_CX} y={COMP_CY + COMP_R - 14} textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 text-xs font-bold">
+                  S
+                </text>
+                <text x={COMP_CX - COMP_R + 18} y={COMP_CY + 4} textAnchor="middle" className="fill-slate-600 dark:fill-slate-300 text-xs font-bold">
+                  W
+                </text>
+
+                {/* Start & End Angle Callout Labels */}
+                <text
+                  x={startLabelPos.x}
+                  y={startLabelPos.y + 3}
+                  textAnchor="middle"
+                  className="fill-amber-700 dark:fill-amber-300 text-[10px] font-extrabold font-mono"
+                >
+                  {result.startAngle}°
+                </text>
+                <text
+                  x={endLabelPos.x}
+                  y={endLabelPos.y + 3}
+                  textAnchor="middle"
+                  className="fill-amber-700 dark:fill-amber-300 text-[10px] font-extrabold font-mono"
+                >
+                  {result.endAngle}°
+                </text>
+
+                {/* Rotating Center Pointer */}
+                <g
+                  style={{
+                    transform: `rotate(${result.centerAngle}deg)`,
+                    transformOrigin: `${COMP_CX}px ${COMP_CY}px`,
+                  }}
+                  className="transition-transform duration-300 ease-out"
+                >
+                  <polygon
+                    points={`${COMP_CX},${COMP_CY - 64} ${COMP_CX - 8},${COMP_CY - 22} ${COMP_CX + 8},${COMP_CY - 22}`}
+                    className="fill-orange-500"
+                  />
+                  <polygon
+                    points={`${COMP_CX},${COMP_CY + 34} ${COMP_CX - 5},${COMP_CY + 20} ${COMP_CX + 5},${COMP_CY + 20}`}
+                    className="fill-slate-300 dark:fill-slate-600"
+                  />
+                </g>
+
+                {/* Center Hub */}
+                <circle
+                  cx={COMP_CX}
+                  cy={COMP_CY}
+                  r="22"
+                  className="fill-white dark:fill-slate-900 stroke-orange-500"
+                  strokeWidth="2.5"
+                />
+              </svg>
+
+              {/* Rotating Solar Panel Rust icon inside hub */}
+              <div
+                className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 transition-transform duration-300 ease-out"
+                style={{ transform: `translate(-50%, -50%) rotate(${result.centerAngle}deg)` }}
+              >
+                <RustItemIcon shortname="electric.solarpanel.large" fallbackIcon={Sun} className="w-8 h-8" />
+              </div>
+            </div>
           </div>
 
           {/* Semicircular Efficiency Gauge + Output Metrics */}
@@ -630,7 +768,7 @@ export default function SolarPanelTab() {
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {t('elec_solar_efficiency_title')}
               </span>
-              <Sun className="w-4 h-4 text-amber-500" />
+              <RustItemIcon shortname="electric.solarpanel.large" fallbackIcon={Sun} className="w-5 h-5" />
             </div>
 
             <div className="flex flex-col items-center my-1">

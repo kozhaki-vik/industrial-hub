@@ -36,6 +36,7 @@ import { showConfirm } from '../ConfirmModal';
 import SchemeCanvas from './SchemeCanvas';
 import SchemeCalculatorPanel from './SchemeCalculatorPanel';
 import SchemePhotoImportModal from './SchemePhotoImportModal';
+import { SeismicLevelsPanel } from './CctvAndGuidesTab';
 import InfoTooltip from '../InfoTooltip';
 import { SchemesSidebarSkeleton } from '../SkeletonLoader';
 
@@ -883,6 +884,11 @@ export default function SchemesTab() {
                 metrics={activeMetrics}
                 lang={lang}
               />
+
+              {/* Compact Seismic Sensor Vibration Tiers on Raid Alarm scheme */}
+              {selectedScheme.id === 'builtin_raid_alarm' && (
+                <SeismicLevelsPanel compact />
+              )}
             </>
           )}
         </div>

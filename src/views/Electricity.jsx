@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Zap, Sun, Wind, Cpu } from 'lucide-react';
+import { ArrowLeft, Zap, Sun, Wind, Cpu, Camera } from 'lucide-react';
 import SolarPanelTab from '../components/electricity/SolarPanelTab';
 import WindTurbineTab from '../components/electricity/WindTurbineTab';
 import SchemesTab from '../components/electricity/SchemesTab';
+import CctvAndGuidesTab from '../components/electricity/CctvAndGuidesTab';
+import RustItemIcon from '../components/RustItemIcon';
 
 const TABS = [
-  { id: 'solar', labelKey: 'elec_tab_solar', icon: Sun, disabled: false },
-  { id: 'wind', labelKey: 'elec_tab_wind', icon: Wind, disabled: false },
-  { id: 'schemes', labelKey: 'elec_tab_schemes', icon: Cpu, disabled: false },
+  { id: 'solar', labelKey: 'elec_tab_solar', icon: Sun, rustIcon: 'electric.solarpanel.large', disabled: false },
+  { id: 'wind', labelKey: 'elec_tab_wind', icon: Wind, rustIcon: 'generator.wind.scrap', disabled: false },
+  { id: 'schemes', labelKey: 'elec_tab_schemes', icon: Cpu, rustIcon: 'blueprintbase', disabled: false },
+  { id: 'cctv', labelKey: 'elec_tab_cctv', icon: Camera, rustIcon: 'cctv.camera', disabled: false },
 ];
 
 export default function Electricity() {
@@ -38,8 +41,8 @@ export default function Electricity() {
       <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-6 shadow-sm border border-slate-100 dark:border-slate-800">
         {/* Card Header */}
         <div className="flex items-center gap-4 mb-5">
-          <div className="w-12 h-12 bg-orange-100 dark:bg-orange-900/30 text-orange-500 rounded-xl flex items-center justify-center shrink-0">
-            <Zap className="w-6 h-6" />
+          <div className="w-12 h-12 bg-orange-100 dark:bg-orange-900/30 border border-orange-500/20 text-orange-500 rounded-xl flex items-center justify-center shrink-0">
+            <RustItemIcon shortname="wiretool" fallbackIcon={Zap} className="w-8 h-8" />
           </div>
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -53,7 +56,7 @@ export default function Electricity() {
 
         {/* Subtabs Navigation */}
         <div className="flex flex-wrap border-b border-slate-200 dark:border-slate-800 mb-6 gap-1">
-          {TABS.map(({ id, labelKey, icon: Icon, disabled }) => {
+          {TABS.map(({ id, labelKey, icon: Icon, rustIcon, disabled }) => {
             const isActive = activeTab === id;
             return (
               <button
@@ -69,8 +72,8 @@ export default function Electricity() {
                       : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer'
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                <span>{t(labelKey)}</span>
+                <RustItemIcon shortname={rustIcon} fallbackIcon={Icon} className="w-5 h-5" />
+                <span>{t(labelKey, id === 'cctv' ? 'Камеры и гайды' : undefined)}</span>
                 {disabled && (
                   <span className="ml-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
                     {t('elec_soon')}
@@ -85,6 +88,7 @@ export default function Electricity() {
         {activeTab === 'solar' && <SolarPanelTab />}
         {activeTab === 'wind' && <WindTurbineTab />}
         {activeTab === 'schemes' && <SchemesTab />}
+        {activeTab === 'cctv' && <CctvAndGuidesTab />}
       </div>
     </div>
   );

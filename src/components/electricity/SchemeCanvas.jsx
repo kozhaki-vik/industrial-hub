@@ -5,17 +5,21 @@ import {
   ZoomOut,
   RotateCcw,
   Zap,
-  Cpu,
-  Box,
   ArrowDownLeft,
   ArrowUpRight,
   MousePointerClick,
   BatteryCharging,
   Cable,
+  Home,
+  LayoutGrid,
 } from 'lucide-react';
 import { getComponentById } from '../../data/rustElectricComponents';
 import { getLocalizedText } from '../../utils/schemeCalculator';
-import { getRustItemIconUrls } from '../../services/schemesService';
+import RustItemIcon from '../RustItemIcon';
+import stoneTexImg from '../../assets/rust/texture-stone-vanilla.jpg';
+import metalTexImg from '../../assets/rust/texture-metal-vanilla.jpg';
+
+export { default as RustItemIcon } from '../RustItemIcon';
 
 const WORLD_W = 1000;
 const WORLD_H = 600;
@@ -54,46 +58,6 @@ function getEdgeColor(edge) {
 
 function getMarkerId(color) {
   return `scheme-arrow-${color.replace(/[^a-zA-Z0-9]/g, '')}`;
-}
-
-/**
- * Reusable Rust item/component icon with `hub-asset://` -> GitHub CDN -> Lucide fallback.
- */
-export function RustItemIcon({ shortname, alt = '', className = 'w-7 h-7', fallbackType = 'cpu' }) {
-  const urls = useMemo(() => getRustItemIconUrls(shortname), [shortname]);
-  const [imgState, setImgState] = useState({ key: shortname || '', stage: 0 });
-  const stage = imgState.key === (shortname || '') ? imgState.stage : 0;
-
-  const src = stage === 0 ? urls.primary : stage === 1 ? urls.fallback : '';
-
-  if (!src || stage >= 2) {
-    const FallbackIcon = fallbackType === 'zap' ? Zap : fallbackType === 'box' ? Box : Cpu;
-    return (
-      <span
-        className={`inline-flex items-center justify-center rounded-md bg-slate-100 dark:bg-slate-800 text-orange-500 shrink-0 ${className}`}
-        aria-hidden="true"
-      >
-        <FallbackIcon className="w-3/5 h-3/5" />
-      </span>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      draggable={false}
-      loading="lazy"
-      onError={() => {
-        if (stage === 0 && urls.primary !== urls.fallback && urls.fallback) {
-          setImgState({ key: shortname || '', stage: 1 });
-        } else {
-          setImgState({ key: shortname || '', stage: 2 });
-        }
-      }}
-      className={`object-contain select-none shrink-0 ${className}`}
-    />
-  );
 }
 
 /**
@@ -153,6 +117,140 @@ function buildEdgeGeometry(fromNode, toNode, parallelOffset = 0) {
   };
 }
 
+/**
+ * Architectural cutaway Rust base layer rendered in 1000x600 world coordinates.
+ * Uses vanilla default Rust Stone & Sheet Metal textures (no DLC).
+ */
+function CutawayRustBase({ baseSkin, t }) {
+  const f2Tex = baseSkin === 'metal' ? metalTexImg : stoneTexImg;
+  const f1Tex = baseSkin === 'stone' ? stoneTexImg : metalTexImg;
+  const roofTex = baseSkin === 'metal' ? metalTexImg : stoneTexImg;
+  const wallTex = baseSkin === 'metal' ? metalTexImg : stoneTexImg;
+  const foundTex = baseSkin === 'metal' ? metalTexImg : stoneTexImg;
+
+  const tileStyle = (img, size = 160) => ({
+    backgroundImage: `url(${img})`,
+    backgroundRepeat: 'repeat',
+    backgroundSize: `${size}px ${size}px`,
+  });
+
+  return (
+    <div className="absolute inset-0 pointer-events-none select-none overflow-hidden rounded-2xl">
+      {/* Sky zone above roof (y: 0..158) */}
+      <div
+        className="absolute inset-x-0 top-0 h-[160px]"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(14,42,68,0.88) 0%, rgba(30,58,86,0.68) 65%, rgba(56,74,92,0.52) 100%)',
+        }}
+      />
+      {/* Subtle distant mountain silhouette */}
+      <svg
+        viewBox="0 0 1000 160"
+        preserveAspectRatio="none"
+        className="absolute inset-x-0 top-0 w-full h-[160px] opacity-35"
+      >
+        <polygon points="0,160 0,118 90,82 180,108 290,62 410,114 540,74 660,105 780,68 900,112 1000,88 1000,160" fill="#0f172a" />
+      </svg>
+
+      {/* Roof Zone Badge */}
+      <div className="absolute top-3 left-4 px-2.5 py-1 rounded-lg bg-slate-950/75 border border-slate-600/60 text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">
+        {t('elec_house_roof_label', 'Крыша • Генерация и датчики')}
+      </div>
+
+      {/* Roofline / Parapet Wall (y: 142..158) */}
+      <div
+        className="absolute left-[26px] right-[26px] top-[142px] h-[16px] border-y-2 border-slate-900/80 shadow-sm"
+        style={tileStyle(roofTex, 128)}
+      >
+        <div className="absolute inset-0 bg-slate-950/25" />
+        {/* Roof edge battlements */}
+        <div className="absolute left-0 -top-[10px] w-[22px] h-[10px] border border-slate-900/80" style={tileStyle(roofTex, 128)} />
+        <div className="absolute right-0 -top-[10px] w-[22px] h-[10px] border border-slate-900/80" style={tileStyle(roofTex, 128)} />
+      </div>
+
+      {/* 2nd Floor: Electrical & Battery Room (y: 158..366) */}
+      <div
+        className="absolute left-[36px] right-[36px] top-[158px] h-[208px] overflow-hidden"
+        style={tileStyle(f2Tex, 168)}
+      >
+        {/* Cutaway interior shadow veil for crisp wire & node contrast */}
+        <div className="absolute inset-0 bg-slate-950/58" />
+        {/* Subtle room framing beams */}
+        <div className="absolute inset-y-0 left-[33%] w-[4px] bg-slate-950/55 border-x border-slate-600/35" />
+        <div className="absolute inset-y-0 left-[66%] w-[4px] bg-slate-950/55 border-x border-slate-600/35" />
+        {/* Garage / doorway silhouette accent */}
+        <div className="absolute right-[4%] bottom-0 w-[68px] h-[86px] rounded-t-md border-2 border-slate-700/50 bg-slate-950/35" />
+        {/* Floor 2 badge */}
+        <div className="absolute top-2 left-3 px-2 py-0.5 rounded bg-slate-950/80 border border-slate-600/60 text-[9.5px] font-mono font-bold uppercase tracking-wider text-sky-300">
+          {t('elec_house_floor2_label', '2 этаж • Щитовая, батареи и логика')}
+          <span className="ml-1.5 text-slate-400">
+            ({baseSkin === 'metal' ? t('elec_skin_metal', 'Металл') : t('elec_skin_stone', 'Камень')})
+          </span>
+        </div>
+      </div>
+
+      {/* Left & Right Thick Exterior Walls — Floor 2 */}
+      <div className="absolute left-[26px] top-[158px] w-[14px] h-[208px] border-x border-slate-950/85" style={tileStyle(wallTex, 110)}>
+        <div className="absolute inset-0 bg-slate-950/20" />
+      </div>
+      <div className="absolute right-[26px] top-[158px] w-[14px] h-[208px] border-x border-slate-950/85" style={tileStyle(wallTex, 110)}>
+        <div className="absolute inset-0 bg-slate-950/20" />
+      </div>
+
+      {/* Reinforced Floor/Ceiling Divider Slab (y: 366..380) */}
+      <div
+        className="absolute left-[24px] right-[24px] top-[366px] h-[14px] border-y-2 border-slate-950/85 shadow-sm"
+        style={tileStyle(f1Tex, 128)}
+      >
+        <div className="absolute inset-0 bg-slate-950/30" />
+        {/* Vertical cable conduit chase */}
+        <div className="absolute left-[20%] inset-y-0 w-[12px] bg-amber-500/25 border-x border-amber-400/50" />
+        <div className="absolute right-[24%] inset-y-0 w-[12px] bg-emerald-500/25 border-x border-emerald-400/50" />
+      </div>
+
+      {/* 1st Floor: Core / Production / Loot / Defense Bay (y: 380..574) */}
+      <div
+        className="absolute left-[36px] right-[36px] top-[380px] h-[194px] overflow-hidden"
+        style={tileStyle(f1Tex, 168)}
+      >
+        <div className="absolute inset-0 bg-slate-950/60" />
+        {/* Subtle room framing beams */}
+        <div className="absolute inset-y-0 left-[33%] w-[4px] bg-slate-950/55 border-x border-slate-600/35" />
+        <div className="absolute inset-y-0 left-[66%] w-[4px] bg-slate-950/55 border-x border-slate-600/35" />
+        {/* Embrasure defense window silhouette on right wall */}
+        <div className="absolute right-0 top-[26%] w-[16px] h-[64px] bg-slate-950/55 border border-slate-600/50" />
+        {/* Floor 1 badge */}
+        <div className="absolute top-2 left-3 px-2 py-0.5 rounded bg-slate-950/80 border border-slate-600/60 text-[9.5px] font-mono font-bold uppercase tracking-wider text-emerald-300">
+          {t('elec_house_floor1_label', '1 этаж • Ядро, печи, лут и оборона')}
+          <span className="ml-1.5 text-slate-400">
+            ({baseSkin === 'stone' ? t('elec_skin_stone', 'Камень') : t('elec_skin_metal', 'Металл')})
+          </span>
+        </div>
+      </div>
+
+      {/* Left & Right Thick Exterior Walls — Floor 1 */}
+      <div className="absolute left-[26px] top-[380px] w-[14px] h-[194px] border-x border-slate-950/85" style={tileStyle(baseSkin === 'combo' ? stoneTexImg : f1Tex, 110)}>
+        <div className="absolute inset-0 bg-slate-950/20" />
+      </div>
+      <div className="absolute right-[26px] top-[380px] w-[14px] h-[194px] border-x border-slate-950/85" style={tileStyle(baseSkin === 'combo' ? stoneTexImg : f1Tex, 110)}>
+        <div className="absolute inset-0 bg-slate-950/20" />
+      </div>
+
+      {/* Raised Foundation Block (y: 572..588) */}
+      <div
+        className="absolute left-[18px] right-[18px] top-[572px] h-[16px] border-2 border-slate-950/90"
+        style={tileStyle(foundTex, 128)}
+      >
+        <div className="absolute inset-0 bg-slate-950/30" />
+      </div>
+
+      {/* Ground / Soil Strip (y: 588..600) */}
+      <div className="absolute inset-x-0 bottom-0 h-[12px] bg-gradient-to-b from-emerald-950/90 to-stone-950 border-t border-emerald-700/40" />
+    </div>
+  );
+}
+
 export default function SchemeCanvas({
   scheme,
   nodeCounts = {},
@@ -168,6 +266,10 @@ export default function SchemeCanvas({
   const [hoveredEdgeId, setHoveredEdgeId] = useState(null);
   const [view, setView] = useState({ x: 0, y: 0, scale: 0.85 });
   const [isPanning, setIsPanning] = useState(false);
+
+  // Default to cutaway Rust base view with vanilla stone (no DLC)
+  const [viewMode, setViewMode] = useState('house'); // 'house' | 'blueprint'
+  const [baseSkin, setBaseSkin] = useState('stone'); // 'stone' | 'metal' | 'combo'
 
   const panStartRef = useRef({ pointerId: null, clientX: 0, clientY: 0, startX: 0, startY: 0, moved: false });
   const lastBoxRef = useRef({ w: 0, h: 0 });
@@ -350,7 +452,6 @@ export default function SchemeCanvas({
     }
   };
 
-  // Precompute rendered edges, unique arrow colors, and connected neighbors for selection highlighting
   const { renderedEdges, uniqueColors, connectedNodeIds } = useMemo(() => {
     const pairCounts = {};
     const pairSeen = {};
@@ -429,6 +530,7 @@ export default function SchemeCanvas({
   );
 
   const zoomPercent = Math.round(view.scale * 100);
+  const showHouse = !compact && viewMode === 'house';
 
   return (
     <div className="space-y-3">
@@ -436,23 +538,78 @@ export default function SchemeCanvas({
       <div className="bg-slate-50 dark:bg-slate-950/70 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         {/* Canvas Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/70">
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
               <Cable className="w-4 h-4 text-orange-500 shrink-0" />
               <span>{t('elec_schemes_canvas_title', 'Интерактивная схема')}</span>
             </div>
 
+            {/* Mode Switcher: Cutaway House vs Blueprint */}
+            {!compact && (
+              <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('house')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    viewMode === 'house'
+                      ? 'bg-orange-500 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Home className="w-3.5 h-3.5" />
+                  <span>{t('elec_house_mode_cutaway', 'Домик в разрезе')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('blueprint')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    viewMode === 'blueprint'
+                      ? 'bg-orange-500 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>{t('elec_house_mode_blueprint', 'Чертёж')}</span>
+                </button>
+              </div>
+            )}
+
+            {/* Vanilla Rust Base Skin Selector (NO DLC) */}
+            {showHouse && (
+              <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                {[
+                  { id: 'stone', icon: 'stones', label: t('elec_skin_stone', 'Камень') },
+                  { id: 'metal', icon: 'metal.fragments', label: t('elec_skin_metal', 'Металл') },
+                  { id: 'combo', icon: 'metal.refined', label: t('elec_skin_combo', 'Комбо') },
+                ].map((skin) => (
+                  <button
+                    key={skin.id}
+                    type="button"
+                    onClick={() => setBaseSkin(skin.id)}
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      baseSkin === skin.id
+                        ? 'bg-slate-900 dark:bg-slate-950 text-amber-300 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <RustItemIcon shortname={skin.icon} className="w-3.5 h-3.5" />
+                    <span>{skin.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* Wire Type Legend */}
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
                 <span className="w-2 h-2 rounded-full bg-amber-400" />
                 {t('elec_schemes_wire_power', 'Питание')}
               </span>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 {t('elec_schemes_wire_pipe', 'Трубы')}
               </span>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20">
                 <span className="w-2 h-2 rounded-full bg-purple-500" />
                 {t('elec_schemes_wire_signal', 'Сигналы')}
               </span>
@@ -494,7 +651,7 @@ export default function SchemeCanvas({
           </div>
         </div>
 
-        {/* Interactive Blueprint Viewport */}
+        {/* Interactive Blueprint / Cutaway Viewport */}
         <div
           ref={viewportRef}
           onPointerDown={handlePointerDown}
@@ -502,13 +659,17 @@ export default function SchemeCanvas({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           className={`relative w-full overflow-hidden select-none touch-none ${
-            compact ? 'h-[280px]' : 'h-[430px] sm:h-[500px]'
-          } ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
-          style={{
-            backgroundImage:
-              'radial-gradient(circle, rgba(148, 163, 184, 0.28) 1px, transparent 1px)',
-            backgroundSize: '24px 24px',
-          }}
+            compact ? 'h-[280px]' : 'h-[470px] sm:h-[540px]'
+          } ${isPanning ? 'cursor-grabbing' : 'cursor-grab'} ${showHouse ? 'bg-slate-900' : ''}`}
+          style={
+            showHouse
+              ? undefined
+              : {
+                  backgroundImage:
+                    'radial-gradient(circle, rgba(148, 163, 184, 0.28) 1px, transparent 1px)',
+                  backgroundSize: '24px 24px',
+                }
+          }
         >
           {/* Hint Pill */}
           {!compact && (
@@ -517,7 +678,7 @@ export default function SchemeCanvas({
             </div>
           )}
 
-          {/* Synchronized World Container (SVG Wires + HTML Node Cards) */}
+          {/* Synchronized World Container (Cutaway Base + SVG Wires + HTML Node Cards) */}
           <div
             className={`absolute top-0 left-0 origin-top-left ${isPanning ? 'will-change-transform' : ''}`}
             style={{
@@ -526,8 +687,12 @@ export default function SchemeCanvas({
               transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
             }}
           >
-            {/* Subtle Blueprint Frame */}
-            <div className="absolute inset-0 rounded-2xl border border-dashed border-slate-300/60 dark:border-slate-700/50 pointer-events-none" />
+            {/* Cutaway Rust Base Architectural Layer */}
+            {showHouse ? (
+              <CutawayRustBase baseSkin={baseSkin} t={t} />
+            ) : (
+              <div className="absolute inset-0 rounded-2xl border border-dashed border-slate-300/60 dark:border-slate-700/50 pointer-events-none" />
+            )}
 
             {/* SVG Wire Layer */}
             <svg
@@ -561,7 +726,6 @@ export default function SchemeCanvas({
 
                 return (
                   <g key={edge.id}>
-                    {/* Invisible wider hit area for hover port inspection */}
                     <path
                       d={path}
                       fill="none"
@@ -572,14 +736,27 @@ export default function SchemeCanvas({
                       onMouseLeave={() => setHoveredEdgeId((prev) => (prev === edge.id ? null : prev))}
                     />
 
+                    {/* Contrast dark under-stroke over textured Rust walls */}
+                    {showHouse && (
+                      <path
+                        d={path}
+                        fill="none"
+                        stroke="#020617"
+                        strokeOpacity={dimmed ? 0.16 : 0.62}
+                        strokeWidth={emphasized ? 6.0 : 4.6}
+                        strokeLinecap="round"
+                        className="pointer-events-none transition-opacity duration-200"
+                      />
+                    )}
+
                     {/* Main Wire Path */}
                     <path
                       d={path}
                       fill="none"
                       stroke={color}
-                      strokeWidth={emphasized ? 3.2 : 2.2}
+                      strokeWidth={emphasized ? 3.4 : 2.5}
                       strokeLinecap="round"
-                      strokeOpacity={dimmed ? 0.2 : 0.92}
+                      strokeOpacity={dimmed ? 0.22 : 0.96}
                       markerEnd={`url(#${markerId})`}
                       className="pointer-events-none transition-opacity duration-200"
                     />
@@ -591,7 +768,7 @@ export default function SchemeCanvas({
                         fill="none"
                         stroke="#ffffff"
                         strokeWidth="1.8"
-                        strokeOpacity="0.7"
+                        strokeOpacity="0.75"
                         strokeDasharray="6 10"
                         strokeLinecap="round"
                         className="pointer-events-none"
@@ -619,7 +796,7 @@ export default function SchemeCanvas({
                           height="20"
                           rx="6"
                           fill="#0f172a"
-                          fillOpacity="0.9"
+                          fillOpacity="0.94"
                           stroke={color}
                           strokeWidth="1"
                         />
@@ -675,7 +852,9 @@ export default function SchemeCanvas({
                       ? 'z-30 bg-white dark:bg-slate-900 border-orange-500 ring-2 ring-orange-500/45 shadow-lg scale-[1.04]'
                       : isNeighbor && selectedNodeId
                         ? 'z-20 bg-white dark:bg-slate-900 border-orange-400/70 dark:border-orange-500/60 shadow-md'
-                        : 'z-10 bg-white/95 dark:bg-slate-900/95 border-slate-200 dark:border-slate-700 hover:border-orange-400 dark:hover:border-orange-500 shadow-xs hover:shadow-md'
+                        : showHouse
+                          ? 'z-10 bg-slate-950/92 border-slate-600/90 hover:border-orange-400 shadow-md'
+                          : 'z-10 bg-white/95 dark:bg-slate-900/95 border-slate-200 dark:border-slate-700 hover:border-orange-400 dark:hover:border-orange-500 shadow-xs hover:shadow-md'
                   } ${isDimmed ? 'opacity-45 hover:opacity-85' : 'opacity-100'}`}
                 >
                   {/* Top Category Color Strip */}
@@ -699,7 +878,13 @@ export default function SchemeCanvas({
                   />
 
                   {/* Node Label */}
-                  <span className="w-full text-[10px] font-bold leading-tight text-center text-slate-800 dark:text-slate-100 line-clamp-2">
+                  <span
+                    className={`w-full text-[10px] font-bold leading-tight text-center line-clamp-2 ${
+                      showHouse && !isSelected && !(isNeighbor && selectedNodeId)
+                        ? 'text-slate-100'
+                        : 'text-slate-800 dark:text-slate-100'
+                    }`}
+                  >
                     {label}
                   </span>
 
@@ -708,8 +893,12 @@ export default function SchemeCanvas({
                     <span
                       className={`text-[9px] font-mono font-bold leading-none px-1.5 py-0.5 rounded-md ${
                         totalOut > 0
-                          ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
-                          : 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                          ? showHouse
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
+                          : showHouse
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
                       }`}
                     >
                       {totalOut > 0 ? `+${totalOut} rW` : `-${totalDraw} rW`}
@@ -751,7 +940,6 @@ export default function SchemeCanvas({
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Top Node Summary */}
               <div className="flex flex-col sm:flex-row sm:items-start gap-3.5">
                 <div className="w-14 h-14 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center shrink-0 p-2">
                   <RustItemIcon
@@ -779,7 +967,6 @@ export default function SchemeCanvas({
                     </p>
                   </div>
 
-                  {/* Quick Stat Pills */}
                   <div className="flex flex-wrap gap-2">
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200">
                       <span className="text-slate-400">{t('elec_schemes_node_qty', 'Кол-во')}:</span>
@@ -823,7 +1010,6 @@ export default function SchemeCanvas({
 
               {/* Incoming & Outgoing Connections */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-slate-200/80 dark:border-slate-800">
-                {/* Incoming */}
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
                     <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-500" />
@@ -871,7 +1057,6 @@ export default function SchemeCanvas({
                   )}
                 </div>
 
-                {/* Outgoing */}
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
                     <ArrowUpRight className="w-3.5 h-3.5 text-orange-500" />

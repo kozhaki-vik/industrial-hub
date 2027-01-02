@@ -25,6 +25,7 @@ import { useNotification } from '../contexts/NotificationContext';
 import { getConfigKey, setConfigKey, subscribeConfig } from '../services/store';
 import { formatStorageSize } from '../utils/formatSize';
 import InfoTooltip from '../components/InfoTooltip';
+import RustItemIcon from '../components/RustItemIcon';
 import { CleanerSkeleton, LoadingStatusBadge, SkeletonRow } from '../components/SkeletonLoader';
 
 const DEFAULT_SELECTED_CACHES = ['rust_logs_dumps', 'steam_web_cache', 'windows_temp_old'];
@@ -390,12 +391,19 @@ export default function Cleaner() {
             <ArrowLeft className="w-6 h-6 text-slate-700 dark:text-slate-300 group-hover:text-orange-500 dark:group-hover:text-orange-400 group-hover:-translate-x-1 transition-[color,transform] duration-200" />
           </button>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              {t('cleaner_title', 'Очистка и Хранилище')}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              {t('cleaner_subtitle', 'Очистка кэша Rust, Корзины Windows и обзор игр Steam')}
-            </p>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-orange-500/10 border border-orange-500/25 flex items-center justify-center shrink-0">
+                <RustItemIcon shortname="hammer" className="w-7 h-7" />
+              </div>
+              <div>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                  {t('cleaner_title', 'Очистка и Хранилище')}
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                  {t('cleaner_subtitle', 'Очистка кэша Rust, Корзины Windows и обзор игр Steam')}
+                </p>
+              </div>
+            </div>
           </div>
         </div>
 

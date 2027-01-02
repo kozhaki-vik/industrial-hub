@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import RustItemIcon from '../components/RustItemIcon';
 import {
   ArrowLeft,
   Snowflake,
@@ -336,7 +337,7 @@ export default function SeasonalEffects() {
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="w-11 h-11 rounded-2xl bg-sky-500/10 dark:bg-sky-500/15 border border-sky-500/25 flex items-center justify-center text-sky-600 dark:text-sky-400">
-            <HeaderIcon className="w-6 h-6" />
+            <RustItemIcon shortname="snowmachine" fallbackIcon={HeaderIcon} className="w-7 h-7" />
           </div>
           <div>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
